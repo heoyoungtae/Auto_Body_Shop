@@ -214,7 +214,7 @@ export const worktimeReport: Builder = async (c) => {
   const [ra, rb] = await Promise.all([attRatio(a, c.p), attRatio(b, c.q)]);
   const kpis = [
     m("cells", "분석한 칸", "건", ka.n, kb.n, { note: "끝낸 공정 칸(부품·진행만·관제만·관제 저절로 완료·소급 추정 칸 뺌)" }),
-    m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "근무시간 기준(출퇴근 안, 휴게·휴일 뺌, 한 사람이 동시에 한 칸은 겹친 동안을 나눔)" }),
+    m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "근무시간 기준(출퇴근 안, 휴게·휴일 뺌, 칸마다 셈)" }),
     m("attRatio", "근무시간 대비 작업", "%", ra, rb, { note: "작업 시간 합 ÷ 그 작업자들 근무시간(휴게 뺌) 합. 100%를 넘을 수 없습니다(출퇴근 기록 있는 사람만)" }),
     m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),
     m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간" }),
@@ -490,7 +490,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   procRows.sort((x, y) => (y.util ?? -1) - (x.util ?? -1));
 
   const attAll = ids.reduce((t, u) => t + attOf(u), 0);
-  // 사람마다 출근 시간을 넘지 않게(겹쳐 저장된 예전 기록 대비)
+  // 사람마다 출근 시간을 넘지 않게(동시에 한 칸은 칸마다 시간을 저장하므로)
   const workAll = ids.reduce((t, u) => {
     const raw = [...(workOf.get(u)?.values() ?? [])].reduce((a, v) => a + v, 0);
     const att = attOf(u);
@@ -504,8 +504,8 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   const backlogDaysAll = attAll > 0 && openDays > 0 ? backlogAll / (attAll / openDays) : null;
   const overallV = staffVerdict({ util: utilAll, waitMed: waitAll == null ? null : waitAll / 60, backlogDays: backlogDaysAll, overtime: overRate });
 
-  // 작업자별 부하. 동시 작업(대표 2026-12-17 "공정·파츠·차량 동시 작업으로 겹치는 시간 고려"): 칸 시간은 끝낼 때 겹친 동안을 나눠 저장하지만,
-  // 그 전 기록·관제 시간은 겹쳐 있을 수 있어 작업 시간이 출근 시간을 넘지 않게 자르고, 겹친 비율(시작~끝 기준)을 같이 보인다
+  // 작업자별 부하. 동시 작업(대표 2026-12-17 "공정·파츠·차량 동시 작업으로 겹치는 시간 고려", 12-19 "작업시간 분석에 해당"):
+  // 공정 칸은 겹쳐도 칸마다 시간을 저장하므로, 작업 시간이 출근 시간을 넘지 않게 자르고 겹친 비율(시작~끝 기준)을 같이 보인다
   const overlapOf = (u: string) => {
     const iv = xs.filter((x) => x.who === u && x.startedAt).map((x) => [x.startedAt!.getTime(), x.endedAt.getTime()] as const).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
     const total = iv.reduce((t, [a, b]) => t + (b - a), 0);
@@ -721,7 +721,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
       empty: "기술자가 없습니다.",
       total: false,
       folded: true,
-      note: "작업 = 그 사람 칸 작업 시간 합(동시에 한 칸은 겹친 동안을 나눠 저장, 출근 시간을 넘지 않게 자름). 동시 작업 = 칸 시작~끝이 서로 겹친 비율(공정·파츠·차량 상관없이). 가동률이 한 사람에게만 높으면 인원 추가보다 일 나누기(다른 공정 역량 키우기)가 먼저입니다.",
+      note: "작업 = 그 사람 칸 작업 시간 합(동시에 한 칸도 칸마다 저장, 출근 시간을 넘지 않게 자름). 동시 작업 = 칸 시작~끝이 서로 겹친 비율(공정·파츠·차량 상관없이). 가동률이 한 사람에게만 높으면 인원 추가보다 일 나누기(다른 공정 역량 키우기)가 먼저입니다.",
     },
   ];
   const notes = [

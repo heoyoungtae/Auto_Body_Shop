@@ -268,7 +268,8 @@ export async function rebaseWorkOrder(
       .map((x) => byRoot.get(oldRoot.get(x) ?? x))
       .filter((x): x is string => !!x);
     ids.forEach((x) => covered.add(x));
-    if (!ids.length && st.lineIds.length && !st.startedAt) {
+    // 부품 칸은 승인 때 시작하므로 도착(끝) 전이면 아직 손대지 않은 칸이다(대표 2026-12-19)
+    if (!ids.length && st.lineIds.length && !st.endedAt && (!st.startedAt || st.process === "parts")) {
       await db.delete(workStep).where(eq(workStep.id, st.id));
       dropped.push(st.process);
     } else if (!ids.length && st.lineIds.length && !st.endedAt) {
@@ -1061,7 +1062,7 @@ export async function finishStep(
       note: clean(input.note),
     })
     .where(eq(workStep.id, stepId));
-  // 작업 시간은 작업자 출퇴근 안·겹친 칸 나눔으로 다시 잰다(대표 2026-12-18)
+  // 작업 시간은 그 작업자 출퇴근 안(휴게 뺌)으로 다시 잰다(대표 2026-12-19)
   await recalcSteps(db, [stepId], now);
   await writeAudit(db, {
     actorId: actor.id,
@@ -2010,7 +2011,7 @@ export async function mustFinishable(db: Db, woId: string, process: string, chec
 /**
  * 작업 끝(파츠×작업): 한 작업의 고른 칸을 한 번에 끝낸다(여러 판 함께 도장 등).
  * 자주 검사는 작업 단위로 한 번(조색/도장은 조색·마스킹·도장·건조 기준을 함께). 사진은 그 작업 칸들에 올린 것을 함께 센다.
- * 같은 때 시작한 칸들은 걸린 시간을 표준 시간 비율로 나눈다. 시작하지 않은 칸은 같은 파츠의 앞 작업이 끝난 때(없으면 지금)부터
+ * 칸마다 그 작업자 출퇴근 안으로 잰다(나누지 않음, 대표 2026-12-19). 시작하지 않은 칸은 같은 파츠의 앞 작업이 끝난 때(없으면 지금)부터
  */
 export async function finishCells(
   db: Db,
@@ -2053,8 +2054,7 @@ export async function finishCells(
       .filter((t) => t > 0);
     return prevEnd.length ? new Date(Math.max(...prevEnd)) : now;
   };
-  // 사람마다 출퇴근이 다르므로 작업자별로 잰다. 같은 사람이 겹쳐 한 칸(같이 시작했거나 다른 차 칸과 겹침)은
-  // 겹친 동안을 표준 시간 비율로 나눈다(대표 2026-12-17 "작업자별 시간은 중복시간을 고려")
+  // 사람마다 출퇴근이 다르므로 작업자별로 잰다. 겹친 칸도 나누지 않는다(대표 2026-12-19 "공정칸의 작업시간은 작업자 출퇴근 시간을 기준으로")
   const workerOf = (c: (typeof todo)[number]) => c.startedBy ?? c.assignee ?? actor.id;
   const byWho = new Map<string, typeof todo>();
   for (const c of todo) byWho.set(workerOf(c), [...(byWho.get(workerOf(c)) ?? []), c]);

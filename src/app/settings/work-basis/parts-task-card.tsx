@@ -481,7 +481,7 @@ export function PartsTaskCard({
           비율 {cfg.taskShare}% · 안 잡은 칸 알림 {cfg.claimAlertHours}시간 · 파츠 2개 이상이면 모든 파츠 탈거·장착 {cfg.allDetach ? "만듦" : "안 만듦"} · 교환한 부품 도장 {cfg.exPaintOnly !== false ? "도장만" : "샌딩·도장"} · 떼는·교환 줄 부품 {cfg.ownParts ? "따로 파츠" : "관제 파츠에"} · 탈부착으로 보는 견적 줄 {cfg.detachKinds.includes("part") ? "탈부착·부품 교환" : "탈부착만"} ·
           작업 보드 정체 구간 {cfg.jam.on ? `주의 ${cfg.jam.warnMin}분·${cfg.jam.warnCells}칸, 정체 ${cfg.jam.jamMin}분·${cfg.jam.jamCells}칸` : "안 보임"} ·
           앞 공정 기준 {cfg.ahead.on ? `${cfg.ahead.unstarted === "block" ? "시작 전이면 막음" : "시작 전이면 알림"}, ${cfg.ahead.started === "ask" ? "작업 중이면 대신 끝내고 시작 물음" : cfg.ahead.started === "block" ? "작업 중이면 막음" : "작업 중이면 알림"}` : "보지 않음"} ·
-          작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없는 날 0, 업무 시간 ${cfg.hours.start}~${cfg.hours.end}${[["점심", cfg.hours.breakStart, cfg.hours.breakEnd], ["저녁", cfg.hours.dinnerStart, cfg.hours.dinnerEnd], ["오전", cfg.hours.amStart, cfg.hours.amEnd], ["오후", cfg.hours.pmStart, cfg.hours.pmEnd]].filter(([, a]) => a).map(([n, a, b]) => `, ${n} ${a}~${b}`).join("")}, 겹친 칸은 나눔)` : "시작~끝 그대로"}.
+          작업 시간 {cfg.hours.on ? `작업자 출근~퇴근 안만(기록 없는 날 0, 업무 시간 ${cfg.hours.start}~${cfg.hours.end}${[["점심", cfg.hours.breakStart, cfg.hours.breakEnd], ["저녁", cfg.hours.dinnerStart, cfg.hours.dinnerEnd], ["오전", cfg.hours.amStart, cfg.hours.amEnd], ["오후", cfg.hours.pmStart, cfg.hours.pmEnd]].filter(([, a]) => a).map(([n, a, b]) => `, ${n} ${a}~${b}`).join("")}, 겹친 칸도 칸마다)` : "시작~끝 그대로"}.
         </p>
       )}
       <Card

@@ -1,7 +1,7 @@
 // 파츠×작업 짝 설정·학습(app_config 'work.parts_task', 대표 2026-12-05).
 // 학습: 관제 기록(rsc_log)이 있는 테크베이 수리 건마다 승인 견적 줄(열쇠·종류)과 관제 파츠별 작업을 모아 learn() 한다.
 // 매일 새벽(미니 PC 1분 보고)과 설정 화면 '지금 학습' 단추로. 대표가 고친 짝은 학습보다 먼저 쓴다.
-import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { Db } from "@/db/client";
 import { appConfig, auditLog, estimate, estimateLine, repairOrder, roDamage, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
@@ -371,7 +371,33 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
     await db.update(workStep).set({ stat: want.stat, panels: want.panels }).where(eq(workStep.id, s.id));
     n++;
   }
+  await startPartsAtApproval(db, woId);
   return n;
+}
+
+/**
+ * 부품 칸 시작 = 견적 승인 때(대표 2026-12-19 "부품은 견적승인으로 시작되고 작업자가 끝을 누른다"; 12-10 "발주서 보내면 시작" =
+ * 수리 건 자동 발주가 생기는 견적 승인 때). 아직 시작 안 한 부품 칸을 그 칸 견적 줄이 든 견적의 승인 시각(없으면 지시서 견적, 그것도 없으면 지금)으로.
+ * 관제만 칸은 실제 하지 않는 칸이라 두고, 담당은 비워 둔다(도착은 누구나 끝). 칸이 바뀔 때마다(refreshCellStats) 부른다. 시작한 칸 수
+ */
+export async function startPartsAtApproval(db: Db, woId: string, now = new Date()) {
+  const cells = await db
+    .select({ id: workStep.id, lineIds: workStep.lineIds })
+    .from(workStep)
+    .where(and(eq(workStep.workOrderId, woId), eq(workStep.process, "parts"), isNull(workStep.startedAt), isNull(workStep.endedAt), or(isNull(workStep.stat), ne(workStep.stat, "rsc_only"))));
+  if (!cells.length) return 0;
+  const lineIds = [...new Set(cells.flatMap((c) => c.lineIds))];
+  const lines = lineIds.length
+    ? await db.select({ id: estimateLine.id, at: estimate.approvedAt }).from(estimateLine).innerJoin(estimate, eq(estimate.id, estimateLine.estimateId)).where(inArray(estimateLine.id, lineIds))
+    : [];
+  const atOf = new Map(lines.map((l) => [l.id, l.at]));
+  const [w] = await db.select({ at: estimate.approvedAt }).from(workOrder).innerJoin(estimate, eq(estimate.id, workOrder.estimateId)).where(eq(workOrder.id, woId));
+  for (const c of cells) {
+    const ats = c.lineIds.map((id) => atOf.get(id)).filter((x): x is Date => !!x);
+    const at = ats.length ? new Date(Math.max(...ats.map((x) => x.getTime()))) : (w?.at ?? now);
+    await db.update(workStep).set({ startedAt: at }).where(and(eq(workStep.id, c.id), isNull(workStep.startedAt)));
+  }
+  return cells.length;
 }
 
 export type DroppedRow = { at: Date; docNo: string; plate: string | null; part: string; process: string; lines: string[]; /** 앱만 칸으로 남김 */ kept: boolean };
@@ -516,8 +542,10 @@ export async function missingRuleCells(db: Db, now = new Date()): Promise<Missin
     const cells = m.missing.filter((d) => d.part && PART_TASKS.includes(d.process)).map((d) => ({ part: d.part!, process: d.process, lineIds: d.lineIds, stdMinutes: d.stdMinutes }));
     const nowLines = new Set(lines.filter((l) => l.estimateId === w.est).map((l) => l.id));
     const why = (x: { lineIds: string[] }): StaleCell["why"] => (x.lineIds.length && !x.lineIds.some((id) => nowLines.has(id)) ? "estimate" : "rule");
-    const extra = m.stale.filter((x) => !x.startedAt && !x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
-    const startedExtra = m.stale.filter((x) => x.startedAt || x.endedAt).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
+    // 부품 칸은 견적 승인 때 시작하므로(대표 2026-12-19) 끝(도착)을 누르기 전이면 아직 손대지 않은 칸으로 본다
+    const untouched = (x: { process: string; startedAt: Date | null; endedAt: Date | null }) => !x.endedAt && (!x.startedAt || x.process === "parts");
+    const extra = m.stale.filter(untouched).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
+    const startedExtra = m.stale.filter((x) => !untouched(x)).map((x) => ({ id: x.id, part: x.part!, process: x.process, why: why(x) }));
     if (cells.length || extra.length || startedExtra.length) out.push({ woId: w.id, docNo: w.docNo, plate: w.plate, roId: w.ro, cells, extra, startedExtra });
   }
   return out;
@@ -565,7 +593,7 @@ async function realignCells(db: Db, actorId: string | null, now: Date) {
   let removed = 0;
   for (const c of cars) {
     if (c.extra.length) {
-      await db.delete(workStep).where(and(inArray(workStep.id, c.extra.map((x) => x.id)), eq(workStep.rscLocal, true), isNull(workStep.startedAt), isNull(workStep.endedAt)));
+      await db.delete(workStep).where(and(inArray(workStep.id, c.extra.map((x) => x.id)), eq(workStep.rscLocal, true), or(isNull(workStep.startedAt), eq(workStep.process, "parts")), isNull(workStep.endedAt)));
       removed += c.extra.length;
       await writeAudit(db, { actorId, action: "work.realign_cells", entityType: "work_order", entityId: c.docNo, after: { removed: c.extra.map((x) => `${x.part} ${processLabel(x.process)}`) } });
     }

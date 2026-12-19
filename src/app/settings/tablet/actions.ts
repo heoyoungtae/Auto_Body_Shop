@@ -34,7 +34,6 @@ export async function saveTabletAction(form: FormData) {
       fullscreen: sw.has("fullscreen"),
       spSend: sw.has("spSend"),
       needResult: sw.has("needResult"),
-      partsOnSend: sw.has("partsOnSend"),
       accounts: form.getAll("accounts").map(String),
       pilot: form.getAll("pilot").map(String),
       idleMin: Number(s(form, "idleMin")) || 3,

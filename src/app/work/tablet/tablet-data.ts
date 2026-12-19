@@ -14,7 +14,7 @@ import { reportSummaries } from "@/modules/repair/work-report";
 import { rscInfo } from "@/modules/partner/rsc-service";
 import { techbayStatus } from "@/modules/partner/service";
 import { lockTest, rolesOfUser, tabletBoard, tabletPlaces, tabletWorkers, todayStart, type TabletWorker } from "@/modules/repair/tablet";
-import { processLabel, workMinutes, type Process } from "@/modules/repair/work-rules";
+import { processLabel, type Process } from "@/modules/repair/work-rules";
 import { todayFlow } from "@/modules/repair/board-today";
 import { cellMinutes } from "@/modules/repair/cell-minutes";
 import { loadAppLook } from "@/modules/platform/app-look";
@@ -60,7 +60,7 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   // 사무실 작업 공정 보드(대표 2026-12-16 "규칙은 태블릿과 동일"): 차 단위 작업(외주·보정·재작업)도 '차 전체' 줄로 함께
   const set: string[] = opts.carTasks ? [...PART_TASKS, ...CAR_TASKS] : PART_TASKS;
   const tasks = (set as typeof PART_TASKS).filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
-  const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now, (a, b) => workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso))) : null;
+  const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now) : null;
   const flat = cars.flatMap((c) => c.cells.filter((x) => set.includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
   const counts = tabletCounts(flat, worker, todayStart(now));
   // 칸 시간 = 작업 시간(대표 2026-12-17): 그 작업자 출퇴근 안에서 휴게·휴일 뺀 시간. 끝난 칸은 저장한 값

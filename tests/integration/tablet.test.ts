@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { policySetting, purchaseLine, purchaseOrder, workStep } from "@/db/schema";
+import { estimate, policySetting, workStep } from "@/db/schema";
 import { createWorkOrder, getWorkOrder } from "@/modules/repair/work";
 import { createWorkplace } from "@/modules/platform/branch";
 import { loadPartsTask, savePartsTask } from "@/modules/repair/parts-task-store";
 import { aheadOf, DEFAULT_AHEAD } from "@/modules/repair/parts-task";
-import { aheadCells, loadTablet, saveTablet, startPartsOnSend, tabletAllowed, tabletBoard, tabletContinue, tabletFinish, tabletFinishFor, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
+import { aheadCells, loadTablet, saveTablet, tabletAllowed, tabletBoard, tabletContinue, tabletFinish, tabletFinishFor, tabletStart, tabletUnstart, tabletWorkers } from "@/modules/repair/tablet";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -142,23 +142,23 @@ describe("작업장 태블릿", () => {
     await expect(tabletFinishFor(db, { tablet: boss(), worker: tech2, woId: id, cellId: a.id }, later)).rejects.toThrow(/작업 중인 칸이 아닙니다/);
   });
 
-  it("부품 칸: 발주서 보내면 시작, 역량과 상관없이 누구나 끝·되돌리기(대표 2026-12-10)", async () => {
+  it("부품 칸: 견적 승인 때 시작, 역량과 상관없이 누구나 끝·되돌리기(대표 2026-12-10·19)", async () => {
     await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
     const { roId } = await approvedRepair(db, ids, now, (n) => n.some((x) => x.includes("범퍼")));
-    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const [e] = await db.select({ at: estimate.approvedAt }).from(estimate).where(eq(estimate.repairOrderId, roId));
+    const later = new Date(now.getTime() + 60 * 60_000);
+    const { id } = await createWorkOrder(db, boss(), roId, later);
     const w = await getWorkOrder(db, id);
     const parts = w.steps.find((s) => s.process === "parts" && s.lineIds.length);
     expect(parts).toBeTruthy();
     if (!parts) return;
-    const [po] = await db.insert(purchaseOrder).values({ docNo: "PO-T-1", kind: "part", repairOrderId: roId, status: "sent" }).returning({ id: purchaseOrder.id });
-    await db.insert(purchaseLine).values({ orderId: po.id, seq: 1, name: "부품", estimateLineId: parts.lineIds[0] });
-    expect(await startPartsOnSend(db, po.id, boss(), now)).toBe(0); // 태블릿 꺼짐
-    await saveTablet(db, owner(), { on: true });
-    expect(await startPartsOnSend(db, po.id, boss(), now)).toBe(1);
     const [c] = await db.select().from(workStep).where(eq(workStep.id, parts.id));
-    expect(c.startedAt).not.toBeNull();
+    // 지시서를 나중에 만들어도 시작은 견적 승인 시각
+    expect(c.startedAt?.getTime()).toBe((e.at ?? later).getTime());
     expect(c.assignee).toBeNull();
-    await tabletUnstart(db, { tablet: boss(), worker: { id: ids.tech2, roles: ["technician"] }, woId: id, cellId: parts.id }, now);
+    // 다른 칸은 시작 전 그대로
+    expect(w.steps.filter((s) => s.process !== "parts").every((s) => !s.startedAt)).toBe(true);
+    await tabletUnstart(db, { tablet: boss(), worker: { id: ids.tech2, roles: ["technician"] }, woId: id, cellId: parts.id }, later);
   });
   it("앞 공정 기준: 시작 전이면 막고, 작업 중이면 '대신 끝내고 시작'만(대표 2026-12-14)", async () => {
     await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
@@ -170,7 +170,9 @@ describe("작업장 태블릿", () => {
     const [pc] = await db.select().from(workStep).where(eq(workStep.id, paint.id));
     const before = await aheadCells(db, id, pc);
     expect(before.length).toBeGreaterThan(0);
-    expect(before.every((x) => !x.started && x.block)).toBe(true);
+    // 부품 칸은 견적 승인 때 시작(대표 2026-12-19) → 도착 전이면 작업 중, 나머지 앞 공정은 시작 전
+    expect(before.filter((x) => x.cell.process !== "parts").every((x) => !x.started && x.block)).toBe(true);
+    expect(before.filter((x) => x.cell.process === "parts").every((x) => x.started)).toBe(true);
     // 앞 공정이 시작 전 → 막음
     await expect(tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: paint.id, workplaceId: null }, now)).rejects.toThrow(/시작 전/);
     // 앞 공정을 tech1 이 작업 중으로

@@ -216,40 +216,13 @@ export function attendanceMinutes(a: Date, b: Date, h: Hours, dayOf: (iso: strin
 }
 
 /**
- * 한 작업자의 칸이 시간이 겹칠 때(대표 2026-12-17 "작업자별 시간은 중복시간을 고려"): 겹친 동안의 시간을
- * 그때 하고 있던 칸들이 표준 시간 비율로 나눠 갖는다(표준이 모두 0이면 똑같이). 한 사람의 시간은 두 번 세지 않는다.
- * cells = 그 작업자의 겹칠 수 있는 칸 모두(끝 없음 = now까지), targets = 잴 칸, measure = 구간 하나의 분(출퇴근 안·휴게 뺌).
- * 잰 값이 0인 칸(근무 기록 밖에서만 함)은 fallback 으로 잰다
+ * 공정 칸 작업 시간(대표 2026-12-19 "공정칸의 작업시간은 작업자 출퇴근 시간을 기준으로"): 칸마다 시작~끝(끝 없음 = now)을
+ * measure(그 작업자 출퇴근 안·휴게 뺌)로 잰다. 같은 사람의 다른 칸과 겹쳐도 나누지 않는다(겹친 시간 고려는 작업시간 분석의 몫)
  */
-export function sharedMinutes(
-  cells: { id: string; start: Date; end: Date | null; std: number }[],
-  targets: string[],
-  now: Date,
-  measure: (a: Date, b: Date) => number,
-  fallback: (id: string) => number,
-): Map<string, number> {
-  const iv = cells.map((c) => ({ ...c, s: c.start.getTime(), e: (c.end ?? now).getTime() })).filter((c) => c.e > c.s);
-  const want = new Set(targets);
-  const lo = Math.min(...iv.filter((c) => want.has(c.id)).map((c) => c.s));
-  const hi = Math.max(...iv.filter((c) => want.has(c.id)).map((c) => c.e));
-  const acc = new Map<string, number>(targets.map((t) => [t, 0]));
-  if (Number.isFinite(lo) && Number.isFinite(hi)) {
-    const cuts = [...new Set(iv.flatMap((c) => [c.s, c.e]).filter((t) => t >= lo && t <= hi))].sort((x, y) => x - y);
-    for (let k = 0; k + 1 < cuts.length; k++) {
-      const t0 = cuts[k];
-      const t1 = cuts[k + 1];
-      const on = iv.filter((c) => c.s <= t0 && c.e >= t1);
-      const mine = on.filter((c) => want.has(c.id));
-      if (!mine.length) continue;
-      const m = measure(new Date(t0), new Date(t1));
-      if (!m) continue;
-      const wsum = on.reduce((t, c) => t + Math.max(0, c.std), 0);
-      for (const c of mine) acc.set(c.id, acc.get(c.id)! + (wsum > 0 ? (m * Math.max(0, c.std)) / wsum : m / on.length));
-    }
-  }
-  return new Map(targets.map((t) => {
-    const v = Math.round(acc.get(t) ?? 0);
-    return [t, v > 0 ? v : fallback(t)];
+export function ownMinutes(cells: { id: string; start: Date; end: Date | null }[], now: Date, measure: (a: Date, b: Date) => number): Map<string, number> {
+  return new Map(cells.map((c) => {
+    const e = c.end ?? now;
+    return [c.id, e > c.start ? Math.max(0, Math.round(measure(c.start, e))) : 0];
   }));
 }
 

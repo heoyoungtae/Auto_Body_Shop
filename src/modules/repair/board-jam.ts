@@ -1,6 +1,7 @@
 // 작업 보드 정체 구간(대표 2026-12-07 "현재 정체구간을 단계별로 배경색으로", "원활은?", "차량별 격줄 색상도 유지").
 // 대기 칸 = 앞 작업(같은 파츠의 앞 차례 작업, 차 단위 칸은 그 차의 앞 차례 작업 모두)이 끝났는데 아직 아무도 시작하지 않은 칸(잡기만 한 칸 포함).
-// 기다린 시간 = 앞 작업이 마지막으로 끝난 때(앞 작업이 없으면 작업 지시서 만든 때)부터 지금까지, 업무 시간만.
+// 기다린 시간 = 앞 작업이 마지막으로 끝난 때(앞 작업이 없으면 작업 지시서 만든 때)부터 지금까지 그대로
+// (대표 2026-12-19 "대기 공정칸은 출퇴근 상관없이 시작과 끝시간으로": 업무 시간·휴게·휴일을 빼지 않음).
 // 작업(열)마다 가장 오래 기다린 시간·대기 칸 수로 원활(초록)·주의(노랑)·정체(빨강). 기준은 설정 › 작업·검사 기준 › 파츠×작업.
 import { PROCESSES, type Process } from "./work-rules";
 import type { JamCfg } from "./parts-task";
@@ -30,10 +31,10 @@ export function levelOf(minutes: number, cells: number, cfg: JamCfg): JamLevel {
 export type TaskJam = { level: JamLevel; cells: number; maxMin: number };
 
 /**
- * 작업(열)마다 정체 단계와 칸마다 기다린 분.
- * minutes(a, b) = 업무 시간 안의 분(workMinutes 를 넘김)
+ * 작업(열)마다 정체 단계와 칸마다 기다린 분(시작~지금 그대로)
  */
-export function boardJam(cars: Car[], tasks: string[], cfg: JamCfg, now: Date, minutes: (a: Date, b: Date) => number) {
+export function boardJam(cars: Car[], tasks: string[], cfg: JamCfg, now: Date) {
+  const minutes = (a: Date, b: Date) => Math.max(0, Math.floor((b.getTime() - a.getTime()) / 60_000));
   const wait = new Map<string, number>();
   for (const car of cars)
     for (const c of car.cells) {

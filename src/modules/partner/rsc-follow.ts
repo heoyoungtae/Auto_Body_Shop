@@ -147,7 +147,7 @@ async function applyCar(db: Db, car: Car, d: RscDetail, o: FollowOpts, userOf: (
       if (!same(s.endedAt, u.end)) set.endedAt = u.end;
       if (uid && s.assignee !== uid) set.assignee = uid;
       if (uid && s.endedBy !== uid) set.endedBy = uid;
-      // 작업 시간은 걸린 달력 시간이 아니라 작업자 출퇴근 안·겹친 칸 나눔으로 다시 잰다(대표 2026-12-18, 아래 recalcSteps)
+      // 작업 시간은 걸린 달력 시간이 아니라 작업자 출퇴근 안(휴게 뺌)으로 다시 잰다(아래 recalcSteps)
       if (Object.keys(set).length || s.actualMinutes == null) recalc.push(s.id);
       if (Object.keys(set).length && !(s.note ?? "").includes(RSC_NOTE)) set.note = [s.note, `${RSC_NOTE}${u.worker ? ` · 관제 작업자 ${u.worker}` : ""}`].filter(Boolean).join(" / ");
     } else {
@@ -299,7 +299,8 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     }
     const set: Partial<typeof workStep.$inferInsert> = {};
     if (u.end) {
-      const start = u.start ?? u.end;
+      // 부품 칸 시작은 견적 승인 때(대표 2026-12-19): 이미 시작한 부품 칸은 관제 시작으로 바꾸지 않는다
+      const start = s.process === "parts" && s.startedAt ? s.startedAt : (u.start ?? u.end);
       if (!same(s.startedAt, start)) set.startedAt = start;
       if (!same(s.endedAt, u.end)) set.endedAt = u.end;
       if (uid && s.assignee !== uid) set.assignee = uid;

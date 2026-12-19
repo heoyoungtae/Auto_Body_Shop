@@ -406,29 +406,3 @@ export async function workerPinOk(db: Db, userId: string, pin: string) {
   return /^\d{4,6}$/.test(pin.trim()) && verifySecret(pin.trim(), u.pin);
 }
 
-/**
- * 발주서를 보내면 그 부품 칸 시작(대표 2026-12-10 "발주서 보내면 시작"). 발주 줄의 견적 줄이 걸린 부품 칸 중 아직 시작 안 한 칸.
- * 작업장 태블릿이 켜져 있고 설정 '발주서 보내면 부품 칸 시작'이 켜져 있을 때만. 담당은 비워 둔다(도착은 누구나 끝)
- */
-export async function startPartsOnSend(db: Db, poId: string, actor: Actor, now = new Date()) {
-  const cfg = await loadTablet(db);
-  if (!cfg.on || !cfg.partsOnSend) return 0;
-  const { purchaseLine, purchaseOrder, repairOrder } = await import("@/db/schema");
-  const [po] = await db.select({ roId: purchaseOrder.repairOrderId, docNo: purchaseOrder.docNo }).from(purchaseOrder).where(eq(purchaseOrder.id, poId));
-  if (!po?.roId) return 0;
-  const lines = (await db.select({ e: purchaseLine.estimateLineId }).from(purchaseLine).where(eq(purchaseLine.orderId, poId))).map((r) => r.e).filter((x): x is string => !!x);
-  if (!lines.length) return 0;
-  const set = new Set(lines);
-  const cells = await db
-    .select({ id: workStep.id, woId: workStep.workOrderId, lineIds: workStep.lineIds })
-    .from(workStep)
-    .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
-    .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
-    .where(and(eq(repairOrder.id, po.roId), eq(workStep.process, "parts"), isNull(workStep.startedAt), isNull(workStep.endedAt)));
-  const hit = cells.filter((c) => c.lineIds.some((l) => set.has(l)));
-  for (const c of hit) {
-    await db.update(workStep).set({ startedAt: now, startedBy: actor.id }).where(eq(workStep.id, c.id));
-    await writeAudit(db, { actorId: actor.id, action: "work.parts_ordered", entityType: "work_order", entityId: c.woId, after: { cell: c.id, po: po.docNo } });
-  }
-  return hit.length;
-}

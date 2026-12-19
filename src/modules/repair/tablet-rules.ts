@@ -43,8 +43,6 @@ export type TabletCfg = {
   pilot: string[];
   /** 상품화 앱으로 결과보고서 보내기(처음 끔) */
   spSend: boolean;
-  /** 발주서를 보내면 그 부품의 부품 칸을 저절로 시작(대표 2026-12-10 "발주서 보내면 시작"). 태블릿을 켰을 때만 */
-  partsOnSend: boolean;
   /** 보내기가 연달아 몇 번 실패하면 그 작업자 보내기를 멈추나(처음 2번) */
   failStop: number;
   /** 이어 받아 끝내기: 누가 남이 시작한 칸을 끝낼 수 있나(처음 공장장·대표만) */
@@ -121,7 +119,6 @@ export const TABLET_DEFAULTS: TabletCfg = {
   rscSend: "off",
   pilot: [],
   spSend: false,
-  partsOnSend: true,
   failStop: 2,
   takeover: "boss",
   undoBy: "company",
@@ -158,7 +155,6 @@ export function normTablet(raw: unknown): TabletCfg {
     rscSend: d.rscSend === "pilot" || d.rscSend === "all" ? d.rscSend : "off",
     pilot: ids(d.pilot),
     spSend: d.spSend === true,
-    partsOnSend: d.partsOnSend !== false,
     failStop: num(d.failStop, TABLET_DEFAULTS.failStop, 1, 10),
     takeover: d.takeover === "off" || d.takeover === "all" ? d.takeover : "boss",
     undoBy: d.undoBy === "self" ? "self" : "company",
@@ -195,7 +191,7 @@ export const clockExempt = (roles: readonly string[]) => roles.includes("owner")
 /** 칸을 눌렀을 때 할 일: start(장소 고르기 → 시작) · finish(끝) · takeover(남이 시작한 칸 이어 받아 끝) · none */
 export function tapAction(c: CellLike & { assignee: string | null; process?: string }, worker: string, opts: { locked: boolean; boss?: boolean; takeover?: boolean }): "start" | "finish" | "takeover" | "none" {
   if (opts.locked || c.endedAt) return "none";
-  // 부품 칸은 누구나 누른다(대표 2026-12-10 "부품은 모두 누를 수 있음"): 발주서를 보내면 시작, 도착하면 아무나 끝
+  // 부품 칸은 누구나 누른다(대표 2026-12-10 "부품은 모두 누를 수 있음"): 견적 승인 때 시작(대표 2026-12-19), 도착하면 아무나 끝
   if (c.process === "parts") return c.startedAt ? "finish" : "start";
   if (c.startedAt) return c.assignee === worker || opts.boss ? "finish" : opts.takeover ? "takeover" : "none";
   if (c.assignee && c.assignee !== worker && !opts.boss) return "none";

@@ -1,6 +1,6 @@
-// 끝난 공정 칸 작업 시간 다시 재기(대표 2026-12-18 "작업자별 동시작업 공정이 있는데 그걸 제외해야 의미가 있는 것이지").
-// 칸을 끝낼 때 재는 방법(cell-minutes workerMinutes)과 같다: 그 작업자 출근~퇴근 안, 휴게·휴일 뺌,
-// 한 사람이 칸 여러 개를 겹쳐 하던 동안은 그 칸들이 표준 시간 비율로 나눠 가진다.
+// 끝난 공정 칸 작업 시간 다시 재기. 칸을 끝낼 때 재는 방법(cell-minutes workerMinutes)과 같다:
+// 칸마다 그 작업자 출근~퇴근 안, 휴게·휴일 뺌. 다른 칸과 겹쳐도 나누지 않는다(대표 2026-12-19 "공정칸의 작업시간은 작업자 출퇴근 시간을 기준으로",
+// 겹친 시간 고려는 작업시간 분석에 해당).
 // - 지난 칸: 새 버전 뒤 한 번(recalcAllTick), 바꾸기 전 값은 보관해 설정 › 작업·검사 기준 › 파츠×작업에서 되돌린다.
 // - 관제 값으로 시작·끝이 바뀐 칸, 예전 방식 공정 끝내기: 그 작업자의 겹치는 칸을 함께 다시 잰다(recalcSteps).
 import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
@@ -15,11 +15,11 @@ import { loadShopCalendar } from "@/modules/platform/calendar";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { workerDays } from "@/modules/staff/punch";
 import { loadPartsTask } from "./parts-task-store";
-import { attendanceRaw, sharedMinutes } from "./work-rules";
+import { attendanceRaw, ownMinutes } from "./work-rules";
 
 export const RECALC_KEY = "work.minutes_recalc";
 /** 처음 한 번 돌 때의 표시. 재는 방법이 바뀌어 지난 칸을 다시 재야 하면 올린다 */
-export const RECALC_VER = "v4"; // v2: 업체 견적 칸 표준 시간 채운 뒤(겹친 칸 나누는 비율이 표준 시간), v3: 영업일은 업무 시작 시각부터(대표 2026-12-18), v4: 휴일 출근도 영업일처럼(대표 2026-12-19)
+export const RECALC_VER = "v5"; // v3: 영업일은 업무 시작 시각부터(대표 2026-12-18), v4: 휴일 출근도 영업일처럼(대표 2026-12-19), v5: 겹친 칸 나누지 않음(대표 2026-12-19)
 
 type Row = { id: string; process: string; startedAt: Date | null; endedAt: Date | null; startedBy: string | null; assignee: string | null; stdMinutes: number; actualMinutes: number | null; stat: string | null; rscAuto: boolean; estimated: boolean };
 export type RecalcState = { ver?: string; at?: string; n?: number; backup?: Record<string, number | null>; revertedAt?: string | null };
@@ -31,7 +31,7 @@ export const measured = (r: Row) => !!r.startedAt && r.process !== "parts" && r.
 const workerOf = (r: Row) => (r.startedBy ?? r.assignee)!;
 
 /**
- * 한 작업자의 칸(rows, 그 사람의 겹칠 수 있는 칸 모두)에서 끝난 칸(targets)의 작업 분을 다시 잰다. 칸 id → 분
+ * 한 작업자의 칸(rows)에서 끝난 칸(targets)의 작업 분을 다시 잰다. 칸 id → 분
  */
 async function measureWorker(db: Db, who: string, rows: Row[], targets: string[], ctx: Ctx, now: Date) {
   if (!targets.length) return new Map<string, number>();
@@ -39,14 +39,12 @@ async function measureWorker(db: Db, who: string, rows: Row[], targets: string[]
   const hi = Math.max(...rows.map((r) => (r.endedAt ?? now).getTime()));
   const days = ctx.hours.on ? await workerDays(db, who, addDays(seoulDate(new Date(lo)), -1), seoulDate(new Date(hi))) : new Map();
   const dayOf = (iso: string) => days.get(iso);
-  return sharedMinutes(
-    rows.map((r) => ({ id: r.id, start: r.startedAt!, end: r.endedAt, std: r.stdMinutes ?? 0 })),
-    targets,
+  const set = new Set(targets);
+  // 출퇴근 기록이 없는 날은 0(설정 업무 시간으로 채우지 않음, 대표 2026-12-18 "출퇴근 기록이 없는 날도 작업시간에서 빼야지")
+  return ownMinutes(
+    rows.filter((r) => set.has(r.id)).map((r) => ({ id: r.id, start: r.startedAt!, end: r.endedAt })),
     now,
-    // 출퇴근 기록이 없는 날은 0(설정 업무 시간으로 채우지 않음, 대표 2026-12-18 "출퇴근 기록이 없는 날도 작업시간에서 빼야지")
     (a, b) => attendanceRaw(a, b, ctx.hours, dayOf, NO_RECORD_DAY),
-    // 근무시간 밖에서만 한 칸은 0(작업 시간 합이 근무시간 합을 넘지 않게, 대표 2026-12-18)
-    () => 0,
   );
 }
 
@@ -79,26 +77,12 @@ async function recalcRows(db: Db, rows: Row[], want: ((r: Row) => boolean) | nul
   return before;
 }
 
-/**
- * 이 칸들의 작업자가 그 무렵 겹쳐 한 끝난 칸을 함께 다시 잰다(관제 값으로 시작·끝이 바뀐 뒤, 예전 방식 공정 끝낸 뒤).
- * 바뀐 칸 수
- */
+/** 이 칸들(끝난 칸)을 다시 잰다(칸 끝낸 뒤, 관제 값으로 시작·끝이 바뀐 뒤, 예전 방식 공정 끝낸 뒤). 바뀐 칸 수 */
 export async function recalcSteps(db: Db, ids: string[], now = new Date()) {
   if (!ids.length) return 0;
-  const seed = (await db.select(cols).from(workStep).where(inArray(workStep.id, ids))).filter(measured);
-  if (!seed.length) return 0;
-  const who = [...new Set(seed.map(workerOf))];
-  // 그 사람들의 칸 중 바뀐 칸 무렵(앞뒤 하루)에 걸친 칸
-  const lo = Math.min(...seed.map((r) => r.startedAt!.getTime())) - 86_400_000;
-  const hi = Math.max(...seed.map((r) => (r.endedAt ?? now).getTime())) + 86_400_000;
-  const rows = (await db.select(cols).from(workStep).where(and(isNotNull(workStep.startedAt), ne(workStep.process, "parts"))))
-    .filter((r) => who.includes((r.startedBy ?? r.assignee) ?? "") && r.startedAt!.getTime() <= hi && (r.endedAt ?? now).getTime() >= lo);
-  const touched = new Set(ids);
-  // 바뀐 칸과 시간이 겹치는 칸만 고친다(멀리 떨어진 지난 칸은 그대로)
-  const span = new Map<string, [number, number][]>();
-  for (const r of seed) span.set(workerOf(r), [...(span.get(workerOf(r)) ?? []), [r.startedAt!.getTime(), (r.endedAt ?? now).getTime()]]);
-  const near = (r: Row) => touched.has(r.id) || (span.get(workerOf(r)) ?? []).some(([a, b]) => r.startedAt!.getTime() < b && (r.endedAt ?? now).getTime() > a);
-  return Object.keys(await recalcRows(db, rows, near, now)).length;
+  const rows = (await db.select(cols).from(workStep).where(inArray(workStep.id, ids))).filter(measured);
+  if (!rows.length) return 0;
+  return Object.keys(await recalcRows(db, rows, null, now)).length;
 }
 
 export async function recalcState(db: Db): Promise<RecalcState> {
@@ -119,11 +103,11 @@ export async function recalcAll(db: Db, actor: { id: string; roles: Role[] } | n
   const backup = { ...before, ...(old.revertedAt ? {} : (old.backup ?? {})) };
   const n = Object.keys(before).length;
   await saveState(db, { ver: RECALC_VER, at: now.toISOString(), n, backup, revertedAt: null }, now);
-  await writeAudit(db, { actorId, action: "work.minutes_recalc", entityType: "work_order", entityId: null, before: { cells: n }, after: { ver: RECALC_VER, rule: "출퇴근 안·휴게 뺌·겹친 칸 나눔" } });
+  await writeAudit(db, { actorId, action: "work.minutes_recalc", entityType: "work_order", entityId: null, before: { cells: n }, after: { ver: RECALC_VER, rule: "칸마다 출퇴근 안·휴게 뺌(겹쳐도 안 나눔)" } });
   return n;
 }
 
-/** 새 버전 뒤 한 번: 지난 칸을 겹친 시간 나눠 다시 잰다(대표 2026-12-18) */
+/** 새 버전 뒤 한 번: 지난 칸을 지금 재는 법으로 다시 잰다 */
 export async function recalcAllTick(db: Db) {
   const s = await recalcState(db);
   if (s.ver === RECALC_VER) return 0;

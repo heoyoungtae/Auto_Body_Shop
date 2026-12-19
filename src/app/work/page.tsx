@@ -17,9 +17,6 @@ import { dropStartedExtraAction, rscFollowNowAction } from "./actions";
 import { boardJam } from "@/modules/repair/board-jam";
 import { todayCars, todayFlow } from "@/modules/repair/board-today";
 import { cellChecks, loadPartsTask } from "@/modules/repair/parts-task-store";
-import { workMinutes } from "@/modules/repair/work-rules";
-import { loadShopCalendar } from "@/modules/platform/calendar";
-import { isBusinessDay } from "@/modules/platform/business-days";
 import { loadPolicy } from "@/modules/platform/policy";
 import { skillOf } from "@/modules/staff/people-basis";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
@@ -52,14 +49,13 @@ export default async function PartsBoardPage({
   const user = await requireUser();
   const db = await getDb();
   const now = new Date();
-  const [all, { needOrder }, book, levels, pol, ptCfg, cal, flow, look] = await Promise.all([
+  const [all, { needOrder }, book, levels, pol, ptCfg, flow, look] = await Promise.all([
     partsBoard(db, now, user.viewBranchId),
     workBoard(db, now, user.viewBranchId),
     loadPeopleBasis(db),
     currentLevels(db),
     loadPolicy(db),
     loadPartsTask(db),
-    loadShopCalendar(db),
     todayFlow(db, now, user.viewBranchId),
     loadAppLook(db),
   ]);
@@ -101,12 +97,10 @@ export default async function PartsBoardPage({
   const tasks = [...PART_TASKS, ...CAR_TASKS].filter((t) =>
     cars.some((c) => c.cells.some((x) => x.process === t)),
   );
-  // 정체 구간(대표 2026-12-07): 작업(열)마다 원활·주의·정체, 칸마다 기다린 시간(업무 시간만). 기준은 설정 › 작업·검사 기준 › 파츠×작업
+  // 정체 구간(대표 2026-12-07): 작업(열)마다 원활·주의·정체, 칸마다 기다린 시간(시작~지금 그대로, 대표 2026-12-19). 기준은 설정 › 작업·검사 기준 › 파츠×작업
   const jamCfg = ptCfg.jam;
   const jam = jamCfg.on
-    ? boardJam(cars, tasks, jamCfg, now, (a, b) =>
-        workMinutes(a, b, ptCfg.hours, (iso) => isBusinessDay(cal, iso)),
-      )
+    ? boardJam(cars, tasks, jamCfg, now)
     : null;
   // 칸 누르기는 작업장 태블릿과 같은 규칙(대표 2026-12-16 "규칙은 태블릿과 동일하게"): 누르는 사람 = 로그인한 본인.
   // 시작 자리 고르기·앞 공정 확인·이어서 작업/대신 끝냄·길게 눌러 되돌리기·관제 보내기·역량 잠금·출근해야 누름 모두 태블릿 그대로
