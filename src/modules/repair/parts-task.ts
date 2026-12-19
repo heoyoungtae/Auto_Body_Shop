@@ -351,10 +351,13 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     // 다만 관제가 차체 하나뿐인데 떼는·교환 줄이 있으면(차체 단독 탈거·장착은 모순) 그 줄은 우리 파츠로 뺀다
     // 그렇게 뺀 교환 부품을 칠하는 줄(같은 진단 번호)도 그 파츠로 간다
     const exOwn = bodyOnly && !detachLike(kind) && l.damageId ? [...ownKey.values()].find((x) => x.lines.some((y) => wholeEx(y) && y.damageId === l.damageId)) : undefined;
+    // 교환(부품) 줄은 떼어 내 바꾸는 것이라 차체에 둘 수 없다(대표 2026-12-19 "부품은 탈부착을 전체로 하는 것"):
+    // 관제가 그 줄을 차체에 두었거나 어느 파츠에도 없으면 떼어 낸 파츠로(범퍼는 같은 이름 관제 파츠, 그 밖엔 우리 파츠)
+    const exBody = kind === "part" && cfg.ownParts !== false && (!rp || sameName(rp.name, BODY_PART));
     if (exOwn) g = exOwn;
-    else if (rp && !(bodyOnly && detachLike(kind) && cfg.ownParts !== false)) g = groupOf(rp.id);
+    else if (rp && !exBody && !(bodyOnly && detachLike(kind) && cfg.ownParts !== false)) g = groupOf(rp.id);
     else {
-      const same = groups.filter((x) => sameName(x.name, name));
+      const same = groups.filter((x) => sameName(x.name, name) && !(exBody && x.rscPart != null && sameName(x.name, "기타 부품")));
       if (same.length) g = same[0];
       else if (!detachLike(kind) || sameName(name, BODY_PART)) g = body();
       else {
