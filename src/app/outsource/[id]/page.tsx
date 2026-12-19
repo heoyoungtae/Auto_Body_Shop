@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -70,7 +71,7 @@ export default async function OutsourcePage({ params, searchParams }: { params: 
             {row(
               "수리 건",
               <Link href={`/repairs/${ro.id}`} className="text-[var(--accent)]">
-                {ro.plateNo} {ro.model} · {ro.docNo} · {ro.customerName}
+                <Plate v={ro.plateNo} /> {ro.model} · {ro.docNo} · {ro.customerName}
               </Link>,
             )}
             {row("업체", <Link href={`/suppliers/${sup.id}`} className="text-[var(--accent)]">{sup.name}{sup.phone ? ` · ${sup.phone}` : ""}</Link>)}

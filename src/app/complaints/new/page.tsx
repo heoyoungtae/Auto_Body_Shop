@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { getDb } from "@/db/runtime";
 import { recentDelivered, roContext } from "@/modules/cs/service";
 import { CATEGORIES, CHANNELS } from "@/modules/cs/rules";
@@ -29,7 +30,7 @@ export default async function NewComplaintPage({ searchParams }: { searchParams:
       <ErrorBox message={q.error} />
       {ctx && (
         <div className="mb-4 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 text-sm">
-          <b>{ctx.plateNo}</b> {ctx.model} · {ctx.customerName} · {ctx.docNo}
+          <b><Plate v={ctx.plateNo} /></b> {ctx.model} · {ctx.customerName} · {ctx.docNo}
           {ctx.statement && ` · 명세서 ${ctx.statement.docNo} · 출고 ${ctx.statement.deliveredOn ?? "-"}`}
           <div className="mt-1">
             {ctx.warranty.all.length ? (

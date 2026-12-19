@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 서류 보관함: 견적서·정비명세서(최근 것부터). 누르면 법정 서식 그대로 열린다
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -25,7 +26,7 @@ export default async function MyDocsPage() {
                     {d.title} <span className="text-xs font-normal text-[var(--muted)]">{d.docNo}</span>
                   </span>
                   <span className="block text-xs text-[var(--muted)]">
-                    {d.on} · {d.plateNo}
+                    {d.on} · <Plate v={d.plateNo} />
                   </span>
                 </span>
                 <span className="text-sm whitespace-nowrap">{d.total.toLocaleString("ko-KR")}원 →</span>

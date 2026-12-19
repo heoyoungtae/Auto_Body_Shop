@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 입고 차량 현황 '작업별 보기'(대표 2026-12-05 작업별 보기 더하기): 남은 작업을 다음 할 작업 칸별로 모아 아침에 그날 묶어 할 일을 본다.
 // 칸 안 차례는 출고 약속 순(지연 먼저)이고, 같은 색은 ①② 표시만 붙는다(줄을 옮기지 않음). 실시간 화면(▤작업별)과 인쇄 2쪽이 같은 내용.
 // 손님 이름·연락처·금액은 싣지 않는다.
@@ -52,10 +53,10 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
       <td className={`${td} truncate`}>
         {!print && x.ro ? (
           <Link href={`/repairs/${x.ro}`} className="font-bold hover:text-[var(--accent)] hover:underline">
-            {x.plate}
+            <Plate v={x.plate} />
           </Link>
         ) : (
-          <b>{x.plate}</b>
+          <b><Plate v={x.plate} /></b>
         )}
       </td>
       <td className={`${td} break-keep`}>
@@ -126,7 +127,7 @@ export function BatchView({ b, at, keys, print = false }: { b: ShopBatch; at: st
           <ul className={print ? "text-[11px]" : "mt-1 text-xs"}>
             {mismatch.map((m, i) => (
               <li key={i}>
-                #{m.no} {m.plate}: {m.text}
+                #{m.no} <Plate v={m.plate} />: {m.text}
               </li>
             ))}
           </ul>

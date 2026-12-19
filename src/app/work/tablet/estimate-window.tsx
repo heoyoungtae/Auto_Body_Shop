@@ -1,4 +1,5 @@
 "use client";
+import { Plate } from "@/app/_plate";
 // 차량번호 → 견적 항목 창(대표 2026-12-10, 시안 8번 그대로): 차 그림(수리 방법 색)은 우리 앱 견적과 같게, 항목별 번호·요N·부위·방법·견적 줄, 테크베이 요청 문장.
 // 금액·공정·지금 작업은 보이지 않는다. 머리에 색상 코드·이름·코트·광·색 종류. 가로 화면은 그림 왼쪽·항목 오른쪽, 세로는 그림 위·항목 아래.
 // 창 높이는 내용에 맞추고, × 또는 창 밖을 누르면 닫힘. 항목을 누르면 그림의 그 부위가 깜빡임
@@ -153,7 +154,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
           </button>
           <b className="shrink-0 text-base">견적 항목</b>
           <span className="min-w-0 truncate text-xs text-[var(--muted)]">
-            {plate}
+            <Plate v={plate} />
             {est?.model ? ` ${shortModel(est.model)}` : ""}
           </span>
         </div>
@@ -175,7 +176,7 @@ export function EstimateWindow({ roId, plate, phone = false, onClose }: { roId: 
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-[22px] font-extrabold">
-              {plate}
+              <Plate v={plate} />
               {est?.model ? ` · ${est.model}` : ""}
             </span>
             {est && <span className="text-base">{head}</span>}

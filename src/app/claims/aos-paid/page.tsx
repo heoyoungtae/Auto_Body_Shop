@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -80,7 +81,7 @@ export default async function AosPaidPage({ searchParams }: { searchParams: Prom
                           <td className="py-1.5 pr-2 text-xs">
                             {r.line}번째 · {r.claimNo || "접수번호 없음"}
                             <br />
-                            {r.plate} {r.insurer}
+                            <Plate v={r.plate} /> {r.insurer}
                           </td>
                           <td className="py-1.5 pr-2">
                             {r.claim ? (

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { notFound } from "next/navigation";
 import { Fragment } from "react";
@@ -133,7 +134,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
             <dl className="grid gap-x-6 text-sm @xl:grid-cols-2 @4xl:grid-cols-3">
               {row("매입처", sup ? <Link href={`/suppliers/${sup.id}`} className="text-[var(--accent)]">{sup.name}</Link> : null)}
               {row("발주서", o ? <Link href={`/purchases/${o.id}`} className="text-[var(--accent)]">{o.docNo}</Link> : null)}
-              {ro && row("수리 건", <Link href={`/repairs/${ro.id}`} className="text-[var(--accent)]">{ro.plateNo} {ro.model} · {ro.docNo}</Link>)}
+              {ro && row("수리 건", <Link href={`/repairs/${ro.id}`} className="text-[var(--accent)]"><Plate v={ro.plateNo} /> {ro.model} · {ro.docNo}</Link>)}
               {!draft && row("반품 이유", r.reason)}
               {r.backNote && status === "draft" && row("되돌림", <span className="text-[var(--danger)]">{r.backNote}</span>)}
               {r.approvedAt && row("승인", `${nm(r.approvedBy)} · ${fmtTime(r.approvedAt)}`)}

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { runList, type Q } from "@/modules/listq/core";
@@ -53,7 +54,7 @@ export default async function EstimatesPage({ searchParams }: { searchParams: Pr
                           </span>
                         </td>
                         <td className="py-2 pr-3">
-                          {r.customerName} · {r.plateNo} <span className="text-[var(--muted)]">{r.model}</span>
+                          {r.customerName} · <Plate v={r.plateNo} /> <span className="text-[var(--muted)]">{r.model}</span>
                         </td>
                         <td className="py-2 pr-3">
                           <Badge tone={expired ? "danger" : (TONE[r.status] ?? "neutral")}>{expired ? "유효기간 지남" : ESTIMATE_STATUS_LABEL[r.status]}</Badge>

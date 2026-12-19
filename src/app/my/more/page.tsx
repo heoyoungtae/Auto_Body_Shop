@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 더보기: 공업사 안내(전화·주소·영업시간), 알림 켜기·끄기와 보험 만기일, 차를 팔았을 때 알리기, 내 기록 동의 철회·그만 쓰기, 나가기
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -100,7 +101,7 @@ export default async function MyMorePage({ searchParams }: { searchParams: Promi
                 <form action={markSoldAction} className="flex items-center justify-between gap-2">
                   <input type="hidden" name="vehicleId" value={c.id} />
                   <span className="text-sm">
-                    {c.plateNo} <span className="text-[var(--muted)]">{c.name}</span>
+                    <Plate v={c.plateNo} /> <span className="text-[var(--muted)]">{c.name}</span>
                   </span>
                   <SubmitButton variant="secondary">이 차 팔았어요</SubmitButton>
                 </form>

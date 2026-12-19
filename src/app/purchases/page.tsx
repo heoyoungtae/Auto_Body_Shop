@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { runList, type Q } from "@/modules/listq/core";
@@ -98,7 +99,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                       <td className="pr-2 text-xs whitespace-nowrap">
                         {roDocNo && o.repairOrderId ? (
                           <Link href={`/repairs/${o.repairOrderId}`} className="text-[var(--accent)]" title="수리 건 화면으로">
-                            {plateNo} {roDocNo}
+                            <Plate v={plateNo} /> {roDocNo}
                           </Link>
                         ) : (
                           "-"
@@ -159,7 +160,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                           {poNo}
                         </Link>
                       </td>
-                      <td className="pr-2 text-xs">{plateNo ?? "-"}</td>
+                      <td className="pr-2 text-xs"><Plate v={plateNo ?? "-"} /></td>
                       <td className="pr-2 text-right tabular-nums">{r.totalWon.toLocaleString("ko-KR")}</td>
                       <td className="max-w-0 truncate pr-2 text-xs">{r.reason}</td>
                       <td>

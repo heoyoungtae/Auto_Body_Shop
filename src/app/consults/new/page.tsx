@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { modelText } from "@/modules/customer/generations";
 import { rolesFor } from "@/modules/auth/permissions";
 import Link from "@/app/_link";
@@ -88,7 +89,7 @@ export default async function NewConsult({ searchParams }: { searchParams: Promi
                         <span className="flex flex-wrap gap-1.5">
                           {c.vehicles.map((v) => (
                             <Link key={v.id} href={`/consults/new?customer=${c.id}&vehicle=${v.id}`} className={buttonClass("secondary")}>
-                              {v.plateNo} {v.model ?? ""}
+                              <Plate v={v.plateNo} /> {v.model ?? ""}
                             </Link>
                           ))}
                           <Link href={`/consults/new?customer=${c.id}&vehicle=new`} className={buttonClass("secondary")}>

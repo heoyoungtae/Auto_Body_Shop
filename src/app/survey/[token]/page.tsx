@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import { getDb } from "@/db/runtime";
 import { surveyView } from "@/modules/cs/service";
 import { loadQualityBasis } from "@/modules/quality/quality-basis-store";
@@ -26,7 +27,7 @@ export default async function SurveyPage({ params, searchParams }: { params: Pro
         <div className="space-y-4">
           <ErrorBox message={q.error} />
           <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4 text-sm">
-            {v.name} 고객님, <b>{v.plateNo}</b> {v.model} 차량 수리{v.deliveredOn ? `(${v.deliveredOn} 출고)` : ""}는 어떠셨나요? 1점(매우 불만)부터 5점(매우 만족)까지 골라 주세요.
+            {v.name} 고객님, <b><Plate v={v.plateNo} /></b> {v.model} 차량 수리{v.deliveredOn ? `(${v.deliveredOn} 출고)` : ""}는 어떠셨나요? 1점(매우 불만)부터 5점(매우 만족)까지 골라 주세요.
           </div>
           <AssistForm id={`survey-${token.slice(0, 8)}`} action={answerSurveyAction} className="space-y-4 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-4">
             <input type="hidden" name="token" value={token} />

@@ -1,4 +1,5 @@
 // 수리 건 진행 단계 막대(UI 개선 4). 지금 어느 단계인지와 다음에 할 일 하나를 보여 준다.
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import type { RoStep } from "@/modules/repair/steps";
 import { buttonClass } from "../_ui";
@@ -22,7 +23,7 @@ export function RoSteps({
   return (
     <div className="mb-4 pointer-fine:lg:sticky pointer-fine:lg:top-[calc(3.5rem+1px)] pointer-fine:lg:z-10 pointer-fine:lg:-mx-6 pointer-fine:lg:-mt-2 pointer-fine:lg:mb-2 pointer-fine:lg:bg-[var(--bg)] pointer-fine:lg:px-6 pointer-fine:lg:py-2 print:static">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 shadow-[var(--shadow)]">
-      {who && <span className="hidden shrink-0 text-sm font-semibold pointer-fine:lg:inline">{who}</span>}
+      {who && <span className="hidden shrink-0 text-sm font-semibold pointer-fine:lg:inline"><Plate v={who} /></span>}
       {/* 폭이 좁으면 옆으로 밀어 칩이 반쯤 잘리지 않게 줄을 바꾼다 */}
       <ol aria-label="진행 단계" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-2 text-xs sm:text-sm">
         {steps.map((s, i) => (

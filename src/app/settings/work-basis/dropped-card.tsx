@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 칸 일치 기록(대표 2026-12-14 "우리 앱이 정한 칸과 관제가 정한 칸의 일치 여부를 기록 관리하여 원인 파악과 개선에"). 읽기만.
 // 일치 = 관제 작업과 짝, 앱만 = 우리 규칙 칸인데 관제에 없음(보라), 관제만 = 관제에만 있음(하늘색, 실제 작업 아님). 짝 의심·지운 칸 기록.
 import { lookNow } from "@/modules/repair/method-reg";
@@ -69,7 +70,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
             <tbody>
               {odd.slice(0, 200).map((c) => (
                 <tr key={c.docNo} className="border-t border-[var(--line)] align-top even:bg-[var(--zebra)]">
-                  <td className="whitespace-nowrap py-1 pr-2">{c.plate ?? c.docNo}</td>
+                  <td className="whitespace-nowrap py-1 pr-2"><Plate v={c.plate ?? c.docNo} /></td>
                   <td className="py-1 pr-2 text-[var(--muted)]">일치 {c.match}</td>
                   <td className="py-1 pr-2">{c.app.length ? `앱만: ${c.app.map(cellName).join(", ")}` : ""}</td>
                   <td className="py-1">
@@ -89,7 +90,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
           <ul className="mt-1 max-h-48 space-y-0.5 overflow-auto text-sm">
             {missing.map((c) => (
               <li key={c.woId}>
-                <b>{c.plate ?? c.docNo}</b>
+                <b><Plate v={c.plate ?? c.docNo} /></b>
                 {c.cells.length > 0 && <> · 더함: {c.cells.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</>}
                 {c.extra.length > 0 && <> · 뺌: {c.extra.map((x) => `${x.part} ${processLabel(x.process)}`).join(", ")}</>}
                 {c.startedExtra.length > 0 && (
@@ -123,7 +124,7 @@ export function MatchCard({ m, d, missing, canEdit }: { missing: MissingCar[]; c
               {d.rows.slice(0, 300).map((x, i) => (
                 <tr key={i} className="border-t border-[var(--line)] even:bg-[var(--zebra)]">
                   <td className="whitespace-nowrap py-1 pr-2 tabular-nums">{seoulDateTime(x.at).slice(5, 16)}</td>
-                  <td className="whitespace-nowrap py-1 pr-2">{x.plate ?? x.docNo}</td>
+                  <td className="whitespace-nowrap py-1 pr-2"><Plate v={x.plate ?? x.docNo} /></td>
                   <td className="whitespace-nowrap py-1 pr-2">
                     {x.part} {processLabel(x.process)}
                   </td>

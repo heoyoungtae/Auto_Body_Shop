@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 매출처 원장(대표 2026-12-04 "거래처 원장은 검색조건 조회를 통해 목록을 형성하고 출력할 수 있다").
 // 제목 오른쪽 거래처 고르기(대표 2026-12-04), 그 아래 한 줄 조건(기간·보기·상태·찾기) → 조회. 인쇄하면 조건과 표만 나온다(A4 세로). 엑셀도 같은 칸.
 // 한 업체를 고르면 이 화면이 그 업체 화면이다(대표 2026-12-04 "두 화면을 하나로"): 머리에 결제 조건·잔액·한도, 원장 아래 '청구할 것'(대표 2026-12-05 원장을 맨 위로, 둘 다 최신순·머리 눌러 뒤집기).
@@ -282,7 +283,7 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
                 {all && <td className="pr-2">{l.customerName}</td>}
                 <td className="whitespace-nowrap pr-2">
                   <Link href={`/money/ro/${l.roId}`} className="text-[var(--accent)]">
-                    {l.plateNo}
+                    <Plate v={l.plateNo} />
                   </Link>
                 </td>
                 <td className="max-w-56 truncate pr-2 text-xs" title={l.carName}>

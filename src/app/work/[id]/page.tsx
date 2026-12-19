@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 공정 관리(차 한 대, 대표 2026-12-15): 위 = 차 그림·견적 항목(작업장 태블릿 견적 창과 같은 모양), 가운데 = 공정 진행(태블릿과 같은 칸·누르기),
 // 아래 = 특이 사항(출고 약속·내용, 대표 2026-12-15 "지시사항을 특이사항으로"). 대표 "이미지 스타일은 이 그림처럼, 공정, 지시사항. 나머지는 없애도" — 부위별 진행 그림·요청 항목 진행표·칸 관리·승인 항목은 뺐다.
 // 누르는 사람은 로그인한 본인(작업자·공장장·대표). 그 밖의 사람은 작업 지시서 종이로.
@@ -106,7 +107,7 @@ export default async function WorkOrderPage({
           </>
         }
       >
-        공정 관리 · {v.plateNo}
+        공정 관리 · <Plate v={v.plateNo} />
       </PageTitle>
       <ErrorBox message={error} />
       {notice && <Notice>{notice}</Notice>}
@@ -118,7 +119,7 @@ export default async function WorkOrderPage({
           title={
             <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-[20px] font-extrabold">
-                {v.plateNo}
+                <Plate v={v.plateNo} />
                 {est.model ? ` · ${est.model}` : ""}
               </span>
               <span className="text-base font-normal">

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 매출처 원장(한 업체)의 '청구할 것': 청구 기간별로 저절로 모인 외상 출고 — 발행·제외(대표 2026-12-04 한 업체 화면을 원장 조회 하나로)
 import { Fragment } from "react";
 import { MoreRows } from "../../../_more";
@@ -205,13 +206,13 @@ function CarTable({ lines, rows, techbay, id, adjust, sort, start }: { lines: Li
                       {t?.carName}
                     </td>
                     <td className="whitespace-nowrap pr-2 text-left">
-                      {techbay ? (
+                      <Plate v={techbay ? (
                         l.plateNo
                       ) : (
                         <Link href={`/money/ro/${l.roId}`} className="text-[var(--accent)]">
                           {l.plateNo}
                         </Link>
-                      )}
+                      )} />
                       {l.billDeferOn && (
                         <span className="ml-1 text-xs text-[var(--warn)]" title={l.billDeferNote ?? ""}>
                           제외: 다음 기간({l.billDeferNote})

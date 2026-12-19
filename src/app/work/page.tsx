@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 작업 공정(대표 2026-12-11 "메뉴를 통합하여 작업공정으로"): 옛 작업·공정 목록과 작업 보드(2026-12-05)를 한 화면으로.
 // 여러 차의 파츠×작업 칸을 한 화면에. 작업자가 칸을 골라 잡고(시작) 끝낸다. 위에 작업 지시 대기·관제 못 읽음 줄, 작업장 태블릿 단추.
 // 모양은 태블릿 형식(대표 2026-12-11, board-grid.tsx 현황 줄 + tablet-screen PcBoard 표), 칸 누르기는 작업장 태블릿과 같은 규칙(대표 2026-12-16)
@@ -229,7 +230,7 @@ export default async function PartsBoardPage({
               {checks.map((c) => (
                 <li key={c.woId}>
                   <Link href={`/work/${c.woId}`} className="font-semibold text-[var(--accent)] hover:underline">
-                    {c.plate ?? c.docNo}
+                    <Plate v={c.plate ?? c.docNo} />
                   </Link>{" "}
                   {c.issues.join(" · ")}
                   {c.started.map((x) => (
@@ -265,7 +266,7 @@ export default async function PartsBoardPage({
             <b>작업 지시 대기 {needOrder.length}대</b>
             {needOrder.map((n) => (
               <Link key={n.roId} href={`/repairs/${n.roId}#work`} className="text-[var(--accent)] hover:underline">
-                {n.plateNo} · {n.customerName}
+                <Plate v={n.plateNo} /> · {n.customerName}
               </Link>
             ))}
             <span className="ml-auto text-[var(--muted)]">고객 승인 끝 — 누르면 수리 건에서 작업 지시서를 만듭니다</span>

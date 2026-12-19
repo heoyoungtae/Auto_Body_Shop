@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 대시보드 — 로그인하면 처음 보는 화면. 역할에 따라 패널이 달라진다(src/modules/dashboard/service.ts PANELS).
 import { PROCESSES, type Process } from "@/modules/repair/work-rules";
 import { can } from "@/modules/auth/permissions";
@@ -281,7 +282,7 @@ export default async function HomePage({
                   href={`/work/${b.id}`}
                   className="min-w-0 truncate hover:underline"
                 >
-                  {b.plateNo} {b.customerName} ·{" "}
+                  <Plate v={b.plateNo} /> {b.customerName} ·{" "}
                   {b.current
                     ? `${PROCESSES[b.current.process as Process]?.label ?? b.current.process}${b.current.started ? " 작업 중" : " 대기"}${b.current.assignee ? `(${b.current.assignee})` : ""}`
                     : "공정 끝"}
@@ -484,7 +485,7 @@ export default async function HomePage({
                       </b>{" "}
                       {r.customerName}{" "}
                       {r.plateNo && (
-                        <span className="text-[var(--muted)]">{r.plateNo}</span>
+                        <span className="text-[var(--muted)]"><Plate v={r.plateNo} /></span>
                       )}
                     </Link>
                     {!r.confirmSentAt && (

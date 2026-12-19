@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 발행 전 임시 청구서 화면(대표 2026-12-09 "임시 클릭하면 청구서 클릭한 것과 같이 임시 청구서 화면으로").
 // 발행한 청구서(bills/[id])와 같은 종이 양식으로 보고 인쇄한다. 번호(BL)·발행일은 발행할 때 정해지므로 '임시'·발행할 날(예정)로 적는다.
 // 발행 대기면 여기서 바로 발행(회계·대표). 차를 빼거나 업체 확인은 원장의 '청구할 것'에서.
@@ -139,7 +140,7 @@ export default async function DraftBillPage({ searchParams }: { searchParams: Pr
               {lines.map((l) => (
                 <tr key={l.statementId}>
                   <td className="py-1.5 pr-2 tabular-nums">{l.deliveredOn}</td>
-                  <td className="pr-2">{l.plateNo}</td>
+                  <td className="pr-2"><Plate v={l.plateNo} /></td>
                   <td className="pr-2">{l.roNo}</td>
                   <td className="pr-2">{l.statementNo}</td>
                   <td className="pr-2 text-right tabular-nums">{won(l.supplyWon)}</td>

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { canBooks } from "@/modules/acct/service";
@@ -76,7 +77,7 @@ export default async function CashInPage({ searchParams }: { searchParams: Promi
               </b>
               <span>청구 {won(r.claimedWon)}</span>
               <span className="text-xs text-[var(--muted)]">
-                {r.roDocNo} {r.plateNo} · {r.claimedOn} 청구 · {r.days}일
+                {r.roDocNo} <Plate v={r.plateNo} /> · {r.claimedOn} 청구 · {r.days}일
               </span>
               {amt != null && amt < r.claimedWon && <Badge tone="warn">{won(r.claimedWon - amt)} 덜 들어옴</Badge>}
               <span className="ml-auto">

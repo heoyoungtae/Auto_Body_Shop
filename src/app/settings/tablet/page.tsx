@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
@@ -284,7 +285,7 @@ function PlateStatsCard({ stats: x }: { stats: PlateStats }) {
                       {r.car}
                     </Link>
                   </td>
-                  <td className="tabular-nums">{r.plate || "-"}</td>
+                  <td className="tabular-nums"><Plate v={r.plate || "-"} /></td>
                   <td>{r.other}</td>
                   <td>{r.why === "dup" ? "같은 사진" : r.why === "burst" ? "같은 묶음" : "번호판"}</td>
                 </tr>

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -352,7 +353,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                           const a = attach.get(r.hashId)!;
                           return (
                             <div key={r.hashId} className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold">{r.plateNo}</span>
+                              <span className="font-semibold"><Plate v={r.plateNo} /></span>
                               <span className="text-xs text-[var(--muted)]">{label(r)}</span>
                               <SubmitButton name="attach" value={`${a.consultId}:${r.hashId}`} variant="secondary">
                                 {a.roDocNo ?? a.docNo}{josa(a.roDocNo ?? a.docNo, "과")} 잇기
@@ -389,7 +390,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 return (
                                   <tr key={r.hashId} data-q={[no, r.plateNo, car, reqText(r.items)].join(" ")} className="align-top">
                                     <td className={`${td} tb-at whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{r.requestedAt ? seoulDateTimeLocal(r.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} tb-plate whitespace-nowrap font-semibold`}>{r.plateNo || "-"}{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
+                                    <td className={`${td} tb-plate whitespace-nowrap font-semibold`}><Plate v={r.plateNo || "-"} />{rwMark(freshRw.get(r.hashId)?.text)}{reMark(backMark.get(r.hashId))}{nrTag(nrMark.get(r.hashId))}</td>
                                     <td className={`${td} tb-car whitespace-nowrap text-[13px]`}>{car || "-"}</td>
                                     <td className={`${td} tb-no text-[13px]`}>
                                       {p ? (
@@ -427,7 +428,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                 return (
                                   <tr key={o.o.id} data-q={[no, o.o.plateNo, carOf(o.o.payload), reqText(itemsOf(o.o.payload)), o.customerName, "상담"].join(" ")} className="align-top">
                                     <td className={`${td} tb-at whitespace-nowrap text-[13px] tabular-nums text-[var(--muted)]`}>{o.o.requestedAt ? seoulDateTimeLocal(o.o.requestedAt).slice(5) : "-"}</td>
-                                    <td className={`${td} tb-plate whitespace-nowrap font-semibold`}>{o.o.plateNo ?? "-"}{rwMark(w?.rw?.text)}{reMark(backMark.get(o.o.id))}{nrTag(nrMark.get(o.o.id))}</td>
+                                    <td className={`${td} tb-plate whitespace-nowrap font-semibold`}><Plate v={o.o.plateNo ?? "-"} />{rwMark(w?.rw?.text)}{reMark(backMark.get(o.o.id))}{nrTag(nrMark.get(o.o.id))}</td>
                                     <td className={`${td} tb-car whitespace-nowrap text-[13px]`}>{carOf(o.o.payload) || "-"}</td>
                                     <td className={`${td} tb-no text-[13px]`}>
                                       {w?.p ? (
@@ -506,7 +507,7 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                                     {seoulDateTime(o.o.createdAt.toISOString()).slice(5)}
                                   </td>
                                 )}
-                                <td className="tb-plate whitespace-nowrap py-1.5 pr-3 font-semibold">{o.o.plateNo ?? "-"}</td>
+                                <td className="tb-plate whitespace-nowrap py-1.5 pr-3 font-semibold"><Plate v={o.o.plateNo ?? "-"} /></td>
                                 {/* 대표 2026-12-09: 업체 열 빼고 번호판 옆에 차종. 업체는 마우스를 올리면 */}
                                 <td className="tb-car whitespace-nowrap py-1.5 pr-3" title={o.customerName}>{carOf(o.o.payload) || "-"}</td>
                                 <td className={`tb-no ${tab === "done" ? "whitespace-nowrap" : "break-all"} py-1.5 pr-3 text-[13px] text-[var(--muted)]`}>{o.o.extNo ?? o.o.extId}</td>

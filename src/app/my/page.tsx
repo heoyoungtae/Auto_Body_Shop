@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 내 차 수첩 홈: 할 일(견적 승인), 수리 중인 차(단계·출고 예정), 다가오는 일(검사·보증·소모품·보험), 내 차, 남은 보증. 값은 모두 공업사 전표에서 불러온다
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
@@ -66,7 +67,7 @@ export default async function MyHome() {
               <li key={r.id}>
                 <Link href={`/my/repairs/${r.id}`} className="block rounded-md border border-[var(--line)] p-3 hover:bg-[var(--surface-2)]">
                   <p className="font-semibold">
-                    {r.plateNo} <span className="font-normal text-[var(--muted)]">{r.car}</span>
+                    <Plate v={r.plateNo} /> <span className="font-normal text-[var(--muted)]">{r.car}</span>
                   </p>
                   <p className="text-sm">{r.statusLabel}</p>
                   <MySteps steps={r.steps} />
@@ -93,7 +94,7 @@ export default async function MyHome() {
                     <Link href={u.href} className="flex items-center justify-between gap-2 py-2 hover:underline">
                       <span>
                         <span className="font-medium">
-                          {u.plateNo} {u.title}
+                          <Plate v={u.plateNo} /> {u.title}
                         </span>
                         <span className="block text-xs text-[var(--muted)]">{u.line.replace(`${u.plateNo} `, "")}</span>
                       </span>
@@ -131,7 +132,7 @@ export default async function MyHome() {
               {h.cars.map((c) => (
                 <li key={c.id} className="py-2">
                   <p className="font-semibold">
-                    {c.plateNo} <span className="font-normal text-[var(--muted)]">{[c.name, c.year ? `${c.year}년식` : ""].filter(Boolean).join(" · ")}</span>
+                    <Plate v={c.plateNo} /> <span className="font-normal text-[var(--muted)]">{[c.name, c.year ? `${c.year}년식` : ""].filter(Boolean).join(" · ")}</span>
                   </p>
                   <p className="text-xs text-[var(--muted)]">
                     {c.mileage != null ? `주행거리 ${c.mileage.toLocaleString("ko-KR")}km(${c.mileageOn ?? ""} 공업사 확인)` : "주행거리 기록 없음"} · 우리 공업사 방문 {c.visits}번
@@ -152,7 +153,7 @@ export default async function MyHome() {
               <li key={`${w.roId}-${w.kind}`}>
                 <Link href={`/my/repairs/${w.roId}`} className="block py-0.5 hover:underline">
                   <span className="font-medium">
-                    {w.plateNo} {w.kind}
+                    <Plate v={w.plateNo} /> {w.kind}
                   </span>
                   <span className="block text-xs text-[var(--muted)]">
                     {w.until}까지(남은 {daysLeft(w.until, today)}일)

@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 // 업체 재접수 불량 보고서의 '불량 근거'(대표 2026-12-15): 실제 기록만 보인다. 없는 값은 '비어 있음'
 import Link from "@/app/_link";
 import type { ReworkNcFacts } from "@/modules/quality/nc-rework";
@@ -46,7 +47,7 @@ export function ReworkFacts({ f, immediate, photos: issuePhotos }: { f: NonNulla
       <div className="grid gap-x-6 gap-y-3 text-sm lg:grid-cols-2">
         <div className="min-w-0 space-y-3">
         <dl>
-          {row("차량", <>{f.car.plate}{f.car.model ? ` · ${f.car.model}` : ""}{f.car.color ? ` · ${f.car.color}` : ""}</>)}
+          {row("차량", <><Plate v={f.car.plate} />{f.car.model ? ` · ${f.car.model}` : ""}{f.car.color ? ` · ${f.car.color}` : ""}</>)}
           {row("주문", f.order ? `${f.order.platform === "techbay" ? "테크베이" : f.order.platform}${f.order.extNo ? ` ${f.order.extNo}` : ""}${f.order.requestedAt ? ` · 요청 ${f.order.requestedAt.slice(0, 10)}` : ""}` : <Empty what="업체 주문 없음" />)}
           {row(
             "불량",

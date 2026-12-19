@@ -1,3 +1,4 @@
+import { Plate } from "@/app/_plate";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { runList, type Q } from "@/modules/listq/core";
@@ -56,7 +57,7 @@ export default async function OutsourceListPage({ searchParams }: { searchParams
                       </Link>
                     </td>
                     <td className="pr-2 text-xs whitespace-nowrap">
-                      {plateNo} {roDocNo}
+                      <Plate v={plateNo} /> {roDocNo}
                     </td>
                     <td className="pr-2">{OUT_TYPES[j.workType as OutType]}</td>
                     <td className="pr-2">{supplierName}</td>
