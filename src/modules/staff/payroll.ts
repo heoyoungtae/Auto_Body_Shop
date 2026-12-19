@@ -26,7 +26,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { bankAccountIssue } from "@/modules/purchase/rules";
 import { LEAVE_FORM } from "./attendance";
-import { isBusinessDay } from "@/modules/platform/business-days";
+import { isBusinessDay, weeklyOffOnly } from "@/modules/platform/business-days";
 import { actualDays, breaksForTerms, DEFAULT_SCHEDULE, scheduleFor } from "./punch";
 import { scheduledDay } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
@@ -265,6 +265,8 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
             return { from: sch.start, to: sch.end };
           }
         : undefined,
+      // 토요일 등 휴무일 출근은 휴일수당 없이 연장근로(대표 2026-12-19, 설정 '토요일 출근 급여')
+      (day) => (pt.hours.offDayPay ?? "overtime") === "holiday" || !weeklyOffOnly(cal, day),
     );
     const end = hm(u.terms.workEnd) ?? DEFAULT_SCHEDULE.end;
     let unapproved = 0;

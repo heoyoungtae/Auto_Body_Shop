@@ -266,6 +266,7 @@ export async function savePartsTaskAction(form: FormData) {
               dinnerStart: s(form, "dinnerStart"),
               dinnerEnd: s(form, "dinnerEnd"),
               holidayWork: s(form, "holidayWork") === "approved" ? "approved" : "schedule",
+              offDayPay: s(form, "offDayPay") === "holiday" ? "holiday" : "overtime",
             }
           : cur.hours,
       });

@@ -41,6 +41,7 @@ function normHours(raw: unknown): WorkHours {
     dinnerStart: opt("dinnerStart"),
     dinnerEnd: opt("dinnerEnd"),
     holidayWork: d.holidayWork === "approved" ? "approved" : "schedule",
+    offDayPay: d.offDayPay === "holiday" ? "holiday" : "overtime",
   };
 }
 

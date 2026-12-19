@@ -382,6 +382,15 @@ export function PartsTaskCard({
                   { value: "approved", label: "휴일 출근: 승인된 휴일근무만" },
                 ]}
               />
+              <SelectField
+                help="wb.offDayPay"
+                name="offDayPay"
+                defaultValue={cfg.hours.offDayPay ?? "overtime"}
+                options={[
+                  { value: "overtime", label: "토요일 출근 급여: 연장근로" },
+                  { value: "holiday", label: "토요일 출근 급여: 휴일근로" },
+                ]}
+              />
             </div>
             {/* 휴게(대표 2026-12-17): 점심·저녁(연장근로 때)·오전·오후. 비우면 없음. 작업 시간에서 뺀다 */}
             <div className="mt-3 grid gap-2 sm:grid-cols-2">

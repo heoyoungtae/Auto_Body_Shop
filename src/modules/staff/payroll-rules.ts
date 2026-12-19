@@ -232,7 +232,10 @@ export function summarizeAttendance(
    * (정해진 시작~끝 ∪ 승인된 휴일근무) ∩ 실제 출퇴근(휴게 뺌)을 휴일근로로 센다. 안 주면 승인된 것만
    */
   holidaySchedule?: (day: string) => { from: number; to: number } | null | undefined,
+  /** 쉬는 날 중 휴일근로수당을 주는 날. 안 주면 쉬는 날 모두. 토요일 등 휴무일은 연장근로로(대표 2026-12-19) */
+  holidayPay?: (day: string) => boolean,
 ) {
+  const isHol = (day: string) => closedReason(cal, day) != null && (holidayPay ? holidayPay(day) : true);
   const { from, to } = monthRange(ym);
   /** 쉬는 날별 인정 구간(실제 출퇴근과 겹친 것). 날마다 합쳐 8시간 기준을 나눈다 */
   const holSpans = new Map<string, { from: number; to: number }[]>();
@@ -272,7 +275,7 @@ export function summarizeAttendance(
         const s0 = hm(fromTime);
         const e0 = hm(toTime);
         if (s0 != null && e0 != null && e0 > s0) holSpans.set(l.fromDate, [...(holSpans.get(l.fromDate) ?? []), { from: s0, to: e0 }]);
-      } else if (closedReason(cal, l.fromDate) != null) {
+      } else if (isHol(l.fromDate)) {
         a.holiday += Math.min(h, 8);
         a.holidayOver8 += Math.max(0, h - 8);
       } else a.overtime += h;
@@ -314,8 +317,10 @@ export function summarizeAttendance(
       const brks = breaks?.(day) ?? [];
       const min = merged.reduce((sum, x) => sum + (x.to - x.from) - brks.reduce((r, b) => r + Math.max(0, Math.min(x.to, b.to) - Math.max(x.from, b.from)), 0), 0);
       const h = Math.round((Math.max(0, min) / 60) * 100) / 100;
-      a.holiday += Math.min(h, 8);
-      a.holidayOver8 += Math.max(0, h - 8);
+      if (isHol(day)) {
+        a.holiday += Math.min(h, 8);
+        a.holidayOver8 += Math.max(0, h - 8);
+      } else a.overtime += h; // 토요일 등 휴무일: 휴일수당 없이 모두 연장근로(대표 2026-12-19)
     }
   }
   const r2 = (n: number) => Math.round(n * 100) / 100;

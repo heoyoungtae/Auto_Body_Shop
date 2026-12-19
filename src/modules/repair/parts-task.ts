@@ -281,9 +281,14 @@ export type WorkHours = {
    * schedule = 영업일처럼 업무 시작~끝 안 실제 근무(그 뒤는 승인된 연장만), approved = 승인된 휴일근무(연장) 구간만
    */
   holidayWork?: HolidayWork;
+  /**
+   * 일요일이 아닌 정기 쉬는 요일(토요일 등) 출근의 급여(대표 2026-12-19 "토요일 출근은 휴일수당이 없다. 모두 연장 근무시간"):
+   * overtime = 연장근로수당(휴일근로 아님), holiday = 휴일근로수당. 공휴일·일요일·가게 휴무는 늘 휴일근로
+   */
+  offDayPay?: "overtime" | "holiday";
 };
 export type HolidayWork = "schedule" | "approved";
-export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "", pmEnd: "", dinnerStart: "18:00", dinnerEnd: "18:30", holidayWork: "schedule" };
+export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "", pmEnd: "", dinnerStart: "18:00", dinnerEnd: "18:30", holidayWork: "schedule", offDayPay: "overtime" };
 /** 그날을 '정해진 업무 시간이 있는 날'로 셀지: 영업일, 또는 쉬는 날이라도 휴일 출근을 영업일처럼 세는 설정 */
 export const scheduledDay = (businessDay: boolean, h?: Pick<WorkHours, "holidayWork"> | null) => businessDay || (h?.holidayWork ?? "schedule") === "schedule";
 /**
