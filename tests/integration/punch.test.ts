@@ -166,6 +166,9 @@ describe("연장근무 지시", () => {
     await expect(orderOvertime(db, tech(), { userId: ids.tech2, fromDate: "2026-11-10", fromTime: "18:00", toTime: "20:00", reason: "x" }, at("10:00"))).rejects.toThrow(/공장장/);
     const d = await orderOvertime(db, pm(), { userId: ids.tech1, fromDate: "2026-11-10", fromTime: "18:00", toTime: "20:00", reason: "보험 차량 출고" }, at("10:00"));
     expect((await getDoc(db, d.id)).status).toBe("confirmed");
+    // 목록·급여가 같은 시간: 18:00~20:00에서 저녁 휴게 18:00~18:30을 뺀 1.5시간(대표 2026-12-20)
+    expect((await getDoc(db, d.id)).data).toMatchObject({ hours: 1.5 });
+    expect((await getDoc(db, d.id)).title).toContain("(1.5시간)");
     expect(await pendingOrders(db, ids.tech1)).toEqual([]);
     const notes = await db.select().from(notification).where(eq(notification.userId, ids.tech1));
     expect(notes.some((n) => n.title.includes("연장근무 지시"))).toBe(true);

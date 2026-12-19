@@ -66,7 +66,7 @@ describe("근태 신청", () => {
     // 연장근무 주 12시간
     await requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-10", fromTime: "18:00", toTime: "22:00" }, now);
     await requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-11", fromTime: "18:00", toTime: "22:00" }, now);
-    await expect(requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-12", fromTime: "17:00", toTime: "22:00" }, now)).rejects.toThrow(/12시간/);
+    await expect(requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-12", fromTime: "17:00", toTime: "23:00" }, now)).rejects.toThrow(/12시간/); // 저녁 휴게 뺀 시간으로 셈: 3.5+3.5+5.5
     expect((await listLeaves(db, tech(), { all: true })).every((r) => r.doc.drafterId === ids.tech1)).toBe(true);
     expect((await listLeaves(db, { id: ids.manager, roles: ["plant_manager"] }, { all: true, from: "2026-11-01", to: "2026-11-30" })).length).toBe(7);
   });
@@ -103,6 +103,6 @@ describe("상시 5명 미만", () => {
     await saveProfile(db, acct(), ids.tech1, profile("2026-08-03"), now);
     expect(await leaveBalance(db, ids.tech1, "2026-11-09")).toMatchObject({ days: 6, legal: false, from: "2026-08-03", to: "2027-08-02" });
     await requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-10", fromTime: "17:00", toTime: "23:30" }, now);
-    await expect(requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-11", fromTime: "17:00", toTime: "23:30" }, now)).rejects.toThrow(/12시간/);
+    await expect(requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-11", fromTime: "17:00", toTime: "23:45" }, now)).rejects.toThrow(/12시간/); // 6 + 6.25
   });
 });

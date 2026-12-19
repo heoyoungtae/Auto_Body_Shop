@@ -110,9 +110,14 @@ async function prepareLeave(
   } else {
     const h = hoursBetween(input.fromTime, input.toTime);
     if (h == null) throw new LeaveError(input.leaveKind === "punch_fix" ? "출근(시작)·퇴근(끝) 시각을 확인해 주세요(퇴근이 출근보다 뒤)" : "시작·끝 시각을 확인해 주세요(끝이 시작보다 뒤)");
-    if (h > 8 && !ot && input.leaveKind !== "punch_fix") throw new LeaveError("8시간이 넘으면 연차·결근으로 신청하세요");
-    // 시간은 분 단위로 정확히(30분 반올림 없이) 남긴다
-    hours = Math.round(((hm(input.toTime)! - hm(input.fromTime)!) / 60) * 100) / 100;
+    // 시간은 분 단위로 정확히(30분 반올림 없이) 남긴다. 연장·지각·조퇴·외출은 그 사이 휴게(점심·저녁 등, 근로계약서 점심 우선)를 뺀
+    // 실제 인정 시간으로 남긴다(대표 2026-12-20 "목록과 실제가 달라도 괜찮다는 거냐?": 18:00~20:30 = 2시간). 출퇴근 정정은 시각만 쓴다
+    const s0 = hm(input.fromTime)!;
+    const e0 = hm(input.toTime)!;
+    const rest = input.leaveKind === "punch_fix" ? 0 : (await import("./punch").then((m) => m.scheduleOf(db, userId, input.fromDate))).brks.reduce((t, b) => t + overlap({ from: s0, to: e0 }, b), 0);
+    if (input.leaveKind !== "punch_fix" && e0 - s0 - rest <= 0) throw new LeaveError("고른 시간이 모두 휴게 시간입니다. 시작·끝 시각을 확인해 주세요");
+    hours = Math.round(((e0 - s0 - rest) / 60) * 100) / 100;
+    if (hours > 8 && !ot && input.leaveKind !== "punch_fix") throw new LeaveError("8시간이 넘으면 연차·결근으로 신청하세요");
     fromTime = input.fromTime;
     toTime = input.toTime;
   }
