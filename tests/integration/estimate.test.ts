@@ -359,6 +359,38 @@ describe("견적(STD-03)", () => {
     expect(pls.length).toBe(e.lines.filter((l) => l.category === "part").length);
     expect((await db.select().from(estimateT).where(eq(estimateT.repairOrderId, roId))).length).toBe(3);
   });
+  it("변경 견적에서 줄을 다른 번호로 옮기면 지난 차수만 쓰던 '견적에서 더한 번호'는 승인 때 지운다(대표 2026-12-19)", async () => {
+    const roId = await estimating();
+    await saveShopInfo(db, ids.owner, { name: "외관수리", ceo: "김대표", bizNo: "220-81-62517", repairRegNo: "제2026-1호", address: "경기도", phone: "031-000-0000" });
+    const issue = async (id: string) => {
+      const e = await getEstimate(db, id);
+      for (const l of e.lines.filter((x) => x.category === "part" && !x.unitWon))
+        await saveLine(db, advisor(), id, { id: l.id, payer: "general", category: "part", name: l.name, partCode: "D", partNo: "", qty: 1, unitWon: 180_000, laborMinutes: null, laborWon: null, note: "", autoItem: true }, now);
+      await submitEstimate(db, advisor(), id, now);
+      await reviewEstimate(db, boss(), id, true, "", now);
+      await issueEstimate(db, advisor(), id, now);
+    };
+    const { id: e1 } = await createEstimate(db, advisor(), roId, now);
+    let e = await getEstimate(db, e1);
+    const l1 = e.lines.find((x) => x.damageId)!;
+    const home = l1.damageId!;
+    const nd = await addDamageForLine(db, advisor(), e1, l1.id, "r_bumper");
+    await issue(e1);
+    e = await getEstimate(db, e1);
+    await approveInStore(db, advisor(), e1, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
+    const r2 = await reviseEstimate(db, advisor(), e1, now);
+    const copy = (await getEstimate(db, r2.id)).lines.find((x) => x.fromLineId === l1.id || x.id === l1.id)!;
+    // 앞 차수(승인)가 아직 그 번호를 쓰므로 옮겨도 남는다
+    expect((await moveLineDamage(db, advisor(), r2.id, copy.id, home))?.removed).toEqual([]);
+    expect((await listDamage(db, roId)).some((d) => d.seq === nd.seq)).toBe(true);
+    await issue(r2.id);
+    e = await getEstimate(db, r2.id);
+    await approveInStore(db, advisor(), r2.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
+    expect((await getEstimate(db, e1)).status).toBe("void");
+    // 앞 차수가 무효가 되면 지운다. 지난 차수 줄은 번호 없음으로
+    expect((await listDamage(db, roId)).some((d) => d.seq === nd.seq)).toBe(false);
+    expect((await getEstimate(db, e1)).lines.find((x) => x.id === l1.id)!.damageId).toBeNull();
+  });
   it("견적 고치기만 누르고 바꾼 것이 없으면 새 차수를 남기지 않는다(대표 2026-12-02)", async () => {
     const roId = await estimating();
     await saveShopInfo(db, ids.owner, { name: "외관수리", ceo: "김대표", bizNo: "220-81-62517", repairRegNo: "제2026-1호", address: "경기도", phone: "031-000-0000" });
