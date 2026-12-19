@@ -69,7 +69,17 @@ export type RChart = {
   line?: { a: number; b: number };
 };
 /** 보고서별 보기 기준(주소 b=, 기간을 바꿔도 이어 감). 예: 차종·부위 분석의 출고 건/입고 건 */
-export type ReportViews = { label: string; help: PanelHelpKey; value: string; options: { value: string; label: string }[]; note?: string };
+export type ReportViews = {
+  label: string;
+  help: PanelHelpKey;
+  value: string;
+  options: { value: string; label: string }[];
+  note?: string;
+  /** 보기 아래 거르기 줄(주소 key 값, '' = 전체). 다른 보기·기간으로 가도 이어 간다 */
+  filters?: { key: (typeof REPORT_FILTER_KEYS)[number]; label: string; value: string; options: { value: string; label: string }[] }[];
+};
+/** 보고서 거르기 주소 이름(작업시간 분석: sh = 근무 구분, t = 대상) */
+export const REPORT_FILTER_KEYS = ["sh", "t"] as const;
 export type ReportBody = { kpis: Metric[]; tables: RTable[]; charts?: RChart[]; views?: ReportViews; trends?: TrendDef[]; notes?: string[] };
 export type Builder = (c: Ctx) => Promise<ReportBody>;
 

@@ -49,7 +49,25 @@ export type PeopleBasis = {
   onboard: Record<OnboardKey, { label: string; day: number; who: string }>;
   review: Record<ReviewItem, { label: string; std: string }>;
   exit: Record<ExitKey, { label: string }>;
+  /** 부서 목록(대표 2026-12-20 작업시간 분석 '부서별' 거르기). 키는 직원 부서와 묶여 있어 이름만 고친다 */
+  depts: DeptDef[];
+  /** 직원 → 부서 키. 없으면 근로자 명부 '종사 업무'에 부서 이름이 들어 있는 부서 */
+  staffDept: Record<string, string>;
 };
+
+export type DeptDef = { key: string; label: string };
+/** 처음 부서(근로자 명부 종사 업무 '기술자(판금)'·'기술자(도장)'에서 저절로 맞춤) */
+const DEFAULT_DEPTS: DeptDef[] = [
+  { key: "d1", label: "판금" },
+  { key: "d2", label: "도장" },
+];
+/** 그 직원의 부서 키(설정에서 고른 것 → 종사 업무 글에 든 부서 이름 → 없음) */
+export function deptOf(b: Pick<PeopleBasis, "depts" | "staffDept">, userId: string, job: string | null | undefined): string | null {
+  const k = b.staffDept[userId];
+  if (k === "") return null;
+  if (k && b.depts.some((d) => d.key === k)) return k;
+  return b.depts.find((d) => job && job.includes(d.label))?.key ?? null;
+}
 
 /** 처음 값(다른 인사 모듈과 서로 불러 쓰므로 부를 때 만든다) */
 export function defaultPeopleBasis(): PeopleBasis {
@@ -64,6 +82,8 @@ export function defaultPeopleBasis(): PeopleBasis {
     onboard: Object.fromEntries(Object.entries(ONBOARD_ITEMS).map(([k, v]) => [k, { label: v.label, day: v.day, who: v.who }])) as PeopleBasis["onboard"],
     review: Object.fromEntries(Object.entries(REVIEW_ITEMS).map(([k, v]) => [k, { label: v.label, std: v.std }])) as PeopleBasis["review"],
     exit: Object.fromEntries(Object.entries(EXIT_ITEMS).map(([k, v]) => [k, { label: v.label }])) as PeopleBasis["exit"],
+    depts: DEFAULT_DEPTS.map((x) => ({ ...x })),
+    staffDept: {},
   };
 }
 
@@ -115,7 +135,15 @@ export function normPeopleBasis(d: Record<string, unknown>): PeopleBasis {
   const review = Object.fromEntries(Object.entries(def.review).map(([k, v]) => [k, { label: txt(rv[k]?.label, 30) || v.label, std: typeof rv[k]?.std === "string" ? txt(rv[k]?.std, 60) : v.std }])) as PeopleBasis["review"];
   const ex = (d.exit ?? {}) as Record<string, Record<string, unknown> | undefined>;
   const exit = Object.fromEntries(Object.entries(def.exit).map(([k, v]) => [k, { label: txt(ex[k]?.label, 60) || v.label }])) as PeopleBasis["exit"];
-  return { skills, levels, boardFilter, rscAlertMin, processSkill, assignPool, assignOrder, onboard, review, exit };
+  const depts: DeptDef[] = [];
+  for (const x of Array.isArray(d.depts) ? (d.depts as Record<string, unknown>[]) : def.depts) {
+    const key = typeof x?.key === "string" && /^d\d{1,3}$/.test(x.key) ? x.key : null;
+    const label = txt(x?.label, 20);
+    if (key && label && !depts.some((o) => o.key === key || o.label === label)) depts.push({ key, label });
+  }
+  const sd = (d.staffDept ?? {}) as Record<string, unknown>;
+  const staffDept = Object.fromEntries(Object.entries(sd).filter(([u, k]) => /^[0-9a-f-]{36}$/.test(u) && typeof k === "string" && (k === "" || depts.some((x) => x.key === k)))) as Record<string, string>;
+  return { skills, levels, boardFilter, rscAlertMin, processSkill, assignPool, assignOrder, onboard, review, exit, depts: depts.slice(0, 30), staffDept };
 }
 
 /** 공정 → 필요한 역량(없거나 끈 직무면 null) */

@@ -7,6 +7,8 @@ import { estimateLine, workDay, workOrder, workStep } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { customPeriod } from "@/modules/report/period";
 import { runReport } from "@/modules/report/run";
+import { orderOvertime } from "@/modules/staff/attendance";
+import { saveDepts } from "@/modules/staff/people-basis-store";
 import { seedShop, testDb } from "./db";
 import { approvedRepair } from "./flow";
 
@@ -84,5 +86,46 @@ describe("작업시간 분석", () => {
     expect(k("cells")).toBe(5);
     expect(k("hours")).toBeCloseTo(1.5, 5); // 칸 합 270분이 아니라 90분
     expect(k("attRatio")).toBeCloseTo((90 / 480) * 100, 1); // 09:00~18:00 − 점심 60분 = 480분
+  });
+
+  it("근무 구분(정상·연장)과 대상(개인·부서)으로 거른다: 걸친 칸은 초 단위로 가르고 분모도 같은 구분(대표 2026-12-20)", async () => {
+    const db = await testDb();
+    const ids = await seedShop(db);
+    const { roId, estimateId } = await approvedRepair(db, ids, at("2026-11-02T09:00:00"));
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-0003", repairOrderId: roId, estimateId, status: "working", createdAt: at("2026-11-02T09:00:00") }).returning();
+    await db.insert(workDay).values({ userId: ids.tech1, day: "2026-11-10", inAt: at("2026-11-10T08:50:00"), outAt: at("2026-11-10T20:00:00") });
+    await orderOvertime(db, { id: ids.manager, roles: ["plant_manager"] }, { userId: ids.tech1, fromDate: "2026-11-10", fromTime: "18:00", toTime: "20:00", reason: "출고" }, at("2026-11-10T10:00:00"));
+    const cell = (seq: number, a: string, b: string, m: number) => ({ workOrderId: wo.id, seq, process: "detach", part: "차체", lineIds: [], assignee: ids.tech1, stdMinutes: 0, startedAt: at(`2026-11-10T${a}:00`), endedAt: at(`2026-11-10T${b}:00`), actualMinutes: m });
+    // 10:00~11:00(정상 60분), 17:00~19:00(정상 60분 + 저녁 휴게 뒤 연장 30분 = 칸 90분)
+    await db.insert(workStep).values([cell(1, "10:00", "11:00", 60), cell(2, "17:00", "19:00", 90)]);
+    const owner = { id: ids.owner, roles: ["owner" as const] };
+    const run = (opt: Record<string, string>) => runReport(db, owner, "worktime", customPeriod("2026-11-10", "2026-11-10"), "prev", at("2026-11-10T21:00:00"), opt);
+    const kv = async (opt: Record<string, string>) => {
+      const r = await run(opt);
+      return (key: string) => r.body.kpis.find((x) => x.key === key)!.value as number;
+    };
+    const all = await kv({});
+    expect(all("hours")).toBeCloseTo(2.5, 5);
+    expect(all("attRatio")).toBeCloseTo((150 / 570) * 100, 1); // 09:00~20:00 − 점심 60 − 저녁 30
+    const norm = await kv({ sh: "norm" });
+    expect(norm("cells")).toBe(2);
+    expect(norm("hours")).toBeCloseTo(2, 5);
+    expect(norm("attRatio")).toBeCloseTo((120 / 480) * 100, 1);
+    expect(norm("median")).toBeCloseTo(60, 5);
+    const ot = await kv({ sh: "ot" });
+    expect(ot("cells")).toBe(1);
+    expect(ot("hours")).toBeCloseTo(0.5, 5);
+    expect(ot("attRatio")).toBeCloseTo((30 / 90) * 100, 1);
+    // 대상: 다른 사람이면 칸 없음, 그 사람·그 사람 부서면 그대로
+    expect((await kv({ t: `u:${ids.tech2}` }))("cells")).toBe(0);
+    expect((await kv({ t: `u:${ids.tech1}` }))("hours")).toBeCloseTo(2.5, 5);
+    await saveDepts(db, owner, { depts: [], added: [], staffDept: { [ids.tech1]: "d2" } });
+    expect((await kv({ t: "d:d2" }))("cells")).toBe(2);
+    expect((await kv({ t: "d:d1" }))("cells")).toBe(0);
+    const r = await run({ t: "d:d2", sh: "ot" });
+    expect(r.body.views?.filters?.map((f) => [f.key, f.value])).toEqual([
+      ["t", "d:d2"],
+      ["sh", "ot"],
+    ]);
   });
 });

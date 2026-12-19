@@ -2,15 +2,15 @@
 // 작업 배정(공정별 필요 역량·자동 배정 대상·차례), 신입 온보딩 항목, 인사 평가·퇴직 점검 항목 이름, 인사 숫자 기준(정책값)을 보고 고친다.
 // 휴가 종류·역량 단계는 근태 계산·법령과 묶여 있어 보기만 한다.
 import Link from "@/app/_link";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
-import { appUser } from "@/db/schema";
+import { appUser, staffProfile } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { DEFAULT_POLICY, loadPolicy, type PolicyKey } from "@/modules/platform/policy";
 import { seoulDateTime } from "@/modules/platform/time";
 import { processLabel } from "@/modules/repair/work-rules";
 import { LEAVE_KINDS } from "@/modules/staff/leave-rules";
-import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, onSkills, skillLabel, skillUses, type PeopleBasis } from "@/modules/staff/people-basis";
+import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, deptOf, onSkills, skillLabel, skillUses, type PeopleBasis } from "@/modules/staff/people-basis";
 import { isDefaultPeople, loadPeopleBasis, peopleBasisHistory } from "@/modules/staff/people-basis-store";
 import { AssistForm } from "../../_assist";
 import { RevealRows } from "../../_reveal-rows";
@@ -18,7 +18,7 @@ import { NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
+import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveDeptsAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
 import { CRITERIA, EVAL_DEFAULTS, loadEvalOpts } from "@/modules/staff/work-eval";
 
 const TABS = [
@@ -26,6 +26,7 @@ const TABS = [
   { k: "skills", label: "역량 직무·단계" },
   { k: "onboard", label: "신입 온보딩" },
   { k: "items", label: "평가·퇴직 항목" },
+  { k: "depts", label: "부서" },
   { k: "numbers", label: "숫자 기준" },
   { k: "eval", label: "작업 효율 평가" },
   { k: "view", label: "보기만" },
@@ -73,6 +74,7 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
       {tab === "skills" && <SkillBookCard pb={pb} canEdit={canEdit} />}
       {tab === "onboard" && <OnboardCard pb={pb} canEdit={canEdit} />}
       {tab === "items" && <ItemsCards pb={pb} canEdit={canEdit} />}
+      {tab === "depts" && <DeptCard pb={pb} canEdit={canEdit} />}
       {tab === "numbers" && <NumbersCard canEdit={canEdit} />}
       {tab === "eval" && <EvalCard canEdit={canEdit} />}
       {tab === "view" && <ViewCard pb={pb} />}
@@ -310,6 +312,53 @@ function ItemsCards({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
         {canEdit && !isDefaultPeople(pb, "exit") && <ResetForm which="exit" label="퇴직 점검 항목을 처음 값으로" />}
       </Card>
     </div>
+  );
+}
+
+/** 부서(대표 2026-12-20 작업시간 분석 '부서별'): 부서 이름·더하기·빼기, 직원마다 부서 */
+async function DeptCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
+  const staff = await (await getDb())
+    .select({ id: appUser.id, name: appUser.name, job: staffProfile.job })
+    .from(appUser)
+    .leftJoin(staffProfile, eq(staffProfile.userId, appUser.id))
+    .where(eq(appUser.active, true))
+    .orderBy(appUser.name);
+  const label = (k: string | null) => pb.depts.find((d) => d.key === k)?.label ?? "부서 없음";
+  const opts = [{ value: "auto", label: "저절로(종사 업무)" }, { value: "", label: "부서 없음" }, ...pb.depts.map((d) => ({ value: d.key, label: d.label }))];
+  return (
+    <Card title="부서" help={{ kind: "panel", id: "set.pbDepts" }}>
+      {canEdit ? (
+        <AssistForm id="pb-depts" action={saveDeptsAction} className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {pb.depts.map((d) => (
+              <div key={d.key} className="flex items-end gap-2">
+                <TextField help="pb.dept" name={`dept_${d.key}`} required defaultValue={d.label} />
+                <label className="mb-2 inline-flex items-center gap-1 text-sm">
+                  <input type="checkbox" name={`drop_${d.key}`} value="1" /> 빼기
+                </label>
+              </div>
+            ))}
+            <TextField help="pb.deptAdd" name="add_1" />
+            <TextField help="pb.deptAdd" name="add_2" />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {staff.map((u) => (
+              <SelectField key={u.id} help="pb.staffDept" name={`sd_${u.id}`} label={`${u.name}${u.job ? ` · ${u.job}` : ""} → ${label(deptOf(pb, u.id, u.job))}`} defaultValue={u.id in pb.staffDept ? pb.staffDept[u.id] : "auto"} options={opts} />
+            ))}
+          </div>
+          <SubmitButton>부서 저장</SubmitButton>
+        </AssistForm>
+      ) : (
+        <ul className="divide-y divide-[var(--line)] text-sm">
+          {staff.map((u) => (
+            <li key={u.id} className="py-1">
+              {u.name} <span className="text-xs text-[var(--muted)]">{label(deptOf(pb, u.id, u.job))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {canEdit && (!isDefaultPeople(pb, "depts") || Object.keys(pb.staffDept).length > 0) && <ResetForm which="depts" label="부서 목록을 처음 값으로" />}
+    </Card>
   );
 }
 

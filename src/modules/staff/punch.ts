@@ -304,7 +304,8 @@ export async function workerDays(db: Db, userId: string, from: string, to: strin
     docsOn(db, [userId], from, to),
   ]);
   const terms = rows.map((r) => r.terms as unknown as ContractTerms).filter(Boolean);
-  const out = new Map<string, { from: number; to: number | null; brk?: { from: number; to: number } | null; raw: Span | null }>();
+  // norm = 그날 정상 근무 구간(영업일의 정해진 시작~끝). 그 밖의 인정 시간은 연장·휴일(작업시간 분석 정상/연장, 대표 2026-12-20). 쉬는 날은 null
+  const out = new Map<string, { from: number; to: number | null; brk?: { from: number; to: number } | null; raw: Span | null; norm: Span | null }>();
   for (const d of days.values()) {
     const inMin = d.span?.from ?? (d.inAt ? hm(seoulHM(d.inAt)) : null);
     if (inMin == null) continue;
@@ -319,7 +320,7 @@ export async function workerDays(db: Db, userId: string, from: string, to: strin
     if (!span) continue;
     const bs = hm(t?.breakStart);
     const be = hm(t?.breakEnd);
-    out.set(d.day, { from: span.from, to: span.to, brk: bs != null && be != null && be > bs ? { from: bs, to: be } : undefined, raw });
+    out.set(d.day, { from: span.from, to: span.to, brk: bs != null && be != null && be > bs ? { from: bs, to: be } : undefined, raw, norm: isBusinessDay(cal, d.day) ? { from: sch.start, to: sch.end } : null });
   }
   return out;
 }
