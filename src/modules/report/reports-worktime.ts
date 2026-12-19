@@ -8,7 +8,7 @@ import { appUser, consultation, estimateLine, repairOrder, userRole, vehicle, wo
 import { noEval } from "@/modules/repair/parts-task";
 import { cellWait } from "@/modules/repair/board-jam";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
-import { breaksOf, processLabel } from "@/modules/repair/work-rules";
+import { attendanceRaw, breaksOf, processLabel } from "@/modules/repair/work-rules";
 import { BODY_TYPES, bodyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadShopCalendar } from "@/modules/platform/calendar";
@@ -175,6 +175,52 @@ async function attendanceOf(c: Ctx, ctx: Shared, ids: string[], from: string, to
   return out;
 }
 
+/**
+ * 작업자 기준 작업 시간(대표 2026-12-20 "각 칸의 작업시간은 변하지 않는다. 작업자 기준으로 여러 칸의 작업시간을 계산할 때 중복된 시간만 빼면"):
+ * 한 사람의 칸 시작~끝 구간을 합쳐 겹친 시간은 한 번만 세고, 기간 밖은 잘라 낸 뒤 그 사람 출퇴근 안·휴게 뺌(칸 재는 법과 같음)으로 잰다.
+ * group 을 주면 사람×묶음(예: 공정)마다 따로 합친다. 담당 없는 칸·시작 시각 없는 칸은 칸 시간 그대로. 키 = `${사람}|${묶음}`
+ */
+async function unionMinutes(c: Ctx, ctx: Shared, xs: Step[], p: { from: string; to: string }, group: (s: Step) => string = () => "") {
+  const { start, end } = tsRange(p);
+  const out = new Map<string, number>();
+  const add = (k: string, v: number) => out.set(k, (out.get(k) ?? 0) + v);
+  const byWho = new Map<string, Step[]>();
+  for (const s of xs) {
+    if (!s.who || !s.startedAt) {
+      add(`${s.who ?? ""}|${group(s)}`, s.min);
+      continue;
+    }
+    byWho.set(s.who, [...(byWho.get(s.who) ?? []), s]);
+  }
+  for (const [who, mine] of byWho) {
+    const lo = new Date(Math.max(start.getTime(), Math.min(...mine.map((s) => s.startedAt!.getTime()))));
+    const hi = new Date(Math.min(end.getTime(), Math.max(...mine.map((s) => s.endedAt.getTime()))));
+    const days = ctx.hours.on ? await workerDays(c.db, who, addDays(seoulDate(lo), -1), seoulDate(hi)) : new Map();
+    const dayOf = (iso: string) => days.get(iso);
+    const groups = new Map<string, [number, number][]>();
+    for (const s of mine) {
+      const a = Math.max(s.startedAt!.getTime(), start.getTime());
+      const b = Math.min(s.endedAt.getTime(), end.getTime());
+      if (b > a) groups.set(group(s), [...(groups.get(group(s)) ?? []), [a, b]]);
+    }
+    for (const [g, iv] of groups) {
+      iv.sort((x, y) => x[0] - y[0]);
+      let cur: [number, number] | null = null;
+      const flush = () => cur && add(`${who}|${g}`, attendanceRaw(new Date(cur[0]), new Date(cur[1]), ctx.hours, dayOf, () => false));
+      for (const [a, b] of iv) {
+        if (cur && a <= cur[1]) cur[1] = Math.max(cur[1], b);
+        else {
+          flush();
+          cur = [a, b];
+        }
+      }
+      flush();
+    }
+  }
+  return out;
+}
+const whoOfKey = (k: string) => k.slice(0, k.indexOf("|"));
+
 export const worktimeReport: Builder = async (c) => {
   const ctx = await shared(c);
   const view = c.opt?.b === STAFF ? STAFF : groupingKey(groupingOf(c.opt?.b));
@@ -202,19 +248,23 @@ export const worktimeReport: Builder = async (c) => {
   };
   const ka = kpiOf(a);
   const kb = kpiOf(b);
-  // 작업 시간 합 ≤ 근무시간 합(대표 2026-12-18): 칸을 끝낸 사람들의 출근 시간(휴게 뺌) 대비. 출퇴근 기록이 있는 사람만
+  // 작업 시간 = 작업자마다 겹친 시간은 한 번, 기간 밖은 뺌(unionMinutes). 근무시간 대비 = 그 시간 ÷ 그 작업자들 출근 시간(휴게 뺌), 출퇴근 기록 있는 사람만 → 100%를 넘지 않음
   const attRatio = async (xs: Step[], p: { from: string; to: string }) => {
+    const um = await unionMinutes(c, ctx, xs, p);
     const ids = [...new Set(xs.map((s) => s.who).filter((x): x is string => !!x))];
     const att = await attendanceOf(c, ctx, ids, p.from, p.to < c.today ? p.to : c.today);
-    const withPunch = xs.filter((s) => s.who && att.has(s.who));
     const attSum = [...att.values()].reduce((t, v) => t + v.att, 0);
-    return attSum > 0 ? (withPunch.reduce((t, s) => t + s.min, 0) / attSum) * 100 : null;
+    const workPunch = [...um.entries()].filter(([k]) => att.has(whoOfKey(k))).reduce((t, [, v]) => t + v, 0);
+    return { hours: [...um.values()].reduce((t, v) => t + v, 0) / 60, ratio: attSum > 0 ? (workPunch / attSum) * 100 : null };
   };
-  const [ra, rb] = await Promise.all([attRatio(a, c.p), attRatio(b, c.q)]);
+  const [ua, ub] = await Promise.all([attRatio(a, c.p), attRatio(b, c.q)]);
+  ka.hours = ua.hours;
+  kb.hours = ub.hours;
+  const [ra, rb] = [ua.ratio, ub.ratio];
   const kpis = [
     m("cells", "분석한 칸", "건", ka.n, kb.n, { note: "끝낸 공정 칸(부품·진행만·관제만·관제 저절로 완료·소급 추정 칸 뺌)" }),
-    m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "근무시간 기준(출퇴근 안, 휴게·휴일 뺌, 칸마다 셈)" }),
-    m("attRatio", "근무시간 대비 작업", "%", ra, rb, { note: "작업 시간 합 ÷ 그 작업자들 근무시간(휴게 뺌) 합. 100%를 넘을 수 없습니다(출퇴근 기록 있는 사람만)" }),
+    m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: "작업자마다 겹친 칸 시간은 한 번만, 기간 밖 시간은 뺌(출퇴근 안, 휴게·휴일 뺌)" }),
+    m("attRatio", "근무시간 대비 작업", "%", ra, rb, { note: "작업 시간(겹친 시간 한 번) ÷ 그 작업자들 근무시간(휴게 뺌). 100%를 넘지 않습니다(출퇴근 기록 있는 사람만)" }),
     m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),
     m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간" }),
     m("eff", "표준 대비 효율", "%", ka.eff, kb.eff, { better: "up", note: "표준 시간 ÷ 실제 시간" }),
@@ -436,12 +486,22 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   };
   // 사람마다 출근 시간을 공정에 나눔: 그 사람이 실제로 한 공정 비율대로, 기록이 없으면 할 수 있는 공정에 똑같이
   const cap = new Map<string, number>();
+  // 사람×공정 작업 시간: 같은 사람·같은 공정에서 겹친 칸 시간은 한 번만(대표 2026-12-20), 기간 밖은 뺌
+  const um = await unionMinutes(c, ctx, xs, c.p, (s) => s.process);
   const workOf = new Map<string, Map<string, number>>();
-  for (const s of xs) if (s.who) {
-    const w = workOf.get(s.who) ?? new Map<string, number>();
-    w.set(s.process, (w.get(s.process) ?? 0) + s.min);
-    workOf.set(s.who, w);
+  const procWork = new Map<string, number>();
+  for (const [k, v] of um) {
+    const uid = whoOfKey(k);
+    const proc = k.slice(k.indexOf("|") + 1);
+    procWork.set(proc, (procWork.get(proc) ?? 0) + v);
+    if (!uid) continue;
+    const w = workOf.get(uid) ?? new Map<string, number>();
+    w.set(proc, (w.get(proc) ?? 0) + v);
+    workOf.set(uid, w);
   }
+  // 사람 전체 작업 시간: 공정이 달라도 겹친 시간은 한 번만
+  const umAll = await unionMinutes(c, ctx, xs, c.p);
+  const workOfAll = (uid: string) => umAll.get(`${uid}|`) ?? 0;
   for (const uid of ids) {
     const att = attOf(uid);
     const w = workOf.get(uid);
@@ -473,7 +533,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   const leftMin = (x: { process: string; part: string | null; std: number }) => (x.std > 0 ? x.std * ratio(x.process) : (medBy.get(`${x.process}|${x.part ?? ""}`) ?? medBy.get(x.process) ?? 0));
   const procRows = [...new Set([...procs, ...pend.filter((x) => !noEval(x)).map((x) => x.process)])].map((p) => {
     const ss = xs.filter((s) => s.process === p);
-    const work = ss.reduce((t, s) => t + s.min, 0);
+    const work = procWork.get(p) ?? 0;
     const capMin = cap.get(p) ?? 0;
     const util = capMin > 0 ? (work / capMin) * 100 : null;
     const waits = ss.map((s) => s.wait).filter((w): w is number => w != null);
@@ -489,12 +549,8 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   procRows.sort((x, y) => (y.util ?? -1) - (x.util ?? -1));
 
   const attAll = ids.reduce((t, u) => t + attOf(u), 0);
-  // 사람마다 출근 시간을 넘지 않게(동시에 한 칸은 칸마다 시간을 저장하므로)
-  const workAll = ids.reduce((t, u) => {
-    const raw = [...(workOf.get(u)?.values() ?? [])].reduce((a, v) => a + v, 0);
-    const att = attOf(u);
-    return t + (att > 0 ? Math.min(raw, att) : raw);
-  }, 0) + xs.filter((x) => !x.who).reduce((t, x) => t + x.min, 0);
+  // 사람마다 겹친 시간은 한 번만 센 작업 시간(출근 시간을 넘지 않음)
+  const workAll = ids.reduce((t, u) => t + workOfAll(u), 0) + (umAll.get("|") ?? 0);
   const overAll = ids.reduce((t, u) => t + overOf(u), 0);
   const utilAll = attAll > 0 ? (workAll / attAll) * 100 : null;
   const overRate = attAll > 0 && hasPunch ? (overAll / attAll) * 100 : null;
@@ -503,8 +559,8 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
   const backlogDaysAll = attAll > 0 && openDays > 0 ? backlogAll / (attAll / openDays) : null;
   const overallV = staffVerdict({ util: utilAll, waitMed: waitAll == null ? null : waitAll / 60, backlogDays: backlogDaysAll, overtime: overRate });
 
-  // 작업자별 부하. 동시 작업(대표 2026-12-17 "공정·파츠·차량 동시 작업으로 겹치는 시간 고려", 12-19 "작업시간 분석에 해당"):
-  // 공정 칸은 겹쳐도 칸마다 시간을 저장하므로, 작업 시간이 출근 시간을 넘지 않게 자르고 겹친 비율(시작~끝 기준)을 같이 보인다
+  // 작업자별 부하. 동시 작업(대표 2026-12-17 "공정·파츠·차량 동시 작업으로 겹치는 시간 고려", 12-20 "중복된 시간만 빼면"):
+  // 공정 칸은 겹쳐도 칸마다 시간을 저장하므로, 작업자 작업 시간은 겹친 시간을 한 번만 세고 겹친 비율(시작~끝 기준)을 같이 보인다
   const overlapOf = (u: string) => {
     const iv = xs.filter((x) => x.who === u && x.startedAt).map((x) => [x.startedAt!.getTime(), x.endedAt.getTime()] as const).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
     const total = iv.reduce((t, [a, b]) => t + (b - a), 0);
@@ -523,8 +579,7 @@ async function staffPart(c: Ctx, ctx: Shared, xs: Step[]): Promise<{ charts: RCh
     .map((u) => {
       const att = attOf(u);
       const w = workOf.get(u);
-      const raw = w ? [...w.values()].reduce((t, v) => t + v, 0) : 0;
-      const work = att > 0 ? Math.min(raw, att) : raw;
+      const work = workOfAll(u);
       const over = overOf(u);
       const main = w ? [...w.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([p]) => processLabel(p)).join("·") : "—";
       const util = att > 0 ? (work / att) * 100 : null;
