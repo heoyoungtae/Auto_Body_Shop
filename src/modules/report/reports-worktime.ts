@@ -342,11 +342,22 @@ export const worktimeReport: Builder = async (c) => {
     // 분모도 같은 구분: 정상 = 정상 구간 근무, 연장 = 그 밖 인정 근무
     const attSum = [...att.values()].reduce((t, v) => t + (sh === "all" ? v.att : sh === "norm" ? v.norm : Math.max(0, v.att - v.norm)), 0);
     const workPunch = [...um.entries()].filter(([k]) => att.has(whoOfKey(k))).reduce((t, [, v]) => t + v, 0);
-    return { hours: [...um.values()].reduce((t, v) => t + v, 0) / 60, ratio: attSum > 0 ? (workPunch / attSum) * 100 : null };
+    // 표준 대비 효율의 분모: 표준 시간이 있는 칸만 같은 방식(작업자 기준, 겹침 한 번)으로(대표 2026-12-20 '진행')
+    const umStd = await unionMinutes(c, ctx, xs.filter((s) => s.std > 0), p, undefined, sh);
+    const stdWork = [...umStd.values()].reduce((t, v) => t + v, 0);
+    return { hours: [...um.values()].reduce((t, v) => t + v, 0) / 60, ratio: attSum > 0 ? (workPunch / attSum) * 100 : null, stdWork };
   };
   const [ua, ub] = await Promise.all([attRatio(a, c.p), attRatio(b, c.q)]);
-  ka.hours = ua.hours;
-  kb.hours = ub.hours;
+  // 시간당 공임·효율도 작업 시간 칸과 같은 시간(작업자 기준, 겹침 한 번)으로 나눈다(대표 2026-12-20 "작업시간이 고쳐졌는데 왜 시간당 공임은 엇비슷한가?" → '진행')
+  const fix = (k: typeof ka, xs: Step[], u: typeof ua) => {
+    const won = xs.reduce((t, s) => t + s.won, 0);
+    const std = xs.filter((s) => s.std > 0).reduce((t, s) => t + s.std, 0);
+    k.hours = u.hours;
+    k.perHour = u.hours > 0 && won > 0 ? won / u.hours : null;
+    k.eff = u.stdWork > 0 && std > 0 ? (std / u.stdWork) * 100 : null;
+  };
+  fix(ka, a, ua);
+  fix(kb, b, ub);
   const [ra, rb] = [ua.ratio, ub.ratio];
   const shNote = sh === "norm" ? " · 정상 근무(영업일 정해진 시작~끝) 안 시간만" : sh === "ot" ? " · 연장·휴일(정해진 시간 밖 승인 연장, 쉬는 날 출근) 시간만" : "";
   const kpis = [
@@ -354,30 +365,42 @@ export const worktimeReport: Builder = async (c) => {
     m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: `작업자마다 겹친 칸 시간은 한 번만, 기간 밖 시간은 뺌(출퇴근 안, 휴게 뺌)${shNote}` }),
     m("attRatio", "근무시간 대비 작업", "%", ra, rb, { note: `작업 시간(겹친 시간 한 번) ÷ 그 작업자들 근무시간(휴게 뺌, 같은 근무 구분). 100%를 넘지 않습니다(출퇴근 기록 있는 사람만)${shNote}` }),
     m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),
-    m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간" }),
-    m("eff", "표준 대비 효율", "%", ka.eff, kb.eff, { better: "up", note: "표준 시간 ÷ 실제 시간" }),
+    m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간(작업자 기준, 겹침 한 번)" }),
+    m("eff", "표준 대비 효율", "%", ka.eff, kb.eff, { better: "up", note: "표준 시간 합 ÷ 표준 있는 칸의 작업 시간(작업자 기준, 겹침 한 번). 같이 연 칸은 표준을 칸마다 받으므로 100%를 넘을 수 있습니다" }),
     m("outRate", "튄 칸 비율", "%", ka.outRate, kb.outRate, { better: "down", note: "전체 기준 Q3+1.5×IQR 넘게 걸린 칸" }),
   ];
   if (view === STAFF) return { kpis, views, ...(await staffPart(c, ctx, a)) };
-  return { kpis, views, ...analysisPart(c, a, groupingOf(view)) };
+  return { kpis, views, ...(await analysisPart(c, ctx, a, groupingOf(view), sh, ka.perHour)) };
 };
 
 // ── 묶음별 통계·분포·견적 대비 ────────────────────────────
 
-function analysisPart(c: Ctx, xs: Step[], dims: Dim[]) {
+async function analysisPart(c: Ctx, ctx: Shared, xs: Step[], dims: Dim[], sh: Shift, avgPerHour: number | null) {
   const key = (s: Step) => dims.map((d) => dimValue(s, d)).join(" · ");
   const groups = new Map<string, Step[]>();
   for (const s of xs) groups.set(key(s), [...(groups.get(key(s)) ?? []), s]);
+  // 묶음 합계·효율·견적시간 대비·시간당 공임 = 묶음마다 작업자 기준(겹침 한 번) 시간(대표 2026-12-20 '진행').
+  // 한 사람이 같은 때 다른 묶음 칸도 열었으면 그 시간은 묶음마다 들어간다(묶음 합 > 전체 가능). 평균·중앙값·분포는 칸 시간 그대로
+  const sumBy = (m: Map<string, number>) => {
+    const o = new Map<string, number>();
+    for (const [k, v] of m) {
+      const g = k.slice(k.indexOf("|") + 1);
+      o.set(g, (o.get(g) ?? 0) + v);
+    }
+    return o;
+  };
+  const [gWork, gStdWork] = await Promise.all([unionMinutes(c, ctx, xs, c.p, key, sh).then(sumBy), unionMinutes(c, ctx, xs.filter((s) => s.std > 0), c.p, key, sh).then(sumBy)]);
   const b = groupingKey(dims);
   const list = [...groups.entries()].map(([k, ss]) => ({ k, ss, st: stats(ss.map((s) => s.min))! }));
   list.sort((x, y) => y.st.sum - x.st.sum);
   const isCar = dims.length === 1 && dims[0] === "car";
   const rows: Row[] = list.map(({ k, ss, st }) => {
-    const mins = st.sum;
+    const mins = gWork.get(k) ?? 0;
     const won = ss.reduce((t, s) => t + s.won, 0);
     const est = ss.reduce((t, s) => t + s.estMin, 0);
     const withStd = ss.filter((s) => s.std > 0);
-    const eff = withStd.length ? (withStd.reduce((t, s) => t + s.std, 0) / withStd.reduce((t, s) => t + s.min, 0)) * 100 : null;
+    const stdWork = gStdWork.get(k) ?? 0;
+    const eff = withStd.length && stdWork > 0 ? (withStd.reduce((t, s) => t + s.std, 0) / stdWork) * 100 : null;
     const lead = isCar ? (Math.max(...ss.map((s) => s.endedAt.getTime())) - ss[0].inAt.getTime()) / 864e5 : null;
     const tone = st.cv != null && st.cv >= 60 && st.n >= 4 ? ("warn" as const) : undefined;
     return {
@@ -394,7 +417,7 @@ function analysisPart(c: Ctx, xs: Step[], dims: Dim[]) {
         eff == null ? null : round1(eff),
         est > 0 ? round1((mins / est) * 100) : null,
         won,
-        won > 0 ? Math.round(won / (mins / 60)) : null,
+        won > 0 && mins > 0 ? Math.round(won / (mins / 60)) : null,
         st.outliers,
         ...(isCar ? [lead == null ? null : round1(lead)] : []),
       ],
@@ -450,13 +473,11 @@ function analysisPart(c: Ctx, xs: Step[], dims: Dim[]) {
   outs.sort((x, y) => (y.cells[8] as number) - (x.cells[8] as number));
   // 시간당 공임이 낮은 묶음(공임이 있는 묶음, 낮은 순)
   const low = list
-    .map(({ k, ss, st }) => ({ k, n: st.n, mins: st.sum, won: ss.reduce((t, s) => t + s.won, 0), est: ss.reduce((t, s) => t + s.estMin, 0) }))
-    .filter((x) => x.won > 0)
+    .map(({ k, ss, st }) => ({ k, n: st.n, mins: gWork.get(k) ?? 0, won: ss.reduce((t, s) => t + s.won, 0), est: ss.reduce((t, s) => t + s.estMin, 0) }))
+    .filter((x) => x.won > 0 && x.mins > 0)
     .map((x) => ({ ...x, ph: x.won / (x.mins / 60) }))
     .sort((x, y) => x.ph - y.ph);
-  const allMin = xs.reduce((t, s) => t + s.min, 0);
-  const allWon = xs.reduce((t, s) => t + s.won, 0);
-  const avgPh = allMin > 0 ? allWon / (allMin / 60) : 0;
+  const avgPh = avgPerHour ?? 0;
   const tables: RTable[] = [
     {
       key: "groups",
@@ -466,7 +487,7 @@ function analysisPart(c: Ctx, xs: Step[], dims: Dim[]) {
       rows,
       empty: "이 기간 끝낸 칸이 없습니다.",
       total: false,
-      note: "줄을 누르면 그 묶음의 분포를 위 그림에 그립니다. 노란 줄 = 변동계수 60% 넘음(같은 일인데 시간이 크게 흔들림, 4칸 이상).",
+      note: "합계·효율·견적시간 대비·시간당 공임은 묶음마다 작업자 기준(같이 연 칸의 겹친 시간은 한 번) 시간으로 셉니다. 한 사람이 같은 때 다른 묶음의 칸도 열었으면 그 시간은 묶음마다 들어가 묶음 합계를 더하면 핵심 숫자의 작업 시간보다 클 수 있습니다. 평균·중앙값·표준편차·P90은 칸 시간 그대로입니다. 줄을 누르면 그 묶음의 분포를 위 그림에 그립니다. 노란 줄 = 변동계수 60% 넘음(같은 일인데 시간이 크게 흔들림, 4칸 이상).",
     },
     {
       key: "labor",
