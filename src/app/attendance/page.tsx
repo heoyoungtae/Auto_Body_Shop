@@ -121,7 +121,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
 
         <Card title="근태 신청서 쓰기" help={{ kind: "panel", id: "leave.new" }}>
           <AssistForm id="leave-new" action={requestLeaveAction} className="space-y-3">
-            <LeaveFields cal={cal} today={today} remain={bal?.remain ?? null} overtimeCap brks={(await scheduleOf(db, user.id, today)).brks} />
+            <LeaveFields cal={cal} today={today} remain={bal?.remain ?? null} overtimeCap={pol["leave.weekly_ot_cap"] === 1} brks={(await scheduleOf(db, user.id, today)).brks} />
             <SubmitButton>신청(상신)</SubmitButton>
           </AssistForm>
         </Card>

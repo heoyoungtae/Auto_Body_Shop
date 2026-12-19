@@ -933,6 +933,8 @@ export const DEFAULT_POLICY = {
     min: 0,
     max: 30,
   },
+  // 주 52시간(연장 주 12시간) 넘는 연장 신청·지시를 막을지(대표 2026-12-20 "설정에서 주 52시간 제한 기본을 끔"). 끄면 막지 않고 주간 근로시간 경고만
+  "leave.weekly_ot_cap": { value: 0, unit: "(1=막음, 0=안 막음)", label: "연장근무 주 12시간(주 52시간) 넘으면 막기", clause: "11.4", min: 0, max: 1 },
   "leave.overtime_after_days": {
     value: 7,
     unit: "일 안",

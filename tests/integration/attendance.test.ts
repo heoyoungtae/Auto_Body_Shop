@@ -63,12 +63,12 @@ describe("근태 신청", () => {
     await requestLeave(db, tech(), { ...base, leaveKind: "late", fromDate: "2026-11-09", fromTime: "08:00", toTime: "08:30" }, now);
     await expect(requestLeave(db, tech(), { ...base, leaveKind: "sick", fromDate: "2026-11-02", toDate: "2026-11-04" }, now)).rejects.toThrow(/진단서/);
     await requestLeave(db, tech(), { ...base, leaveKind: "sick", fromDate: "2026-11-02", toDate: "2026-11-04", reason: "독감(진단서 제출 예정)" }, now);
-    // 연장근무 주 12시간
+    // 연장근무 주 12시간: 설정(처음 끔, 대표 2026-12-20)이면 막지 않는다
     await requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-10", fromTime: "18:00", toTime: "22:00" }, now);
     await requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-11", fromTime: "18:00", toTime: "22:00" }, now);
-    await expect(requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-12", fromTime: "17:00", toTime: "23:00" }, now)).rejects.toThrow(/12시간/); // 저녁 휴게 뺀 시간으로 셈: 3.5+3.5+5.5
+    await requestLeave(db, tech(), { ...base, leaveKind: "overtime", fromDate: "2026-11-12", fromTime: "17:00", toTime: "23:00" }, now); // 3.5+3.5+5.5 = 12.5시간
     expect((await listLeaves(db, tech(), { all: true })).every((r) => r.doc.drafterId === ids.tech1)).toBe(true);
-    expect((await listLeaves(db, { id: ids.manager, roles: ["plant_manager"] }, { all: true, from: "2026-11-01", to: "2026-11-30" })).length).toBe(7);
+    expect((await listLeaves(db, { id: ids.manager, roles: ["plant_manager"] }, { all: true, from: "2026-11-01", to: "2026-11-30" })).length).toBe(8);
   });
 
   it("공장장 본인 근태는 대표에게 올라간다", async () => {
@@ -95,8 +95,9 @@ describe("재직증명서", () => {
 });
 
 describe("상시 5명 미만", () => {
-  it("정책값을 0으로 두면 사내 연차 일수를 쓰고, 주 12시간 한도는 취업규칙 제15조로 그대로 지킨다", async () => {
+  it("정책값을 0으로 두면 사내 연차 일수를 쓰고, '주 12시간 넘으면 막기'를 켜면 저녁 휴게 뺀 시간으로 막는다", async () => {
     await db.insert(policySetting).values([
+      { key: "leave.weekly_ot_cap", value: 1, effectiveFrom: "2026-01-01", reason: "시험", changedBy: ids.owner },
       { key: "hr.headcount_5plus", value: 0, effectiveFrom: "2026-01-01", reason: "시험", changedBy: ids.owner },
       { key: "leave.small_annual_days", value: 6, effectiveFrom: "2026-01-01", reason: "시험", changedBy: ids.owner },
     ]);

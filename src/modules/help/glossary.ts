@@ -401,6 +401,8 @@ export const POLICY_HELP: Record<PolicyKey, string> = {
     "앱 개별 학습을 새로 만들 때 들어가는 합격 점수입니다. 학습마다 바꿀 수 있습니다.",
   "hr.training_remind_days":
     "교육·학습 기한이 이 날수 안으로 다가오면 할 일과 알림에 나옵니다.",
+  "leave.weekly_ot_cap":
+    "1이면 한 주 연장근무(신청·지시)가 12시간(주 52시간)을 넘을 때 막습니다. 0이면 막지 않고, 주간 근로시간이 기준을 넘을 때 알림만 갑니다.",
   "leave.overtime_after_days":
     "미리 신청하지 못한 연장근무는 이 날수 안에 사후 신청합니다.",
   "leave.late_report_days":
