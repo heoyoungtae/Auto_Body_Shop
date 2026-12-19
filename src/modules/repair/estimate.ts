@@ -391,7 +391,7 @@ async function damageOfRo(db: Db, roId: string, damageId: string | null) {
  * (대표 2026-12-03 "부위 번호 변경 적용하여 해당 번호가 없어졌는데 차량 이미지에 여전히 남아있다").
  * 진단에서 찍은 번호와 사진이 붙은 번호는 그대로 둔다. 마이그레이션 0088과 같은 규칙
  */
-export async function pruneEstimateDamages(db: Db, roId: string, actorId: string, docNo: string) {
+export async function pruneEstimateDamages(db: Db, roId: string, actorId: string | null, docNo: string) {
   const fromEst = await db
     .select({ id: roDamage.id, seq: roDamage.seq, part: roDamage.part, subPart: roDamage.subPart })
     .from(roDamage)
@@ -399,12 +399,19 @@ export async function pruneEstimateDamages(db: Db, roId: string, actorId: string
   if (!fromEst.length) return [];
   const ids = fromEst.map((d) => d.id);
   const [used, shot] = await Promise.all([
-    db.select({ id: estimateLine.damageId }).from(estimateLine).where(inArray(estimateLine.damageId, ids)),
+    // 무효(void)가 된 지난 차수의 줄은 세지 않는다: 변경 견적에서 줄을 다른 번호로 옮기면 지난 차수 줄만 남아 번호가 지워지지 않았다(대표 2026-12-19 51보2293 '추1은 지워야지')
+    db
+      .select({ id: estimateLine.damageId })
+      .from(estimateLine)
+      .innerJoin(estimate, eq(estimate.id, estimateLine.estimateId))
+      .where(and(inArray(estimateLine.damageId, ids), ne(estimate.status, "void"))),
     db.select({ id: roPhoto.damageId }).from(roPhoto).where(inArray(roPhoto.damageId, ids)),
   ]);
   const keep = new Set([...used, ...shot].map((x) => x.id));
   const gone = fromEst.filter((d) => !keep.has(d.id));
   if (!gone.length) return [];
+  // 지난 차수 줄이 지운 번호를 가리키지 않게 '번호 없음'으로 둔다(금액·이름은 그대로)
+  await db.update(estimateLine).set({ damageId: null }).where(inArray(estimateLine.damageId, gone.map((d) => d.id)));
   await db.delete(roDamage).where(inArray(roDamage.id, gone.map((d) => d.id)));
   await writeAudit(db, { actorId, action: "estimate.damage_prune", entityType: "estimate", entityId: docNo, after: { removed: gone.map((d) => `${d.seq}번 ${partName(d.part, d.subPart)}`) } });
   return gone.map((d) => d.seq);

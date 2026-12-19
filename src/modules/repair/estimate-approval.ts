@@ -18,7 +18,7 @@ import { sniffImage, storeFile } from "@/modules/platform/storage";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { koDateTime } from "@/modules/customer/rules";
 import { syncOrdersToEstimate } from "@/modules/purchase/estimate-sync";
-import { EstimateError, getEstimate } from "./estimate";
+import { EstimateError, getEstimate, pruneEstimateDamages } from "./estimate";
 import { autoWorkOrder, rebaseWorkOrder } from "./work";
 import { APPROVAL_METHOD, approvalGroups, approvalOutcome, isPartnerChannel, PARTNER_CHANNELS, totals, type ApprovalMethod } from "./estimate-rules";
 import { josa } from "@/modules/platform/josa";
@@ -139,6 +139,8 @@ async function apply(db: Db, id: string, groupKeys: string[], rec: Record_, now:
   });
   // 작업 지시서가 앞 승인 견적으로 나가 있으면 새 차수에 잇는다(진행한 공정은 그대로, 새로 승인한 항목은 공정 추가)
   if (changeOrder && outcome !== "declined") await rebaseWorkOrder(db, e.repairOrderId, id, rec.recordedBy, now);
+  // 앞 차수가 무효가 되면 그 차수 줄만 붙잡던 '견적에서 더한 번호'를 지운다(대표 2026-12-19 51보2293 '추1은 지워야지')
+  if (changeOrder && outcome !== "declined") await pruneEstimateDamages(db, e.repairOrderId, rec.recordedBy, e.docNo);
   const ok = totals(e.lines.map((l) => ({ ...l, approved: yes.has(l.id) })), true).total;
   await writeAudit(db, { actorId: rec.recordedBy, action: `estimate.${outcome}`, entityType: "estimate", entityId: e.docNo, after: { method: rec.method, by: rec.approverName.trim(), ref: rec.ref, approvedTotal: ok, groups: `${groups.filter((g) => groupKeys.includes(g.key)).length}/${groups.length}` } });
   const msg = outcome === "declined" ? `견적 승인 안 함: ${e.docNo}(${e.ro.docNo}) — 고객에게 사유를 묻고 차량 반출을 안내하세요` : `견적 ${outcome === "accepted" ? "승인" : "일부 승인"}: ${e.docNo}(${e.ro.docNo}) ${won(ok)} — 작업을 준비하세요`;
