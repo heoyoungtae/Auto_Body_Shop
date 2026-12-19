@@ -33,6 +33,7 @@ import {
   PageTitle,
 } from "../_ui";
 import { SubmitButton } from "../_submit";
+import { InlineDate } from "../_input";
 import { LiveRefresh } from "../_live";
 import { loadAppLook } from "@/modules/platform/app-look";
 import { boardAction } from "./board/actions";
@@ -168,14 +169,6 @@ export default async function PartsBoardPage({
                   aria-label="공정 이력 찾기: 차량번호·차종·전화번호"
                   className="h-full w-44 rounded-l-md bg-transparent px-2 text-sm outline-none"
                 />
-                <input
-                  type="date"
-                  name="out"
-                  defaultValue={pastOut}
-                  aria-label="공정 이력 출고일"
-                  title="출고일: 그날 출고한 차만"
-                  className="h-full border-l border-[var(--line)] bg-transparent px-2 text-sm outline-none"
-                />
                 <button type="submit" className="grid h-full w-9 place-items-center rounded-r-md border-l border-[var(--line)] text-[var(--muted)] hover:text-[var(--accent)]" aria-label="공정 이력 찾기">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
                     <circle cx="10.5" cy="10.5" r="6.5" />
@@ -183,6 +176,7 @@ export default async function PartsBoardPage({
                   </svg>
                 </button>
               </span>
+              <InlineDate help="work.pastOut" name="out" defaultValue={pastOut} />
             </form>
             <Link href="/work/tablet" className={buttonClass("secondary")} title="작업장에 둔 공용 태블릿 화면(작업자 얼굴·PIN으로 본인 확인)">
               작업장 태블릿
