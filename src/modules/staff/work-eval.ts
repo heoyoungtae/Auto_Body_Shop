@@ -7,7 +7,7 @@ import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { noEval } from "@/modules/repair/parts-task";
-import { processLabel } from "@/modules/repair/work-rules";
+import { exactMinutes, processLabel } from "@/modules/repair/work-rules";
 import { bodyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { can } from "@/modules/auth/permissions";
@@ -299,7 +299,7 @@ export async function cellTasks(db: Db, from: Date, end: Date): Promise<EvTask[]
   const num = (m: Map<string, number>, k: string) => m.get(k) ?? (m.set(k, m.size + 1), m.size);
   return keep.map((r, i) => ({
     id: i + 1,
-    min: r.s.actualMinutes!,
+    min: exactMinutes(r.s)!,
     vehicle: num(roNo, r.roId),
     plate: r.plate,
     roId: r.roId,

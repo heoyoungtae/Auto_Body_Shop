@@ -8,7 +8,7 @@ import { appUser, consultation, estimateLine, repairOrder, userRole, vehicle, wo
 import { noEval } from "@/modules/repair/parts-task";
 import { cellWait } from "@/modules/repair/board-jam";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
-import { attendanceRaw, breaksOf, processLabel } from "@/modules/repair/work-rules";
+import { attendanceMs, breaksOf, exactMinutes, processLabel } from "@/modules/repair/work-rules";
 import { BODY_TYPES, bodyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { loadShopCalendar } from "@/modules/platform/calendar";
@@ -115,7 +115,7 @@ async function loadSteps(c: Ctx, p: { from: string; to: string }, ctx: Shared): 
       std: s.stdMinutes,
       startedAt: s.startedAt,
       endedAt: s.endedAt!,
-      min: s.actualMinutes!,
+      min: exactMinutes(s)!,
       roId: r.ro.id,
       roNo: r.ro.no,
       inAt: r.ro.inAt,
@@ -177,7 +177,7 @@ async function attendanceOf(c: Ctx, ctx: Shared, ids: string[], from: string, to
 
 /**
  * 작업자 기준 작업 시간(대표 2026-12-20 "각 칸의 작업시간은 변하지 않는다. 작업자 기준으로 여러 칸의 작업시간을 계산할 때 중복된 시간만 빼면"):
- * 한 사람의 칸 시작~끝 구간을 합쳐 겹친 시간은 한 번만 세고, 기간 밖은 잘라 낸 뒤 그 사람 출퇴근 안·휴게 뺌(칸 재는 법과 같음)으로 잰다.
+ * 한 사람의 칸 시작~끝 구간을 합쳐 겹친 시간은 한 번만 세고, 기간 밖은 잘라 낸 뒤 그 사람 출퇴근 안·휴게 뺌(칸 재는 법과 같음)으로 초 단위까지 잰다(분, 소수).
  * group 을 주면 사람×묶음(예: 공정)마다 따로 합친다. 담당 없는 칸·시작 시각 없는 칸은 칸 시간 그대로. 키 = `${사람}|${묶음}`
  */
 async function unionMinutes(c: Ctx, ctx: Shared, xs: Step[], p: { from: string; to: string }, group: (s: Step) => string = () => "") {
@@ -206,7 +206,7 @@ async function unionMinutes(c: Ctx, ctx: Shared, xs: Step[], p: { from: string; 
     for (const [g, iv] of groups) {
       iv.sort((x, y) => x[0] - y[0]);
       let cur: [number, number] | null = null;
-      const flush = () => cur && add(`${who}|${g}`, attendanceRaw(new Date(cur[0]), new Date(cur[1]), ctx.hours, dayOf, () => false));
+      const flush = () => cur && add(`${who}|${g}`, attendanceMs(new Date(cur[0]), new Date(cur[1]), ctx.hours, dayOf, () => false) / 60_000);
       for (const [a, b] of iv) {
         if (cur && a <= cur[1]) cur[1] = Math.max(cur[1], b);
         else {

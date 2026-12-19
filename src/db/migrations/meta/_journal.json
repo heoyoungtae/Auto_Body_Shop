@@ -1072,6 +1072,13 @@
       "when": 1796817000000,
       "tag": "0152_leave_hours_minus_breaks",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1796818000000,
+      "tag": "0153_work_step_seconds",
+      "breakpoints": true
     }
   ]
 }

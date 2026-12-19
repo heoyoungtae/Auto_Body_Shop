@@ -50,6 +50,8 @@ describe("끝난 칸 작업 시간 다시 재기", () => {
     expect(await get(a.id)).toBe(120);
     expect(await get(b.id)).toBe(60);
     expect(await get(c.id)).toBe(0);
+    // 초 단위도 함께 저장(대표 2026-12-20): 120분 = 7200초
+    expect((await db.select().from(workStep).where(eq(workStep.id, a.id)))[0].actualSeconds).toBe(7200);
     expect(await recalcAllTick(db)).toBe(0); // 한 번만
     expect(Object.keys((await recalcState(db)).backup ?? {}).length).toBe(2);
 
