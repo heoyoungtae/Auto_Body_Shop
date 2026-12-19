@@ -57,7 +57,8 @@ function cellTone(c: BoardCell) {
   if (c.kind === "leave") return c.leaveKind === "absent" ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--accent-soft)] text-[var(--accent)]";
   if (c.kind === "miss") return c.noshow ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--warn-soft)] text-[var(--warn)]";
   if (c.kind === "rest" || c.kind === "none") return "bg-[var(--surface-2)]";
-  if (c.kind === "work" && (c.over || c.holidayWork)) return "bg-[var(--danger-soft)]";
+  // 승인 없이 남은 날은 바탕색 없이 글자만 빨강, 연장 해당일(승인 연장 인정·쉬는 날 인정 근무)에 바탕색(대표 2026-12-20)
+  if (c.kind === "work" && c.otDay) return "bg-[var(--accent-soft)]";
   return "";
 }
 
@@ -394,8 +395,8 @@ function Legend() {
       {item(sq("bg-[var(--warn-soft)] text-[var(--warn)]", "?"), "기록 빠짐(결재 중 등)")}
       {item(sq("text-[var(--muted)]", "정"), "정정")}
       {item(sq("text-[var(--warn)]", "8:42"), "지각·조퇴(신고 안 함)")}
-      {item(sq("text-[var(--accent)]", "19:30"), "연장 인정")}
-      {item(sq("bg-[var(--danger-soft)] text-[var(--danger)]", "20:10"), "승인 없이 남음")}
+      {item(sq("bg-[var(--accent-soft)] text-[var(--accent)]", "19:30"), "연장 해당일(연장 인정)")}
+      {item(sq("text-[var(--danger)]", "20:10"), "승인 없이 남음")}
       {item(sq("text-[var(--muted)]", "8h/2h"), "근무/연장 시간(주 보기)")}
       {item(sq("", "근무"), "근무 중")}
       {item(sq("text-[var(--muted)]", "·"), "아직 출근 전")}

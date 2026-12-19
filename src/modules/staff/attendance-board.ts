@@ -51,6 +51,8 @@ export type BoardCell = {
   fixPending?: boolean;
   /** 쉬는 날 근무인데 연장 신청 없음 */
   holidayWork?: boolean;
+  /** 연장 해당일: 승인 연장이 인정됐거나, 쉬는 날 인정 근무(대표 2026-12-20 "연장해당일을 색을 넣어라") */
+  otDay?: boolean;
 };
 
 export type BoardDay = { iso: string; d: number; dow: number; open: boolean; why: string | null; today: boolean };
@@ -183,6 +185,7 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
         earlyOk: has(["early", "half_pm", "punch_fix"]),
         fixPending,
         holidayWork: !counted && !ots.length,
+        otDay: ot > 0 || (!day.open && work > 0),
         ...(half ? leaveOf(half) : {}),
       };
       sum.days++;

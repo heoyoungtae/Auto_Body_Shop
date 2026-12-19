@@ -61,6 +61,7 @@ describe("근태 표", () => {
     expect(r.sum.days).toBe(2);
     // 일찍 와도 09:00부터, 점심 12~13시·저녁 18:00~18:30 중 있던 10분을 뺀다(대표 2026-12-18): 09:00~18:10 − 70분
     expect(r.cells[17]).toMatchObject({ inText: "08:50", work: 480 });
+    expect(r.cells[17].otDay).toBe(false); // 승인 연장 없음 = 연장 해당일 아님(바탕색 없음)
     expect((await workerDays(db, ids.tech1, "2026-11-18", "2026-11-18")).get("2026-11-18")!.from).toBe(540); // 공정 칸 시간도 09:00부터
     expect(b.basis.hours).toMatchObject({ start: "09:00", end: "18:00", dinnerStart: "18:00", dinnerEnd: "18:30" });
     expect(b.basis.people.find((p) => p.id === ids.tech1)).toMatchObject({ start: "09:00", end: "18:00", lunch: "12:00~13:00", hasContract: false });
