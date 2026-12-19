@@ -178,7 +178,10 @@ describe("연장근무 지시", () => {
     expect(await approveWaitingOrders(db, at("10:05"))).toBe(1);
     expect((await getDoc(db, old.id)).status).toBe("confirmed");
     expect(await approveWaitingOrders(db, at("10:06"))).toBe(0);
-    // 지난 시각은 지시할 수 없다
-    await expect(orderOvertime(db, pm(), { userId: ids.tech1, fromDate: "2026-11-10", fromTime: "08:00", toTime: "09:00", reason: "x" }, at("10:00"))).rejects.toThrow(/지난/);
+    // 지난 시각도 지시할 수 있다(대표 2026-12-20): '사후'가 아니라 '지시', 바로 승인
+    const past = await orderOvertime(db, pm(), { userId: ids.tech1, fromDate: "2026-11-09", fromTime: "18:30", toTime: "20:00", reason: "x" }, at("10:00"));
+    expect((await getDoc(db, past.id)).status).toBe("confirmed");
+    expect((await getDoc(db, past.id)).title).toContain("지시");
+    expect((await getDoc(db, past.id)).data).not.toHaveProperty("after");
   });
 });

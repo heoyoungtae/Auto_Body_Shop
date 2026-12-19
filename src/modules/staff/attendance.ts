@@ -265,10 +265,15 @@ export async function orderOvertime(
 ) {
   if (!can(actor, "leave.approve")) throw new LeaveError("연장근무 지시는 공장장·대표가 합니다");
   if (input.userId === actor.id) throw new LeaveError("본인 연장근무는 근태 신청서로 올립니다");
-  const { data, title } = await prepareLeave(db, input.userId, { ...input, leaveKind: "overtime", toDate: "" }, now);
-  if (data.after) throw new LeaveError("이미 지난 시각입니다. 지시는 미리 합니다. 이미 일했으면 본인이 사후 신청하게 하세요");
-  const [me] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
+  // 지난 시각도 지시할 수 있다(대표 2026-12-20 "바꿔라"): 이미 일한 시간을 공장장·대표가 지시로 넣음. 관리자 수정과 같이 1년 안
+  const { data } = await prepareLeave(db, input.userId, { ...input, leaveKind: "overtime", toDate: "" }, now, true);
+  delete data.after;
+  const [me, who] = await Promise.all([
+    db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id)).then((r) => r[0]),
+    db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, input.userId)).then((r) => r[0]),
+  ]);
   const d: LeaveData = { ...data, orderedBy: actor.id, orderedByName: me?.name ?? "" };
+  const title = `${who?.name ?? ""} ${leaveSummary(d)}`;
   const doc = await createDraft(db, { formCode: LEAVE_FORM, title, data: d, drafterId: input.userId }, now);
   const done = await confirmOrder(db, doc, d, actor.roles, now);
   await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}`, `ot-order-${doc.id}`, "/attendance");
