@@ -68,11 +68,10 @@ export function FitPaperBar({ left }: { left?: ReactNode } = {}) {
 // 쪽마다 높이가 달라(줄 글이 길면 높아짐) 한 장 맞춤 배율이 쪽마다 달랐다 → 쪽마다 원하는 배율을 재고 가장 작은 값을 모든 쪽에 쓴다.
 type Sheet = { box: HTMLDivElement; max: number; mode: Mode };
 const sheets = new Set<Sheet>();
-/** 이 쪽 하나만 보면 맞는 배율 */
+/** 이 쪽 하나만 보면 맞는 배율. 먼저 모든 쪽을 zoom 1 로 되돌린 뒤 부른다(재기만 함) */
 function want({ box, max, mode }: Sheet) {
   const paper = box.firstElementChild as HTMLElement | null;
   if (!paper) return null;
-  paper.style.zoom = "1";
   const w = paper.offsetWidth;
   const h = paper.offsetHeight;
   const room = box.clientWidth;
@@ -82,23 +81,31 @@ function want({ box, max, mode }: Sheet) {
   if (mode === "page") z = Math.min(room / w, (window.innerHeight - 80) / h);
   return Math.max(0.3, z);
 }
-let busy = false;
+// 대표 2026-12-20 "임시 청구서 보기 누르면 잠시 먹통": 쪽이 많은 청구서(한 달 치)에서 쪽마다 붙을 때·글꼴이 들어올 때마다
+// 모든 쪽을 하나씩 'zoom 1 → 크기 재기'로 다시 재서, 큰 표의 화면 배치를 (쪽 수)² 번 다시 했다.
+// → 한꺼번에 붙는 쪽들은 모두 붙은 뒤 한 번만 재고(화면에 그리기 전이라 깜빡임 없음), 그 안에서도 모두 되돌리기 → 모두 재기 → 모두 바꾸기 순서로(배치 계산 한 번).
+let queued = false;
 function fitAll() {
-  if (busy) return;
-  busy = true;
-  try {
-    const list = [...sheets].filter((s) => s.box.isConnected);
-    const zs = list.map(want);
-    const ok = zs.filter((z): z is number => z != null);
-    if (!ok.length) return;
-    const z = String(Math.round(Math.min(...ok) * 1000) / 1000);
-    list.forEach((s, i) => {
-      const paper = s.box.firstElementChild as HTMLElement | null;
-      if (paper && zs[i] != null) paper.style.zoom = z;
-    });
-  } finally {
-    busy = false;
-  }
+  if (queued) return;
+  queued = true;
+  queueMicrotask(() => {
+    queued = false;
+    fitNow();
+  });
+}
+function fitNow() {
+  const list = [...sheets].filter((s) => s.box.isConnected);
+  const papers = list.map((s) => s.box.firstElementChild as HTMLElement | null);
+  const before = papers.map((p) => p?.style.zoom ?? "");
+  papers.forEach((p) => {
+    if (p) p.style.zoom = "1";
+  });
+  const zs = list.map(want);
+  const ok = zs.filter((z): z is number => z != null);
+  const z = ok.length ? String(Math.round(Math.min(...ok) * 1000) / 1000) : null;
+  papers.forEach((p, i) => {
+    if (p) p.style.zoom = z != null && zs[i] != null ? z : before[i];
+  });
 }
 
 export function FitPaper({ children, max = 2.5 }: { children: ReactNode; /** 폭 맞춤 때 가장 크게 키우는 배수 */ max?: number }) {
