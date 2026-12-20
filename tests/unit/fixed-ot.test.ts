@@ -152,3 +152,34 @@ describe("미사용 연차수당", () => {
     expect(done.warnings.join()).toContain("촉진");
   });
 });
+
+describe("고정 연장 금액 = 기본급, 4대 보험 근로자 몫 회사 부담(대표 2026-12-20)", () => {
+  const t = terms({ fixedOtHours: 20 });
+  t.fixedOtAmount = fixedOtPay(t, true);
+  const p2: PayPolicy = { ...pol, fixedOtAsBase: true, insByCompany: true };
+  const s2 = (ot: number) => computeSlip({ name: "김판금", terms: t, ym: "2026-11", hiredOn: "2026-01-01", leftOn: null, att: att(ot), pol: p2, incomeTax: 0, incomeTaxSource: "auto", family: 1, extras: [] });
+
+  it("고정 연장 금액을 통상시급에 넣고, 실제 연장은 20시간을 빼지 않고 전부 준다", () => {
+    const h = contractNumbers(t, { otAsBase: true }).hourly;
+    expect(h).toBe(Math.floor((2_600_000 + 200_000 + 401_910) / 209));
+    const d = s2(10);
+    expect(d.pays.find((x) => x.code === "fixbase")!.amount).toBe(401_910);
+    expect(d.pays.find((x) => x.code === "ot")!.amount).toBe(Math.round(h * 10 * 1.5));
+    expect(d.pays.some((x) => x.code === "fixot")).toBe(false);
+    expect(d.fixedOt).toBeUndefined();
+    // 연장이 없어도 고정 연장분은 그대로
+    expect(s2(0).pays.find((x) => x.code === "fixbase")!.amount).toBe(401_910);
+  });
+
+  it("근로자 몫 보험료를 같은 금액 지급 줄로 더해 실수령이 보험료만큼 줄지 않는다(소득세는 그만큼 과세)", () => {
+    const d = s2(0);
+    const ins = d.deducts.filter((x) => ["pension", "health", "ltc", "employment"].includes(x.code)).reduce((a, x) => a + x.amount, 0);
+    const co = d.pays.find((x) => x.code === "insco")!;
+    expect(co.amount).toBe(ins);
+    const tax = d.deducts.filter((x) => x.code === "income_tax" || x.code === "local_tax").reduce((a, x) => a + x.amount, 0);
+    expect(d.net).toBe(d.gross - ins - tax);
+    expect(d.net).toBe(2_600_000 + 200_000 + 401_910 - tax);
+    // 보험료는 대신 낸 금액을 뺀 원래 보수로 센다
+    expect(d.insBase).toBe(2_600_000 + 200_000 + 401_910);
+  });
+});

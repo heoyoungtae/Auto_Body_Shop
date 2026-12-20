@@ -94,12 +94,13 @@ export function monthlyStdHours(weekly: number) {
   return Math.round(((weekly + paidHoliday) * 365) / 7 / 12);
 }
 
-export function contractNumbers(t: ContractTerms) {
+/** o.otAsBase: 고정 연장 금액을 기본급으로 보아 통상시급에 넣음(설정 '고정 연장 금액을 기본급으로 보기', 대표 2026-12-20) */
+export function contractNumbers(t: ContractTerms, o: { otAsBase?: boolean } = {}) {
   const d = dailyHours(t);
   const daily = d?.hours ?? 0;
   const weekly = Math.round(daily * t.workDays.length * 100) / 100;
   const monthHours = monthlyStdHours(weekly);
-  const fixed = t.allowances.reduce((a, x) => a + (x.amount || 0), 0);
+  const fixed = t.allowances.reduce((a, x) => a + (x.amount || 0), 0) + (o.otAsBase && (t.fixedOtHours ?? 0) > 0 ? (t.fixedOtAmount ?? 0) : 0);
   const hourly = t.payType === "hourly" ? t.basePay : monthHours ? Math.floor((t.basePay + fixed) / monthHours) : 0;
   return { daily, breakMinutes: d?.breakMinutes ?? 0, weekly, monthHours, hourly, fixedAllowances: fixed };
 }
