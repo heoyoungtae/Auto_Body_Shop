@@ -238,17 +238,19 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
     gloss: input.gloss === undefined ? undefined : input.gloss || null,
     colorKind: input.colorKind === undefined ? undefined : input.colorKind || null,
   };
-  // 차종 표 짝(대표 2026-12-20): 제조사·차종·연식·세대 글이 바뀌면 짝을 풀고 다시 짝짓는다
+  // 차종 표 짝(대표 2026-12-20): 사람이 제조사·차종·연식·세대 글을 고치면 사람이 고른 짝도 풀고 다시 짝짓는다.
+  // 짝짓기에서 오류가 나도 차량 저장은 막지 않는다(짝 없음으로 두면 10분마다 다시 시도)
   const relink = !old || old.maker !== values.maker || old.model !== values.model || old.year !== values.year || old.generation !== values.generation;
+  const link = (id: string) => db.transaction((tx) => linkVehicleModels(tx, [id])).catch(() => 0);
   if (vid) {
-    await db.update(vehicle).set({ ...values, customerId, ...(relink ? { modelId: null, flId: null } : {}) }).where(eq(vehicle.id, vid));
-    if (relink) await linkVehicleModels(db, [vid]);
+    await db.update(vehicle).set({ ...values, customerId, ...(relink ? { modelPick: false } : {}) }).where(eq(vehicle.id, vid));
+    if (relink) await link(vid);
     const color = await putVehicleColor(db, { id: vid, maker: values.maker, model: values.model, colorId: old?.colorId ?? null }, colorPatch, "set");
     await writeAudit(db, { actorId, action: "vehicle.update", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
     return vid;
   }
   const [v] = await db.insert(vehicle).values({ ...values, customerId }).returning({ id: vehicle.id });
-  await linkVehicleModels(db, [v.id]);
+  await link(v.id);
   const color = await putVehicleColor(db, { id: v.id, maker: values.maker, model: values.model, colorId: null }, colorPatch, "set");
   await writeAudit(db, { actorId, action: "vehicle.create", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
   return v.id;

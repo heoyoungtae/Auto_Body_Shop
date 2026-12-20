@@ -1,6 +1,6 @@
 // 차종 표 짝짓기(model-rules.ts matchCar): 제조사 → 차종(세대) → 부분변경(동력별)
 import { describe, expect, it } from "vitest";
-import { matchCar, powerOf, splitSrcName, type Table } from "@/modules/customer/model-rules";
+import { matchCar, powerOf, powerOfFuel, splitSrcName, type Table } from "@/modules/customer/model-rules";
 
 const t: Table = {
   makers: [
@@ -21,7 +21,7 @@ const t: Table = {
     { id: "um1", modelId: "um", name: "올 뉴 쏘렌토", yearFrom: 2014, yearTo: 2017, aliases: [] },
     { id: "um2", modelId: "um", name: "더 뉴 쏘렌토", yearFrom: 2017, yearTo: 2020, aliases: [] },
     { id: "mq1", modelId: "mq4", name: "쏘렌토", yearFrom: 2020, yearTo: 2023, aliases: [] },
-    { id: "mq1h", modelId: "mq4", name: "쏘렌토 하이브리드", yearFrom: 2020, yearTo: 2023, aliases: [] },
+    { id: "mq1h", modelId: "mq4", name: "쏘렌토 하이브리드", yearFrom: 2020, yearTo: 2023, aliases: [], power: "hev" },
     { id: "mq2", modelId: "mq4", name: "더 뉴 쏘렌토", yearFrom: 2023, yearTo: null, aliases: [] },
     { id: "ray2", modelId: "ray", name: "더 뉴 레이", yearFrom: 2017, yearTo: 2022, aliases: ["더 뉴 기아 레이"] },
     { id: "io1", modelId: "ioniq", name: "아이오닉", yearFrom: 2016, yearTo: 2019, aliases: [] },
@@ -60,5 +60,16 @@ describe("차종 짝짓기", () => {
     expect(powerOf("쏘렌토 하이브리드")).toBe("hev");
     expect(powerOf("코나 일렉트릭")).toBe("ev");
     expect(powerOf("더 뉴 쏘렌토")).toBeNull();
+    expect(powerOf("쏘렌토 PHEV")).toBe("phev");
+    expect(powerOf("넥쏘")).toBe("fcev");
+    expect(powerOfFuel("하이브리드")).toBe("hev");
+    expect(powerOfFuel("가솔린")).toBeNull();
+    expect(powerOfFuel(null)).toBeUndefined();
+  });
+
+  it("연료 칸이 먼저: 이름에 동력 말이 없어도 하이브리드 줄로, 맞는 줄이 없으면 부분변경 비움", () => {
+    expect(matchCar({ srcName: "기아 쏘렌토 (20년~23년)", fuel: "하이브리드", year: 2021 }, t)).toMatchObject({ modelId: "mq4", flId: "mq1h" });
+    expect(matchCar({ srcName: "기아 더 뉴 쏘렌토 (17년~20년)", fuel: "하이브리드", year: 2018 }, t)).toMatchObject({ modelId: "um", flId: null });
+    expect(matchCar({ srcName: "기아 쏘렌토 하이브리드 (20년~23년)", fuel: "가솔린", year: 2021 }, t)).toMatchObject({ modelId: "mq4", flId: "mq1" });
   });
 });

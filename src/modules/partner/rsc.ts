@@ -72,6 +72,8 @@ export type RscInfo = {
   paintRaw?: Record<string, unknown>;
   origin: "dom" | "imp" | null;
   year: number | null;
+  /** 차종 이름(관제 model, 예: "포터II"·"K5" — 세대·판매 기간 없음, 2026-12-20 실제 응답 확인). 우리 차종 글이 빌 때만 채운다 */
+  model?: string | null;
 };
 
 /** 관제 차량 정보 → 우리 앱 차량 칸 값(모르는 값은 null) */
@@ -104,6 +106,7 @@ export function rscInfoOf(x: Record<string, unknown>): RscInfo {
     paintRaw: Object.fromEntries(["color", "color_code", "coat_type", "gloss_type", "color_type", "color_family"].filter((k) => x[k] !== undefined).map((k) => [k, x[k]])),
     origin: ca === "국산" ? "dom" : ca === "수입" ? "imp" : null,
     year: y >= 1980 && y <= 2100 ? y : null,
+    model: String(x.model ?? "").trim() || null,
   };
 }
 

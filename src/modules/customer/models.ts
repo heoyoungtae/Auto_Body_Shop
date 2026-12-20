@@ -1,7 +1,8 @@
 // 차종 표(대표 2026-12-20 "진행", "모두 확인하여 처음부터 제대로"): 제조사 → 차종(세대) → 부분변경(동력별) 세 단계.
 // - 차량은 차종(model_id)과 부분변경(fl_id)을 가리킨다. 관제·상품화가 보낸 원래 이름은 차량 칸(model·src_name)에 그대로 둔다.
 // - 짝짓기: 한 줄로 딱 정해질 때만 잇는다(model-rules.ts matchCar). 못 정한 차는 '짝 확인'에서 사람이 고른다.
-// - 사람이 고른 짝은 앱이 다시 바꾸지 않는다. 차의 제조사·차종·연식·세대 글을 고치면 짝을 풀고 다시 짝짓는다(customer/service.ts saveVehicle).
+// - 사람이 고른 짝(model_pick)은 앱이 다시 바꾸지 않는다. 앱이 지은 짝은 10분마다 최신 값(나중에 채워진 연식·연료·상품화 이름)과 표로 다시 맞추고, 바뀐 차만 고친다.
+//   차의 제조사·차종·연식·세대·연료 글을 사람이 고치면 사람이 고른 짝도 풀고 다시 짝짓는다(customer/service.ts saveVehicle).
 // - 1단계(이 파일): 표·설정 화면·짝짓기만. 화면·견적이 읽는 값은 아직 차량 칸 그대로다(2단계에서 이 표로 바꾼다).
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -35,7 +36,7 @@ export async function loadTable(db: Db): Promise<Table> {
   const [makers, models, fls] = await Promise.all([
     db.select({ id: vehicleMaker.id, name: vehicleMaker.name, aliases: vehicleMaker.aliases }).from(vehicleMaker),
     db.select({ id: vehicleModel.id, makerId: vehicleModel.makerId, name: vehicleModel.name, gen: vehicleModel.gen, yearFrom: vehicleModel.yearFrom, yearTo: vehicleModel.yearTo, aliases: vehicleModel.aliases, inactive: vehicleModel.inactive }).from(vehicleModel),
-    db.select({ id: vehicleModelFl.id, modelId: vehicleModelFl.modelId, name: vehicleModelFl.name, yearFrom: vehicleModelFl.yearFrom, yearTo: vehicleModelFl.yearTo, aliases: vehicleModelFl.aliases }).from(vehicleModelFl),
+    db.select({ id: vehicleModelFl.id, modelId: vehicleModelFl.modelId, name: vehicleModelFl.name, yearFrom: vehicleModelFl.yearFrom, yearTo: vehicleModelFl.yearTo, aliases: vehicleModelFl.aliases, power: vehicleModelFl.power }).from(vehicleModelFl),
   ]);
   return { makers: makers.map((m) => ({ ...m, aliases: m.aliases ?? [] })), models: models.map((m) => ({ ...m, aliases: m.aliases ?? [] })), fls: fls.map((f) => ({ ...f, aliases: f.aliases ?? [] })) };
 }
@@ -76,27 +77,31 @@ export async function fillSrcNames(db: Db) {
     WHERE p.plate_no = v.plate_no AND v.src_name IS NULL`);
 }
 
-type CarForMatch = { id: string; maker: string | null; model: string | null; year: number | null; generation: string | null; srcName: string | null };
-const carCols = { id: vehicle.id, maker: vehicle.maker, model: vehicle.model, year: vehicle.year, generation: vehicle.generation, srcName: vehicle.srcName };
-const hasText = or(isNotNull(vehicle.model), isNotNull(vehicle.srcName));
+type CarForMatch = { id: string; maker: string | null; model: string | null; year: number | null; generation: string | null; srcName: string | null; fuel: string | null; modelId: string | null; flId: string | null };
+const carCols = { id: vehicle.id, maker: vehicle.maker, model: vehicle.model, year: vehicle.year, generation: vehicle.generation, srcName: vehicle.srcName, fuel: vehicle.fuel, modelId: vehicle.modelId, flId: vehicle.flId };
 
-/** 아직 짝이 없는 차를 짝짓는다(ids 를 주면 그 차만). 이은 대수를 돌려준다 */
+/**
+ * 앱이 지은 짝을 다시 맞춘다(ids 를 주면 그 차만). 사람이 고른 짝은 건드리지 않는다.
+ * 짝이 바뀐 차만 고친다(화면 실시간 반영이 몰리지 않게). 고친 대수를 돌려준다
+ */
 export async function linkVehicleModels(db: Db, ids?: string[]): Promise<number> {
   if (ids && !ids.length) return 0;
   const cars: CarForMatch[] = await db
     .select(carCols)
     .from(vehicle)
-    .where(and(isNull(vehicle.modelId), hasText, ids ? inArray(vehicle.id, ids) : undefined));
+    .where(and(eq(vehicle.modelPick, false), ids ? inArray(vehicle.id, ids) : undefined));
   if (!cars.length) return 0;
   const t = await loadTable(db);
   let n = 0;
   for (const c of cars) {
     const r = matchCar(c, t);
-    if (r.modelId === null) continue;
+    const modelId = r.modelId;
+    const flId = r.modelId === null ? null : r.flId;
+    if (modelId === c.modelId && flId === c.flId) continue;
     await db
       .update(vehicle)
-      .set({ modelId: r.modelId, flId: r.flId })
-      .where(and(eq(vehicle.id, c.id), isNull(vehicle.modelId)));
+      .set({ modelId, flId })
+      .where(and(eq(vehicle.id, c.id), eq(vehicle.modelPick, false)));
     n++;
   }
   return n;
@@ -111,23 +116,36 @@ export async function modelLinkTick(db: Db, now = new Date()) {
   await linkVehicleModels(db);
 }
 
-export type Unmatched = { maker: string | null; model: string | null; year: number | null; generation: string | null; srcName: string | null; why: Why; cars: { id: string; plateNo: string }[] };
+export type Unmatched = { maker: string | null; model: string | null; year: number | null; generation: string | null; srcName: string | null; fuel: string | null; why: Why | "fl"; modelLabel: string | null; cars: { id: string; plateNo: string }[] };
 
-/** 짝 확인: 짝 없는 차(차 이름·연식 묶음)와 까닭 */
+/**
+ * 짝 확인: 차종을 못 정한 차, 그리고 앱 짝인데 부분변경을 못 정한 차(그 차종에 부분변경 줄이 있을 때만). 차 이름·연식·연료 묶음과 까닭
+ */
 export async function unmatchedCars(db: Db): Promise<Unmatched[]> {
   const cars = await db
     .select({ ...carCols, plateNo: vehicle.plateNo })
     .from(vehicle)
-    .where(isNull(vehicle.modelId))
+    .where(or(isNull(vehicle.modelId), and(isNull(vehicle.flId), eq(vehicle.modelPick, false))))
     .orderBy(asc(vehicle.maker), asc(vehicle.model), asc(vehicle.year));
   if (!cars.length) return [];
   const t = await loadTable(db);
+  const hasFl = new Set(t.fls.map((f) => f.modelId));
   const out = new Map<string, Unmatched>();
   for (const c of cars) {
-    const r: CarMatch = matchCar(c, t);
-    if (r.modelId !== null) continue;
-    const k = [c.maker, c.model, c.year, c.generation, c.srcName].join("|");
-    const u = out.get(k) ?? { maker: c.maker, model: c.model, year: c.year, generation: c.generation, srcName: c.srcName, why: r.why, cars: [] };
+    let why: Unmatched["why"];
+    let modelLabel: string | null = null;
+    if (c.modelId === null) {
+      const r: CarMatch = matchCar(c, t);
+      if (r.modelId !== null) continue; // 다음 차례에 저절로 이어짐
+      why = r.why;
+    } else {
+      if (!hasFl.has(c.modelId)) continue;
+      why = "fl";
+      const m = t.models.find((x) => x.id === c.modelId);
+      modelLabel = m ? [m.name, m.gen].filter(Boolean).join(" ") : null;
+    }
+    const k = [c.maker, c.model, c.year, c.generation, c.srcName, c.fuel, c.modelId].join("|");
+    const u = out.get(k) ?? { maker: c.maker, model: c.model, year: c.year, generation: c.generation, srcName: c.srcName, fuel: c.fuel, why, modelLabel, cars: [] };
     u.cars.push({ id: c.id, plateNo: c.plateNo });
     out.set(k, u);
   }
@@ -303,7 +321,7 @@ export async function pickModel(db: Db, actorId: string, carIds: string[], targe
   if (!cars.length) throw new ModelError("없는 차량입니다");
   await db
     .update(vehicle)
-    .set({ modelId: m.id, flId: fl?.id ?? null })
+    .set({ modelId: m.id, flId: fl?.id ?? null, modelPick: true })
     .where(inArray(vehicle.id, cars.map((c) => c.id)));
   const [maker] = await db.select({ name: vehicleMaker.name, aliases: vehicleMaker.aliases }).from(vehicleMaker).where(eq(vehicleMaker.id, m.makerId));
   const label = `${modelLabel(maker, m)}${fl ? ` › ${fl.name}` : ""}`;

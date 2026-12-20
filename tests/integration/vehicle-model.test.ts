@@ -63,11 +63,21 @@ describe("차종 표", () => {
     const m = (await db.select().from(vehicleModel).where(eq(vehicleModel.id, va.modelId!)))[0];
     expect(m.makerId).toBe(kgm.id);
     const fid = await saveFl(db, ids.owner, { modelId: m.id, name: "렉스턴 스포츠 칸", yearFrom: "2019", yearTo: "", power: "", aliases: [], note: "" });
-    // 이미 차종에 이어진 차는 다시 짝짓지 않는다(사람·앱이 정한 짝 유지)
-    expect((await car(a.vehicleId!)).flId).toBeNull();
-    await db.update(vehicle).set({ modelId: null }).where(eq(vehicle.id, a.vehicleId!));
-    await linkVehicleModels(db, [a.vehicleId!]);
+    // 앱이 지은 짝은 표를 고치면 저절로 다시 맞춘다
     expect((await car(a.vehicleId!)).flId).toBe(fid);
     await expect(deleteRow(db, ids.owner, "fl", fid)).rejects.toThrow(/이어진 차가 1대/);
+  });
+
+  it("사람이 고른 짝은 앱이 다시 맞추지 않고, 연료가 하이브리드면 하이브리드 부분변경으로", async () => {
+    const a = await createConsultation(db, ids.advisor, consult("44라4444", "기아", "K8", 2023), now);
+    const k8 = await fl("K8", "GL3");
+    const k8h = await fl("K8 하이브리드", "GL3");
+    expect((await car(a.vehicleId!)).flId).toBe(k8.id);
+    await db.update(vehicle).set({ fuel: "하이브리드" }).where(eq(vehicle.id, a.vehicleId!));
+    await linkVehicleModels(db);
+    expect((await car(a.vehicleId!)).flId).toBe(k8h.id);
+    await pickModel(db, ids.owner, [a.vehicleId!], `fl:${k8.id}`, false);
+    await linkVehicleModels(db);
+    expect(await car(a.vehicleId!)).toMatchObject({ flId: k8.id, modelPick: true });
   });
 });

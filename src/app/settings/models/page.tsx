@@ -2,7 +2,7 @@ import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listTree, mismatchedCars, unmatchedCars, type FlNode, type MakerNode, type ModelNode } from "@/modules/customer/models";
-import { MATCH_WHY, norm, POWERS, yearsText } from "@/modules/customer/model-rules";
+import { ENGINE, MATCH_WHY, norm, POWERS, yearsText } from "@/modules/customer/model-rules";
 import { BODY_TYPES } from "@/modules/repair/body-map";
 import { ORIGINS } from "@/modules/repair/partner-rate-rules";
 import { AssistForm } from "../../_assist";
@@ -157,7 +157,7 @@ export default async function ModelsPage({ searchParams }: { searchParams: Promi
                   <TextField help="fl.name" name="name" required defaultValue={curFl?.name ?? ""} autoComplete="off" />
                   <TextField help="fl.yearFrom" name="yearFrom" defaultValue={curFl?.yearFrom ? String(curFl.yearFrom) : ""} autoComplete="off" />
                   <TextField help="fl.yearTo" name="yearTo" defaultValue={curFl?.yearTo ? String(curFl.yearTo) : ""} autoComplete="off" />
-                  <SelectField help="fl.power" name="power" defaultValue={curFl?.power ?? ""} placeholder="일반" options={opts(POWERS)} />
+                  <SelectField help="fl.power" name="power" defaultValue={curFl?.power ?? ""} placeholder={ENGINE} options={opts(POWERS)} />
                 </div>
                 <TextAreaField help="fl.aliases" name="aliases" rows={2} defaultValue={(curFl?.aliases ?? []).join("\n")} />
                 <TextField help="model.note" name="note" defaultValue={curFl?.note ?? ""} />
@@ -289,10 +289,11 @@ export default async function ModelsPage({ searchParams }: { searchParams: Promi
                     <li key={i} className="py-2" {...(i >= FIRST ? { "data-more": "", hidden: true } : {})}>
                       <div className="flex flex-wrap items-baseline gap-x-2">
                         <b>{[u.maker, u.model].filter(Boolean).join(" ") || "차종 없음"}</b>
-                        <span className="text-xs text-[var(--muted)]">{[u.year ? `${u.year}년식` : "연식 없음", u.generation].filter(Boolean).join(" · ")}</span>
+                        <span className="text-xs text-[var(--muted)]">{[u.year ? `${u.year}년식` : "연식 없음", u.generation, u.fuel].filter(Boolean).join(" · ")}</span>
                         <span className="ml-auto text-xs">{u.cars.map((c) => c.plateNo).join(", ")}</span>
                       </div>
                       {u.srcName && <p className="text-xs text-[var(--muted)]">상품화 이름: {u.srcName}</p>}
+                      {u.modelLabel && <p className="text-xs text-[var(--muted)]">이어진 차종: {u.modelLabel}</p>}
                       <p className="text-xs text-[var(--warn)]">{MATCH_WHY[u.why]}</p>
                       {edit && (
                         <form action={pickAction} className="mt-1 flex flex-wrap items-center gap-1.5">

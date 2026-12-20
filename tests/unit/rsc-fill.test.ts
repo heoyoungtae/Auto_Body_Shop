@@ -65,7 +65,13 @@ describe("관제 차량 정보 읽기", () => {
       paintRaw: { color: "스노우 화이트 펄", color_code: "SWP", coat_type: "coat_3", gloss_type: "glossy", color_type: "metal_or_pearl" },
       origin: "dom",
       year: 2016,
+      model: null,
     });
+    // 관제 차종 이름(2026-12-20 실제 응답 80너0301 model "포터II")
+    expect(rscInfoOf({ ...CARNIVAL, model: " 포터II " }).model).toBe("포터II");
+    // 차종 글이 빈 차만 채운다
+    expect(fillPlan({ ...empty, model: null }, { ...rscInfoOf(CARNIVAL), model: "포터II" }, FILL_DEFAULTS).set.model).toBe("포터II");
+    expect(fillPlan({ ...empty, model: "포터2" }, { ...rscInfoOf(CARNIVAL), model: "포터II" }, FILL_DEFAULTS).set.model).toBeUndefined();
     // 색 계열(color_family, 2026-12-18 실제 응답 확인)
     expect(rscInfoOf({ ...CARNIVAL, color_family: "white" }).colorFamily).toBe("white");
     expect(

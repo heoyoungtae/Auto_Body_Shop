@@ -207,6 +207,8 @@ export const vehicle = pgTable(
     /** 차종(세대)·부분변경(대표 2026-12-20). 비면 아직 짝짓지 못한 차(설정 › 차종 '짝 확인') */
     modelId: uuid("model_id").references(() => vehicleModel.id),
     flId: uuid("fl_id").references(() => vehicleModelFl.id),
+    /** 사람이 '짝 확인'에서 고른 짝이면 true: 앱이 다시 맞추지 않는다. 앱이 지은 짝(false)은 10분마다 최신 규칙·값으로 다시 맞춘다 */
+    modelPick: boolean("model_pick").notNull().default(false),
     /** 상품화 앱이 보낸 차 이름(판매 기간 포함, 예: 기아 더 뉴 쏘렌토 (17년~20년)) */
     srcName: text("src_name"),
     /** 국산·수입(dom·imp). 비우면 제조사로 짐작(partner-rate-rules originOf) */

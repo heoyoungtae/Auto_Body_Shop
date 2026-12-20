@@ -9,24 +9,38 @@
 
 export type MakerRow = { id: string; name: string; aliases: string[] };
 export type ModelRow = { id: string; makerId: string; name: string; gen: string | null; yearFrom: number | null; yearTo: number | null; aliases: string[]; inactive?: boolean };
-export type FlRow = { id: string; modelId: string; name: string; yearFrom: number | null; yearTo: number | null; aliases: string[] };
+export type FlRow = { id: string; modelId: string; name: string; yearFrom: number | null; yearTo: number | null; aliases: string[]; power?: string | null };
 export type Table = { makers: MakerRow[]; models: ModelRow[]; fls: FlRow[] };
 
-export type CarText = { maker?: string | null; model?: string | null; year?: number | null; generation?: string | null; srcName?: string | null };
+export type CarText = { maker?: string | null; model?: string | null; year?: number | null; generation?: string | null; srcName?: string | null; fuel?: string | null };
 export type Why = "empty" | "maker" | "none" | "gen" | "many";
 export type CarMatch = { modelId: string; flId: string | null; by: "src" | "fl" | "gen" | "saved" | "year" | "only" } | { modelId: null; flId: null; why: Why };
 
 /** 판매 이름 앞에 붙는 말(띄어쓰기 뺀 꼴). 긴 것부터 뗀다 */
 export const LEAD_WORDS = ["디올뉴", "더올뉴", "올더뉴", "베리뉴", "올뉴", "더뉴", "뷰티풀", "뉴"];
-/** 동력(대표 2026-12-20 "동력이 다르면 부품도 달라지는 경우가 있으므로 처음부터 나눈다"): 부분변경 줄을 동력마다 따로 둔다.
- *  가솔린·디젤은 이름으로 나뉘지 않아 차량의 연료 칸으로 둔다 */
-export const POWERS = { hev: "하이브리드", ev: "전기" } as const;
+/** 동력(대표 2026-12-20 "동력이 다르면 부품도 달라지는 경우가 있으므로 처음부터 나눈다", 다섯 가지): 부분변경 줄을 동력마다 따로 둔다.
+ *  비면(null) 엔진(휘발유·경유·LPG·CNG — 차량의 연료 칸으로 구분). 마일드 하이브리드(48V)는 부품이 엔진 차와 같아 엔진으로 본다 */
+export const POWERS = { hev: "하이브리드", phev: "플러그인 하이브리드", ev: "전기", fcev: "수소전기" } as const;
+export const ENGINE = "엔진";
 export type Power = keyof typeof POWERS;
 export const isPower = (s: string | null | undefined): s is Power => !!s && s in POWERS;
-/** 이름 속 동력 말 → 동력(없으면 null = 일반) */
+export const powerText = (p: string | null | undefined) => (isPower(p) ? POWERS[p] : ENGINE);
+/** 이름 속 동력 말 → 동력(없으면 null = 엔진) */
 export function powerOf(name: string): Power | null {
-  if (/하이브리드|hybrid|PHEV|HEV/i.test(name)) return "hev";
-  if (/일렉트릭|electric|\bEV\b|전기/i.test(name)) return "ev";
+  if (/플러그인|PHEV/i.test(name)) return "phev";
+  if (/수소|넥쏘|FCEV/i.test(name)) return "fcev";
+  if (/하이브리드|hybrid|HEV/i.test(name)) return "hev";
+  if (/일렉트릭|electric|\bEV\b|e-tron|전기/i.test(name)) return "ev";
+  return null;
+}
+/** 차량 연료 칸(상품화 연료) → 동력. 연료를 모르면 undefined(이름으로 판단), 휘발유·경유·LPG 등이면 null(엔진) */
+export function powerOfFuel(fuel: string | null | undefined): Power | null | undefined {
+  const f = (fuel ?? "").trim();
+  if (!f) return undefined;
+  if (/플러그인|phev|plug/i.test(f)) return "phev";
+  if (/수소|hydrogen|fcev/i.test(f)) return "fcev";
+  if (/하이브리드|hybrid/i.test(f)) return "hev";
+  if (/전기|electric|^ev$/i.test(f)) return "ev";
   return null;
 }
 
@@ -82,7 +96,7 @@ export function leadMaker(text: string, makers: MakerRow[]): { maker?: MakerRow;
 }
 const flNames = (f: FlRow) => [f.name, ...f.aliases];
 
-export function matchCar(car: CarText, t: Table): CarMatch {
+function matchByName(car: CarText, t: Table): CarMatch {
   const fail = (why: Why): CarMatch => ({ modelId: null, flId: null, why });
   const src = splitSrcName(car.srcName);
   let text = (car.model ?? "").trim();
@@ -157,7 +171,11 @@ export function matchCar(car: CarText, t: Table): CarMatch {
   const year = car.year ?? src?.from ?? null;
   const pickFl = (m: ModelRow) => {
     const xs = t.fls.filter((f) => f.modelId === m.id && !!year && inYears(f, year));
-    return xs.length === 1 ? xs[0].id : null;
+    // 같은 기간에 동력별 줄이 있으면(K8 · K8 하이브리드) 연료 칸, 없으면 이름 속 동력 말로 가른다
+    const fp = powerOfFuel(car.fuel);
+    const want = fp === undefined ? powerOf(`${car.model ?? ""} ${car.srcName ?? ""}`) : fp;
+    const ys = xs.length > 1 ? xs.filter((f) => (f.power ?? null) === want) : xs;
+    return ys.length === 1 ? ys[0].id : null;
   };
   const done = (m: ModelRow, by: "gen" | "saved" | "year" | "only"): CarMatch => ({ modelId: m.id, flId: pickFl(m), by });
   if (gens.length === 1) return done(gens[0], "only");
@@ -184,7 +202,25 @@ export function matchCar(car: CarText, t: Table): CarMatch {
   return fail("gen");
 }
 
-export const MATCH_WHY: Record<Why, string> = {
+/**
+ * 차를 차종·부분변경에 짝짓는다. 이름으로 찾은 뒤 동력을 맞춘다(대표 2026-12-20 "시뮬레이션해보고 충분히 검토" → 연료 칸 먼저):
+ * 차량 연료가 하이브리드·전기 등인데 찾은 부분변경의 동력이 다르면, 같은 차종에서 그 동력·연식에 맞는 줄이 딱 하나일 때만 그 줄로 옮긴다.
+ * 없거나 여럿이면 짐작하지 않고 부분변경을 비운다(차종까지만 잇고 '짝 확인'에서 사람이 고름).
+ */
+export function matchCar(car: CarText, t: Table): CarMatch {
+  const r = matchByName(car, t);
+  if (r.modelId === null || !r.flId) return r;
+  const want = powerOfFuel(car.fuel);
+  if (want === undefined) return r;
+  const fl = t.fls.find((f) => f.id === r.flId);
+  if ((fl?.power ?? null) === want) return r;
+  const year = car.year ?? splitSrcName(car.srcName)?.from ?? null;
+  const same = t.fls.filter((f) => f.modelId === r.modelId && (f.power ?? null) === want && !!year && inYears(f, year));
+  return { ...r, flId: same.length === 1 ? same[0].id : null };
+}
+
+export const MATCH_WHY: Record<Why | "fl", string> = {
+  fl: "부분변경을 정할 수 없음(연식·동력에 맞는 줄이 없거나 여럿)",
   empty: "차종 글 없음",
   maker: "표에 없는 제조사",
   none: "표에 없는 차종",

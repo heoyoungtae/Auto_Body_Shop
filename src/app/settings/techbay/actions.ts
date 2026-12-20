@@ -127,7 +127,7 @@ export async function rscAction(form: FormData) {
     } else if (intent === "fill") {
       const items = form.getAll("items").map(String);
       const pick = (k: string) => items.includes(k);
-      await rscFillSettings(db, user, { on: str(form, "on") !== "0", color: pick("color"), paint: pick("paint"), origin: pick("origin"), year: pick("year"), extras: pick("extras"), due: pick("due"), hours: Number(str(form, "hours")) });
+      await rscFillSettings(db, user, { on: str(form, "on") !== "0", color: pick("color"), paint: pick("paint"), origin: pick("origin"), year: pick("year"), model: pick("model"), extras: pick("extras"), due: pick("due"), hours: Number(str(form, "hours")) });
       msg = "관제 차량 정보 채우기 설정을 저장했습니다";
     } else if (intent === "restore") {
       msg = await rscFollowRestore(db, user);

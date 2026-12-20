@@ -31,6 +31,8 @@ export type FillOpts = {
   paint: boolean;
   origin: boolean;
   year: boolean;
+  /** 차종 글이 비었을 때 관제 차종 이름으로 채우기(대표 2026-12-20, 80너0301 처럼 상품화 주문에 차종이 빠진 차) */
+  model: boolean;
   extras: boolean;
   due: boolean;
   /** 입고완료 뒤 몇 분마다 읽나 */
@@ -44,6 +46,7 @@ export const FILL_DEFAULTS: FillOpts = {
   paint: true,
   origin: true,
   year: true,
+  model: true,
   extras: true,
   due: true,
   every: 10,
@@ -51,13 +54,14 @@ export const FILL_DEFAULTS: FillOpts = {
 };
 export const FILL_ITEMS: {
   k: keyof FillOpts &
-    ("color" | "paint" | "origin" | "year" | "extras" | "due");
+    ("color" | "paint" | "origin" | "year" | "model" | "extras" | "due");
   label: string;
 }[] = [
   { k: "color", label: "색상 코드·색상 이름·색 계열 채우기" },
   { k: "paint", label: "코트·광·색 종류 채우기(3코트·무광이면 수리 사양도)" },
   { k: "origin", label: "국산·수입 채우기" },
   { k: "year", label: "연식 채우기" },
+  { k: "model", label: "차종 채우기(차종 글이 비었을 때만)" },
   { k: "extras", label: "추가 요청 항목 알림" },
   { k: "due", label: "반납일 → 희망 납기(빈 칸이면 채우고 다르면 알림)" },
 ];
@@ -71,6 +75,7 @@ type VehRow = {
   colorFamily?: string | null;
   origin: string | null;
   year: number | null;
+  model?: string | null;
   options: string[];
 };
 
@@ -133,6 +138,11 @@ export function fillPlan(v: VehRow, info: RscInfo, o: FillOpts) {
   ) {
     set.options = [...v.options, "paint3"];
     filled.push("수리 사양 3코트(펄)·무광 도장");
+  }
+  // 차종 글: 비었을 때만 채운다(이름 꼴이 서로 달라 '다름' 알림은 하지 않음. 차종 표 짝짓기가 맞춘다)
+  if (o.model && info.model && !(v.model ?? "").trim()) {
+    set.model = info.model;
+    filled.push(`차종 ${info.model}`);
   }
   return { set, filled, differ };
 }
