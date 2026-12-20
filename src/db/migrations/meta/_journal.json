@@ -1079,6 +1079,13 @@
       "when": 1796818000000,
       "tag": "0153_work_step_seconds",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1796819000000,
+      "tag": "0154_dev_app_config_view",
+      "breakpoints": true
     }
   ]
 }

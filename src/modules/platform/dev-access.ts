@@ -27,7 +27,8 @@ export const DEV_TIMEOUT_SEC = 20;
 export const DEV_PER_MIN = 60;
 /** 조회 권한만 가진 DB 역할 */
 export const DEV_ROLE = "abs_dev_ro";
-/** 통째로 못 보는 표: 로그인·인증 기록, 비밀값이 섞일 수 있는 설정·발송 설정 */
+/** 통째로 못 보는 표: 로그인·인증 기록, 비밀값이 섞일 수 있는 설정·발송 설정.
+ *  회사 설정은 비밀값을 지운 보기 dev_app_config 로 읽는다(마이그레이션 0154, 대표 2026-12-20) */
 export const DEV_HIDDEN_TABLES = ["session", "carbook_session", "carbook_otp", "app_config", "messaging_config"] as const;
 /** 못 보는 칸 이름(정규식, PostgreSQL ~): 비밀번호·토큰·PIN·암호화·해시 값 */
 export const DEV_HIDDEN_COLS = "(^|_)(password|secret|secrets|token|otp|pin)(_|$)|_(enc|hash)$";
@@ -135,8 +136,12 @@ export function checkDevSql(raw: string): { ok: true; text: string } | { ok: fal
   return { ok: true, text };
 }
 
+/** 회사 설정 읽기용 보기(비밀값 지움) */
+export const DEV_CONFIG_VIEW = "dev_app_config";
+
 const minute = new Map<string, { at: number; n: number }>();
 let roleAt = 0;
+let superUser: boolean | null = null;
 
 /** 조회 권한만 가진 역할을 만들고, 숨길 표·칸을 뺀 나머지에 조회 권한을 준다(10분마다 다시: 새 표가 생겨도 따라감) */
 export async function ensureDevRole(db: Db, now = Date.now()) {
@@ -160,6 +165,7 @@ END $$`));
 /** 시험용: 역할 다시 만들기 */
 export function resetDevRoleCache() {
   roleAt = 0;
+  superUser = null;
   minute.clear();
 }
 
@@ -176,6 +182,7 @@ export async function runDevQuery(db: Db, key: DevKey, raw: string, ip: string |
     m.n++;
   } else minute.set(key.id, { at: t, n: 1 });
   await ensureDevRole(db, t);
+  if (superUser === null) superUser = !!rowsOf(await db.execute(sql.raw("SELECT rolsuper AS s FROM pg_roles WHERE rolname = current_user")))[0]?.s;
   const started = Date.now();
   let rows: Record<string, unknown>[] = [];
   let error: string | null = null;
@@ -183,11 +190,19 @@ export async function runDevQuery(db: Db, key: DevKey, raw: string, ip: string |
     rows = await db.transaction(async (tx) => {
       await tx.execute(sql.raw("SET TRANSACTION READ ONLY"));
       await tx.execute(sql.raw(`SET LOCAL statement_timeout = ${DEV_TIMEOUT_SEC * 1000}`));
+      // 창구 조회가 틀려도 DB 기록(오류 목록의 DB 오류)에는 남기지 않는다(대표 2026-12-20): 실패는 아래 감사 기록에만 남는다
+      if (superUser) {
+        await tx.execute(sql.raw("SET LOCAL log_min_messages = panic"));
+        await tx.execute(sql.raw("SET LOCAL log_min_error_statement = panic"));
+      }
       await tx.execute(sql.raw(`SET LOCAL ROLE ${DEV_ROLE}`));
       return rowsOf(await tx.execute(sql.raw(`SELECT * FROM (${c.text}) AS q LIMIT ${DEV_MAX_ROWS + 1}`)));
     });
   } catch (e) {
-    error = e instanceof Error ? e.message.slice(0, 500) : String(e).slice(0, 500);
+    // 앞머리 'Failed query: …' 대신 DB 가 말한 까닭을 돌려준다
+    const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : "";
+    error = (cause || (e instanceof Error ? e.message : String(e))).slice(0, 500);
+    if (/permission denied for (table|relation) app_config/.test(error)) error += ` — 회사 설정은 ${DEV_CONFIG_VIEW}(비밀값 지운 보기)로 읽으세요`;
   }
   const ms = Date.now() - started;
   const truncated = rows.length > DEV_MAX_ROWS;
