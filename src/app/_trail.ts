@@ -52,8 +52,10 @@ export function nextTrail(trail: Trail | null, prev: Snapshot | null, next: Arri
     return { ...trail, links: [...trail.links, { path: next.path, href: next.href, label: "" }] };
   }
   if (how !== "push" || !prev) return null;
-  // 홈 화면에서 연 것, 같은 화면 안쪽, 같은 메뉴(목록 → 문서)는 원래 경로가 맞다
-  if (prev.path === "/home" || under(next.path, prev.path)) return null;
+  // 홈 화면에서 연 것, 같은 화면 안쪽, 같은 메뉴(목록 → 문서)는 원래 경로가 맞다.
+  // 주소만 안쪽이고 메뉴가 다르면(청구·수납 /money → 매출처 원장 /money/accounts/…) 경로 밖으로 넘어간 것(대표 2026-12-20 "누르면 경로가 바뀐다")
+  if (prev.path === "/home") return null;
+  if (under(next.path, prev.path) && (!next.menu || !prev.menu || next.menu === prev.menu)) return null;
   if (next.menu && next.menu === prev.menu) return null;
   return { origin: { path: prev.path, href: prev.href, scroll: prev.scroll, steps: prev.steps }, links: [{ path: next.path, href: next.href, label: "" }] };
 }

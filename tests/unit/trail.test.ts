@@ -27,6 +27,11 @@ describe("경로 밖 링크로 넘어간 뒤 돌아오기", () => {
     expect(nextTrail(null, { ...ro, path: "/repairs", href: "/repairs" }, { path: "/repairs/r2", href: "/repairs/r2", menu: "/repairs" }, "push")).toBeNull();
     expect(nextTrail(null, { ...ro, path: "/home", href: "/home", menu: undefined }, cs, "push")).toBeNull();
     expect(nextTrail(null, ro, cs, "pop")).toBeNull();
+    // 주소만 안쪽이고 메뉴가 다르면 경로 밖(청구·수납 → 매출처 원장의 거래명세서, 대표 2026-12-20)
+    const money: Snapshot = { path: "/money", href: "/money", menu: "/money", steps: [{ label: "홈", href: "/home" }, { label: "회계" }, { label: "청구·수납" }] };
+    const td = nextTrail(null, money, { path: "/money/accounts/trade-docs/t1", href: "/money/accounts/trade-docs/t1", menu: "/money/accounts" }, "push")!;
+    expect(td.origin.path).toBe("/money");
+    expect(nextTrail(null, money, { path: "/money/ro/r1", href: "/money/ro/r1", menu: "/money" }, "push")).toBeNull();
     expect(nextTrail(null, ro, cs, "reset")).toBeNull();
   });
   it("여러 번 넘어가면 이어 가고, 셋 이상이면 가운데를 접는다", () => {
