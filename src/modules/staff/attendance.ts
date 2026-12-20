@@ -69,6 +69,8 @@ async function prepareLeave(
   now: Date,
   /** 관리자 수정: 지난 날짜·사후 기간 제한 없이(1년 안), 확정된 정정이 있어도 새 정정으로 덮음 */
   manager = false,
+  /** 고치는 중인 원래 문서(겹침 검사에서 뺌, 대표 2026-12-20 근태 신청 고치기) */
+  skipId?: string,
 ): Promise<{ data: LeaveData; title: string }> {
   if (!isLeaveKind(input.leaveKind)) throw new LeaveError("근태 종류를 골라 주세요");
   const k = LEAVE_KINDS[input.leaveKind];
@@ -122,7 +124,7 @@ async function prepareLeave(
     toTime = input.toTime;
   }
 
-  const mine = await liveLeaves(db, userId);
+  const mine = (await liveLeaves(db, userId)).filter((r) => r.doc.id !== skipId);
   // 만들기만 되고 결재에 못 올라간 문서(예전 올리기 오류)는 그 문서에서 올리거나 버리게 알려 준다
   const stuck = (d: DocRow) => (d.status === "draft" && !(d.data as LeaveData).orderedBy ? ". 아직 결재에 올리지 못한 문서입니다. 그 문서를 열어 '올리기' 또는 '버리기'를 누르세요" : "");
   // 같은 날 겹치는 휴가(하루·반나절)
@@ -186,13 +188,13 @@ export const EDIT_KINDS = ["punch_fix", "annual", "half_am", "half_pm", "sick", 
 export async function managerEditDay(
   db: Db,
   actor: Actor,
-  input: { userId: string; day: string; leaveKind: string; fromTime: string; toTime: string; reason: string },
+  input: { userId: string; day: string; leaveKind: string; fromTime: string; toTime: string; reason: string; /** 하루 단위 근태(연차·병가 등)의 끝 날(없으면 그날) */ toDate?: string; /** 이 문서를 고쳐 바꾸는 것(겹침 검사에서 뺌) */ replaces?: string },
   now = new Date(),
 ) {
   if (!can(actor, "leave.approve")) throw new LeaveError("근태 고치기는 공장장·대표가 합니다");
   if (!(EDIT_KINDS as readonly string[]).includes(input.leaveKind)) throw new LeaveError("고칠 종류를 골라 주세요");
   if (input.day > seoulDate(now) && ["punch_fix", "absent", "late", "early"].includes(input.leaveKind)) throw new LeaveError("지나지 않은 날의 출퇴근·결근·지각·조퇴는 고칠 수 없습니다");
-  const { data, title } = await prepareLeave(db, input.userId, { leaveKind: input.leaveKind, fromDate: input.day, toDate: input.day, fromTime: input.fromTime, toTime: input.toTime, reason: input.reason }, now, true);
+  const { data, title } = await prepareLeave(db, input.userId, { leaveKind: input.leaveKind, fromDate: input.day, toDate: input.toDate || input.day, fromTime: input.fromTime, toTime: input.toTime, reason: input.reason }, now, true, input.replaces);
   const [me] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
   // 안 찍힌 것(출근·퇴근·둘 다)만 공장장이 넣는다. 이미 찍힌(들어간) 값을 바꾸는 것은 대표 승인(대표 2026-12-18)
   const isOwner = actor.roles.includes("owner");
@@ -217,6 +219,55 @@ export async function managerEditDay(
   }
   if (input.userId !== actor.id) await notifyUser(db, input.userId, `근태 수정: ${leaveSummary(d)} — ${d.editedByName}${done ? "" : "(결재 중)"}. 사유: ${d.reason}`, `att-edit-${doc.id}`, "/attendance");
   return { doc, done, needOwner: false };
+}
+
+/**
+ * 근태 신청 지우기(대표 2026-12-20 "근태신청 CRUD 가능하게"): 공장장·대표가 전 직원 근태에서 한 건을 없앤다.
+ * 결재 중이면 반려, 작성 중·반려면 버림, 확정이면 취소 문서를 올린다. 확정된 근태 취소는 이미 들어간 값을 바꾸는 것이라
+ * 대표가 하면 바로, 공장장이 하면 대표 승인(연장은 공장장도 바로 — 지시 권한과 같음). 직원에게 알린다
+ */
+export async function removeLeave(db: Db, actor: Actor, docId: string, reason: string, now = new Date()): Promise<{ done: boolean; needOwner: boolean; doc: DocRow }> {
+  if (!can(actor, "leave.approve")) throw new LeaveError("근태 지우기는 공장장·대표가 합니다");
+  const { getDoc, requestCancel } = await import("@/modules/approval/service");
+  const doc = await getDoc(db, docId);
+  if (doc.formCode !== LEAVE_FORM || doc.cancelsId) throw new LeaveError("근태 신청 문서가 아닙니다");
+  if (!reason.trim()) throw new LeaveError("사유를 적어 주세요");
+  const d = doc.data as LeaveData;
+  const [me] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
+  const tell = (t: string) => (doc.drafterId && doc.drafterId !== actor.id ? notifyUser(db, doc.drafterId, `근태 ${t}: ${leaveSummary(d)} — ${me?.name ?? ""}. 사유: ${reason.trim()}`, `att-del-${doc.id}`, "/attendance") : Promise.resolve());
+  const isOwner = actor.roles.includes("owner");
+  if (doc.status === "draft" || doc.status === "rejected") {
+    const r = await withdrawAndDiscard(db, doc.id, doc.drafterId ?? actor.id, now);
+    return { done: true, needOwner: false, doc: r };
+  }
+  if (doc.status === "in_progress") {
+    const r = await act(db, doc.id, actor.id, "reject", `지움: ${reason.trim()}`, now).catch(async (e) => {
+      if (!isOwner) throw e;
+      // 대표는 결재선과 상관없이 반려
+      const { rejectAsOwner } = await import("@/modules/approval/service");
+      return rejectAsOwner(db, doc.id, actor.id, `지움: ${reason.trim()}`, now);
+    });
+    await tell("지움(반려)");
+    return { done: true, needOwner: false, doc: r };
+  }
+  if (doc.status !== "confirmed" && doc.status !== "checked") throw new LeaveError("이미 취소되었거나 버린 문서입니다");
+  const c = await requestCancel(db, doc.id, actor.id, reason.trim(), now);
+  if (!isOwner && d.leaveKind !== "overtime") {
+    await notifyRole(db, "owner", `근태 지우기 승인 요청: ${leaveSummary(d)} — ${me?.name ?? ""}. 사유: ${reason.trim()}`, `att-del-owner-${c.id}`, `/approvals/${c.id}`);
+    return { done: false, needOwner: true, doc: c };
+  }
+  let done = false;
+  try {
+    const r = await act(db, c.id, actor.id, "approve", `지움: ${reason.trim()}`, now);
+    done = r.status === "confirmed" || r.status === "checked";
+  } catch {
+    if (isOwner) {
+      const r = await approveAsOwner(db, c.id, actor.id, `지움: ${reason.trim()}`, now);
+      done = r.status === "confirmed" || r.status === "checked";
+    }
+  }
+  await tell(done ? "지움" : "지우기 결재 중");
+  return { done, needOwner: false, doc: c };
 }
 
 /**
