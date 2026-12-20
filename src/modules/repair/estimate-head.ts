@@ -19,6 +19,8 @@ type Veh = {
   coat: number | null;
   colorKind: string | null;
   origin: string | null;
+  /** 이은 차종 표 줄의 국산·수입(설정 › 차종) */
+  modelOrigin?: string | null;
   options: string[] | null;
 };
 type Est = { paintGrade: string; origin: string | null; rateCustomerId: string | null; createdAt: Date };
@@ -77,7 +79,9 @@ export function headInfoOf(e: Est, v: Veh, fills: RscFill[]): HeadInfo {
         ? fromRsc(["origin"])
           ? { kind: "rsc", title: "관제 차량정보에서 채움" }
           : { kind: "vehicle", title: "차량 정보에서 불러옴" }
-        : !isOrigin(v.origin) && (guess ?? "dom") === e.origin
+        : !isOrigin(v.origin) && isOrigin(v.modelOrigin) && v.modelOrigin === e.origin
+          ? { kind: "vehicle", title: "차종 표(설정 › 차종)의 국산·수입" }
+          : !isOrigin(v.origin) && !isOrigin(v.modelOrigin) && (guess ?? "dom") === e.origin
           ? { kind: "guess", title: guess ? `제조사 ${v.maker}${josa(v.maker, "으로")} 짐작` : "제조사를 몰라 국산으로 짐작. 확인해 주세요" }
           : { kind: "manual", title: "사람이 고른 값" };
   }

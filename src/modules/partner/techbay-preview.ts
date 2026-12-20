@@ -11,7 +11,7 @@ import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { buildLines, LINE_CATEGORIES, totals, type EstimateKind, type LineCategory } from "@/modules/repair/estimate-rules";
 import { loadLabor } from "@/modules/repair/labor-store";
 import { loadPartnerRates } from "@/modules/repair/partner-rate";
-import { isOrigin, NO_RATE_NOTE, originOf, partnerLabel, type Origin } from "@/modules/repair/partner-rate-rules";
+import { isOrigin, NO_RATE_NOTE, originOf, originOfCar, partnerLabel, type Origin } from "@/modules/repair/partner-rate-rules";
 import { gradeOf } from "@/modules/customer/paint-info";
 import type { PaintGrade } from "@/modules/repair/labor";
 import { needsCalibration, suggestMethod } from "@/modules/repair/rules";
@@ -128,16 +128,16 @@ export function previewOf(
   };
 }
 
-type Car = { maker?: string | null; generation?: string | null; year?: number | null; origin?: string | null; options?: string[] | null; model?: string | null; bodyType?: string | null; coat?: number | null; colorKind?: string | null; colorName?: string | null } | null | undefined;
+type Car = { modelId?: string | null; flId?: string | null; modelOrigin?: string | null; modelBody?: string | null; maker?: string | null; generation?: string | null; year?: number | null; origin?: string | null; options?: string[] | null; model?: string | null; bodyType?: string | null; coat?: number | null; colorKind?: string | null; colorName?: string | null } | null | undefined;
 
 /** 풀어 둔 줄 + 차 + 업체 → 예상 견적(오늘 날짜 단가) */
 async function previewWith(db: Db, r: { lines: CheckedLine[]; open: { no: number; why: string }[] }, customerId: string, v: Car, insurance: string, checked: boolean, now: Date): Promise<TechbayPreview> {
-  let origin: Origin | null = isOrigin(v?.origin) ? v.origin : originOf(v?.maker);
+  let origin: Origin | null = originOfCar(v);
   const originGuessed = !origin;
   origin ??= "dom";
   const onDate = seoulDate(now);
   const partKeys = r.lines.filter((l) => !l.skip && l.method).flatMap((l) => l.items.map((it) => it.part));
-  const carInfo: CarInfo = { maker: v?.maker || null, model: v?.model || null, generation: v?.generation || null, year: v?.year ?? null };
+  const carInfo: CarInfo = { maker: v?.maker || null, model: v?.model || null, generation: v?.generation || null, year: v?.year ?? null, modelId: v?.modelId ?? null, flId: v?.flId ?? null };
   const [t, partner, detach, basis, pol] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, customerId, onDate, origin), loadDetachRules(db), loadBasis(db), loadPolicy(db, onDate)]);
   const partPrices = await recentPartPrices(db, carInfo, partKeys, pol["estimate.part_margin_pct"]);
   const kind: EstimateKind = insurance === "self" ? "general" : "insurance";

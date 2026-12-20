@@ -1,7 +1,7 @@
 // 고객·차량·동의·상담 일지 — 사내 표준서 STD-01(상담·예약), STD-13(개인정보), 설계서 6.1·9.2
 // 규칙: 동의 없이 연락처를 저장하지 않는다. 같은 전화번호·차량번호는 새로 만들지 않고 다시 쓴다.
 import { colorChoices, colorJoin, putVehicleColor, vehicleCols } from "./colors";
-import { fillFromModel, flPick, linkVehicleModels, modelChoices } from "./models";
+import { fillFromModel, flPick, linkVehicleModels, makerOfModel, modelChoices } from "./models";
 import { fuelText } from "./model-rules";
 import { isOrigin } from "@/modules/repair/partner-rate-rules";
 import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
@@ -224,7 +224,7 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
   const values = {
     plateNo,
     vin: vin ?? old?.vin ?? null,
-    maker: clean(input.maker) ?? decoded?.maker ?? old?.maker ?? null,
+    maker: clean(input.maker) ?? decoded?.maker ?? old?.maker ?? (model ? await makerOfModel(db, model).catch(() => null) : null),
     model,
     year: year ?? old?.year ?? null,
     generation: clean(input.generation) ?? (model !== old?.model ? null : old?.generation) ?? null,
@@ -257,15 +257,13 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
   const pickSet = pick ? { modelId: pick.modelId, flId: pick.id, modelPick: true } : relink ? { modelPick: false } : {};
   if (vid) {
     await db.update(vehicle).set({ ...values, customerId, ...pickSet }).where(eq(vehicle.id, vid));
-    if (relink) await link(vid);
-    else if (pick) await db.transaction((tx) => fillFromModel(tx, vid)).catch(() => 0);
+    if (relink || pick) await link(vid);
     const color = await putVehicleColor(db, { id: vid, maker: values.maker, model: values.model, colorId: old?.colorId ?? null }, colorPatch, "set");
     await writeAudit(db, { actorId, action: "vehicle.update", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
     return vid;
   }
   const [v] = await db.insert(vehicle).values({ ...values, customerId, ...pickSet }).returning({ id: vehicle.id });
-  if (pick) await db.transaction((tx) => fillFromModel(tx, v.id)).catch(() => 0);
-  else await link(v.id);
+  await link(v.id);
   const color = await putVehicleColor(db, { id: v.id, maker: values.maker, model: values.model, colorId: null }, colorPatch, "set");
   await writeAudit(db, { actorId, action: "vehicle.create", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
   return v.id;

@@ -340,9 +340,12 @@ export const stockItemFit = pgTable(
     yearFrom: integer("year_from"),
     yearTo: integer("year_to"),
     position: text("position"),
+    /** 차종 표 짝(대표 2026-12-21 '진행'): 부분변경(fl)이 같으면 연식과 상관없이 맞음. 부분변경을 모르면 차종(세대)+연식. 둘 다 없으면 글자(제조사·모델·세대·연식)로 */
+    modelId: uuid("model_id"),
+    flId: uuid("fl_id"),
     createdAt: createdAt(),
   },
-  (t) => [index("stock_item_fit_item_idx").on(t.itemId), index("stock_item_fit_model_idx").on(t.model)],
+  (t) => [index("stock_item_fit_item_idx").on(t.itemId), index("stock_item_fit_model_idx").on(t.model), index("stock_item_fit_fl_idx").on(t.flId)],
 );
 
 /**

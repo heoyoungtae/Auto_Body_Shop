@@ -21,6 +21,11 @@ export function originOf(maker: string | null | undefined): Origin | null {
   return DOMESTIC_MAKERS.some((x) => m.startsWith(x.replace(/\s/g, ""))) ? "dom" : "imp";
 }
 
+/** 차량 → 국산·수입: 차량 칸(관제가 채움·사람이 고름) → 이은 차종 표 줄(설정 › 차종) → 제조사 이름으로 짐작. 모두 모르면 null */
+export function originOfCar(v: { origin?: string | null; modelOrigin?: string | null; maker?: string | null } | null | undefined): Origin | null {
+  return isOrigin(v?.origin) ? v.origin : isOrigin(v?.modelOrigin) ? v.modelOrigin : originOf(v?.maker);
+}
+
 /** 판금 손상 종류(진단 줄의 손상 종류·꺾임 표시로 정해진다) */
 export const SHEET_KINDS = { dent: "찌그러짐", crease: "찌그러짐+꺾임(주름)", rust: "부식" } as const;
 export type SheetKind = keyof typeof SHEET_KINDS;

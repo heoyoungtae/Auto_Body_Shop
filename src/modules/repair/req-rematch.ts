@@ -136,7 +136,7 @@ export async function rematchRequests(db: Db, roId: string, now = new Date(), f?
   // 새 요청 가운데 아직 어느 진단 줄도 맡지 않은 것만 붙인다(이미 붙인 것·사람이 정리한 것은 그대로)
   const todo = lines.filter((l) => l.late && !l.gone && !l.skip && l.matched === undefined && !covered.has(l.no));
   if (todo.length) {
-    const [v] = await db.select({ bodyType: vehicle.bodyType, model: vehicle.model, maker: vehicle.maker }).from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    const [v] = await db.select({ bodyType: vehicle.bodyType, modelBody: vehicle.modelBody, model: vehicle.model, maker: vehicle.maker }).from(vehicle).where(eq(vehicle.id, ro.vehicleId));
     const body = bodyOf(v, (await loadBasis(db)).bodyWords);
     const [words, rules] = await Promise.all([loadWords(db), loadRules(db)]);
     for (const l of todo) {
