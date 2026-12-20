@@ -1,7 +1,7 @@
 // 읽기 전용 개발자 창구(대표 2026-12-19): 대표만 발급, 조회만, 비밀 칸·로그인 표 못 봄, 회수·기간 끝이면 못 씀
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { auditLog } from "@/db/schema";
+import { appConfig, auditLog } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { checkDevSql, devKeysView, findDevKey, issueDevKey, resetDevRoleCache, revokeDevKey, runDevQuery } from "@/modules/platform/dev-access";
 import { seedShop, testDb } from "./db";
@@ -42,6 +42,23 @@ describe("개발자 창구", () => {
     const logs = await db.select().from(auditLog).where(eq(auditLog.action, "server.dev_query"));
     expect(logs.length).toBeGreaterThanOrEqual(4);
     expect((await devKeysView(db))[0].uses).toBeGreaterThanOrEqual(4);
+  });
+
+  it("회사 설정은 비밀값을 지운 보기로만 읽는다", async () => {
+    await db
+      .insert(appConfig)
+      .values([
+        { key: "rsc_test", data: { username: "shop", passwordEnc: "x1", follow: { on: true, intervalSec: 10 }, list: [{ name: "a", tokenPending: { enc: "y" } }] } },
+        { key: "dev_access", data: { keys: [{ hash: "h" }] } },
+        { key: "domain", data: { registrar: { pwEnc: "z" } } },
+      ])
+      .onConflictDoNothing();
+    const { token } = await issueDevKey(db, owner(), { label: "Claude", days: 7, password: ids.password });
+    const key = (await findDevKey(db, token))!;
+    await expect(runDevQuery(db, key, "select * from app_config", null)).rejects.toThrow(/dev_app_config/);
+    const r = await runDevQuery(db, key, "select key, data from dev_app_config where key in ('rsc_test', 'dev_access', 'domain')", null);
+    expect(r.rows.map((x) => x.key)).toEqual(["rsc_test"]);
+    expect(r.rows[0].data).toEqual({ username: "shop", follow: { on: true, intervalSec: 10 }, list: [{ name: "a" }] });
   });
 
   it("회수하면 바로 못 쓴다", async () => {
