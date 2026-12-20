@@ -2,9 +2,12 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { vehicle, vehicleMaker, vehicleModel, vehicleModelFl } from "@/db/schema";
-import { deleteRow, linkVehicleModels, listTree, pickModel, saveFl, unmatchedCars } from "@/modules/customer/models";
-import { createConsultation, type ConsultInput } from "@/modules/customer/service";
+import { stockItemFit, vehicle, vehicleMaker, vehicleModel, vehicleModelFl } from "@/db/schema";
+import { deleteRow, linkFitModels, linkVehicleModels, listTree, pickModel, saveFl, unmatchedCars } from "@/modules/customer/models";
+import { createConsultation, saveVehicle, type ConsultInput } from "@/modules/customer/service";
+import { addFit, fitMatches, quickPart } from "@/modules/purchase/car-part";
+import { bodyOf } from "@/modules/repair/body-map";
+import { originOfCar } from "@/modules/repair/partner-rate-rules";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -79,5 +82,52 @@ describe("차종 표", () => {
     await pickModel(db, ids.owner, [a.vehicleId!], `fl:${k8.id}`, false);
     await linkVehicleModels(db);
     expect(await car(a.vehicleId!)).toMatchObject({ flId: k8.id, modelPick: true });
+  });
+
+  it("2단계: 차형·국산수입은 차종 표 값을 옮겨 두고, 차량 칸이 비면 그 값을 쓴다", async () => {
+    const a = await createConsultation(db, ids.advisor, consult("55마5555", "쉐보레", "올란도", 2018), now);
+    const v = await car(a.vehicleId!);
+    expect(v).toMatchObject({ modelBody: "van", modelOrigin: "dom" });
+    expect(bodyOf(v)).toBe("van"); // 이름 짐작(세단) 대신 차종 표
+    expect(originOfCar({ ...v, origin: null })).toBe("dom");
+    expect(originOfCar({ ...v, origin: "imp" })).toBe("imp"); // 차량 칸이 먼저
+  });
+
+  it("2단계: 차량 칸에서 부분변경을 고르면 사람이 고른 짝, 비우면 앱이 다시 고르고 연료는 법정 표기", async () => {
+    const a = await createConsultation(db, ids.advisor, consult("66바6666", "기아", "K8", 2023), now);
+    const v = await car(a.vehicleId!);
+    const k8h = await fl("K8 하이브리드", "GL3");
+    await saveVehicle(db, ids.owner, v.customerId, { id: v.id, plateNo: v.plateNo, fuel: "가솔린", flId: k8h.id });
+    expect(await car(v.id)).toMatchObject({ fuel: "휘발유", flId: k8h.id, modelPick: true });
+    await saveVehicle(db, ids.owner, v.customerId, { id: v.id, plateNo: v.plateNo, fuel: "휘발유", flId: "" });
+    expect(await car(v.id)).toMatchObject({ flId: (await fl("K8", "GL3")).id, modelPick: false });
+  });
+
+  it("2단계: 부품 맞는 차종은 같은 부분변경이면 연식이 달라도 맞고, 동력이 다르면 맞지 않는다", async () => {
+    const k8 = await fl("K8", "GL3");
+    const k8h = await fl("K8 하이브리드", "GL3");
+    const f = { maker: "기아", model: "K8", generation: "GL3", yearFrom: 2022, yearTo: 2022, modelId: k8h.modelId, flId: k8h.id };
+    expect(fitMatches(f, { maker: "기아", model: "K8", generation: "GL3", year: 2024, modelId: k8h.modelId, flId: k8h.id })).toBe(true);
+    expect(fitMatches(f, { maker: "기아", model: "K8", generation: "GL3", year: 2022, modelId: k8.modelId, flId: k8.id })).toBe(false);
+    // 부분변경을 모르는 차: 같은 차종 + 연식
+    expect(fitMatches(f, { maker: "기아", model: "K8", generation: "GL3", year: 2022, modelId: k8.modelId, flId: null })).toBe(true);
+    expect(fitMatches(f, { maker: "기아", model: "K8", generation: "GL3", year: 2023, modelId: k8.modelId, flId: null })).toBe(false);
+  });
+
+  it("2단계: 짝 없는 지난 부품 줄은 글로 짝짓고, 새로 더하는 줄은 차의 짝을 그대로 쓴다", async () => {
+    const a = await createConsultation(db, ids.advisor, consult("77사7777", "기아", "더 뉴 쏘렌토", 2019), now);
+    const v = await car(a.vehicleId!);
+    const it1 = await quickPart(db, ids.owner, { name: "더 뉴 쏘렌토 앞범퍼", car: { maker: "기아", model: "더 뉴 쏘렌토", generation: null, year: 2019, modelId: v.modelId, flId: v.flId } }, now);
+    const [f1] = await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, it1.id));
+    expect(f1.flId).toBe(v.flId);
+    // 지난 줄(짝 없음): 쓴 차가 없으면 글로
+    const it2 = await quickPart(db, ids.owner, { name: "더 뉴 쏘렌토 뒤범퍼", car: { maker: "기아", model: "더 뉴 쏘렌토", generation: null, year: 2018 } }, now);
+    expect((await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, it2.id)))[0].flId).toBeNull();
+    await linkFitModels(db);
+    expect((await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, it2.id)))[0].flId).toBe(v.flId);
+    // 같은 부분변경 다른 연식 차로 더하면 줄이 늘지 않는다
+    await addFit(db, it1.id, { maker: "기아", model: "더 뉴 쏘렌토", generation: null, year: 2020, modelId: v.modelId, flId: v.flId });
+    expect(await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, it1.id))).toHaveLength(1);
+    await expect(deleteRow(db, ids.owner, "fl", v.flId!)).rejects.toThrow();
   });
 });

@@ -282,7 +282,7 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(made[0].color).toEqual({ kind: "filled", code: "WC9" });
     expect((await vehicleById(db, cs.vehicleId!))?.colorCode).toBe("WC9");
     // 상품화 차량 정보 → 차량 정보 빈 칸(대표 2026-12-15): 최초 등록일·연료·색 이름·색 값
-    expect(await vehicleById(db, cs.vehicleId!)).toMatchObject({ registeredOn: "2022-12-20", fuel: "가솔린", colorName: "크리미 화이트 펄", colorHex: ["#F1EFE6"], vin: "KMHL141CBPA123456", mileage: 21000 });
+    expect(await vehicleById(db, cs.vehicleId!)).toMatchObject({ registeredOn: "2022-12-20", fuel: "휘발유", colorName: "크리미 화이트 펄", colorHex: ["#F1EFE6"], vin: "KMHL141CBPA123456", mileage: 21000 });
     // 요청 사진(대표 2026-12-16): 불러올 때 받아 두고 요청 줄마다 보인다
     const [poA] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, cs.id));
     expect(reqPhotosOf(poA.payload)).toMatchObject([{ content: "앞범퍼 도색", shots: [{ video: false }] }]);

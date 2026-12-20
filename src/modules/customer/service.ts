@@ -1,7 +1,8 @@
 // 고객·차량·동의·상담 일지 — 사내 표준서 STD-01(상담·예약), STD-13(개인정보), 설계서 6.1·9.2
 // 규칙: 동의 없이 연락처를 저장하지 않는다. 같은 전화번호·차량번호는 새로 만들지 않고 다시 쓴다.
 import { colorChoices, colorJoin, putVehicleColor, vehicleCols } from "./colors";
-import { linkVehicleModels } from "./models";
+import { fillFromModel, flPick, linkVehicleModels, makerOfModel, modelChoices } from "./models";
+import { fuelText } from "./model-rules";
 import { isOrigin } from "@/modules/repair/partner-rate-rules";
 import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
 import { loadShopCalendar } from "@/modules/platform/calendar";
@@ -17,8 +18,8 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
-import { generationFor, isVehicleOption } from "./generations";
-import { decodeVin, makerOf, normalizeVin, VIN_RE } from "./vehicles";
+import { isVehicleOption } from "./generations";
+import { decodeVin, normalizeVin, VIN_RE } from "./vehicles";
 import { cleanMarks } from "@/modules/repair/rules";
 import { formatBizNo as fmtBizNo, validBizNo as bizNoOk } from "@/modules/platform/shop";
 import { isArPayTerm, isInvoiceMode, isPortal, TECHBAY_URL } from "@/modules/money/credit-rules";
@@ -194,6 +195,10 @@ export type VehicleInput = {
   options?: string[];
   /** 차형(BODY_TYPES 키). 빈 글자면 지우고(차종 이름으로 짐작), 안 주면 지난 값 유지 */
   bodyType?: string;
+  /** 연료(법정 표기 FUELS). 안 주면 지난 값 유지, 빈 글자면 지움 */
+  fuel?: string;
+  /** 차종 표 부분변경을 사람이 고름(id). 빈 글자면 앱이 짝짓고, 안 주면(undefined) 지난 짝 그대로 */
+  flId?: string;
 };
 
 export async function saveVehicle(db: Db, actorId: string | null, customerId: string, input: VehicleInput, today = seoulDate()) {
@@ -219,14 +224,15 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
   const values = {
     plateNo,
     vin: vin ?? old?.vin ?? null,
-    maker: clean(input.maker) ?? decoded?.maker ?? (model ? makerOf(model) : undefined) ?? old?.maker ?? null,
+    maker: clean(input.maker) ?? decoded?.maker ?? old?.maker ?? (model ? await makerOfModel(db, model).catch(() => null) : null),
     model,
     year: year ?? old?.year ?? null,
-    generation: clean(input.generation) ?? (model !== old?.model ? null : old?.generation) ?? generationFor(model, year ?? old?.year)?.code ?? null,
+    generation: clean(input.generation) ?? (model !== old?.model ? null : old?.generation) ?? null,
     trim: clean(input.trim) ?? old?.trim ?? null,
     origin: input.origin === undefined ? (old?.origin ?? null) : isOrigin(input.origin) ? input.origin : null,
     options: input.options ? input.options.filter(isVehicleOption) : (old?.options ?? []),
     bodyType: input.bodyType === undefined ? (old?.bodyType ?? null) : isBodyType(input.bodyType) ? input.bodyType : null,
+    fuel: input.fuel === undefined ? (old?.fuel ?? null) : clean(fuelText(input.fuel)),
     ...(mileage != null ? { mileage, mileageOn: today } : {}),
     updatedAt: new Date(),
   };
@@ -240,16 +246,23 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
   };
   // 차종 표 짝(대표 2026-12-20): 사람이 제조사·차종·연식·세대 글을 고치면 사람이 고른 짝도 풀고 다시 짝짓는다.
   // 짝짓기에서 오류가 나도 차량 저장은 막지 않는다(짝 없음으로 두면 10분마다 다시 시도)
-  const relink = !old || old.maker !== values.maker || old.model !== values.model || old.year !== values.year || old.generation !== values.generation;
-  const link = (id: string) => db.transaction((tx) => linkVehicleModels(tx, [id])).catch(() => 0);
+  // 차량 칸에서 부분변경을 직접 고르면(flId) 그 짝을 사람이 고른 짝으로 둔다. 비우면 앱이 짝짓는다
+  const pick = input.flId ? await flPick(db, input.flId) : null;
+  const textChanged = !old || old.maker !== values.maker || old.model !== values.model || old.year !== values.year || old.generation !== values.generation || old.fuel !== values.fuel;
+  const relink = !pick && (textChanged || (input.flId === "" && !!old?.modelPick));
+  const link = async (id: string) => {
+    await db.transaction((tx) => linkVehicleModels(tx, [id])).catch(() => 0);
+    await db.transaction((tx) => fillFromModel(tx, id)).catch(() => 0);
+  };
+  const pickSet = pick ? { modelId: pick.modelId, flId: pick.id, modelPick: true } : relink ? { modelPick: false } : {};
   if (vid) {
-    await db.update(vehicle).set({ ...values, customerId, ...(relink ? { modelPick: false } : {}) }).where(eq(vehicle.id, vid));
-    if (relink) await link(vid);
+    await db.update(vehicle).set({ ...values, customerId, ...pickSet }).where(eq(vehicle.id, vid));
+    if (relink || pick) await link(vid);
     const color = await putVehicleColor(db, { id: vid, maker: values.maker, model: values.model, colorId: old?.colorId ?? null }, colorPatch, "set");
     await writeAudit(db, { actorId, action: "vehicle.update", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
     return vid;
   }
-  const [v] = await db.insert(vehicle).values({ ...values, customerId }).returning({ id: vehicle.id });
+  const [v] = await db.insert(vehicle).values({ ...values, customerId, ...pickSet }).returning({ id: vehicle.id });
   await link(v.id);
   const color = await putVehicleColor(db, { id: v.id, maker: values.maker, model: values.model, colorId: null }, colorPatch, "set");
   await writeAudit(db, { actorId, action: "vehicle.create", entityType: "vehicle", entityId: plateNo, after: { ...values, ...color?.after } });
@@ -858,8 +871,8 @@ export async function trimHints(db: Db) {
 
 /** 차량 칸 추천: 색상 코드·트림(이 공업사 기록) */
 export async function vehicleHints(db: Db) {
-  const [colors, trims, basis, colorTable] = await Promise.all([colorHints(db), trimHints(db), loadBasis(db), colorChoices(db)]);
-  return { colors, trims, bodyWords: basis.bodyWords, colorTable };
+  const [colors, trims, basis, colorTable, models] = await Promise.all([colorHints(db), trimHints(db), loadBasis(db), colorChoices(db), modelChoices(db)]);
+  return { colors, trims, bodyWords: basis.bodyWords, colorTable, models };
 }
 
 /** 차종 → 이 공업사가 쓴 색상 코드(색상 코드 표의 차종 목록) */

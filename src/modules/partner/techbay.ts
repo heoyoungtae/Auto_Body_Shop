@@ -8,7 +8,8 @@ import { listMark } from "./sync-timing-rules";
 const BASE = TB_API_DEFAULT;
 export const TECHBAY_DEFAULT_URL = TB_SCREEN_DEFAULT;
 
-const FUEL: Record<string, string> = { gasoline: "가솔린", diesel: "디젤", lpg: "LPG", hybrid: "하이브리드", plugin_hybrid: "플러그인 하이브리드", phev: "플러그인 하이브리드", electric: "전기", ev: "전기", hydrogen: "수소", cng: "CNG" };
+// 연료는 법정 표기(휘발유·경유, 대표 2026-12-20). 상품화 앱 실제 값: gasoline·diesel·lpg·hybrid·electric(12-20 주문 193건 확인), 나머지는 짐작해 둔 이름
+const FUEL: Record<string, string> = { gasoline: "휘발유", diesel: "경유", lpg: "LPG", hybrid: "하이브리드", plugin_hybrid: "플러그인 하이브리드", phev: "플러그인 하이브리드", electric: "전기", ev: "전기", hydrogen: "수소", cng: "CNG" };
 
 /** "현대 디 올 뉴 싼타페 하이브리드 (MX5) (23년~현재)" → 제조사 "현대", 차종 "디 올 뉴 싼타페 하이브리드 (MX5)" */
 export function splitCar(name: unknown) {

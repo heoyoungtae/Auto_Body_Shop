@@ -325,7 +325,7 @@ export async function evaluatePeriod(db: Db, start: Date, end: Date, o?: EvalOpt
     const roIds = [...new Set(all.map((t) => t.roId).filter((x): x is string => !!x))];
     if (roIds.length) {
       const { bodyWords } = await loadBasis(db);
-      const vs2 = await db.select({ ro: repairOrder.id, bodyType: vehicle.bodyType, model: vehicle.model, maker: vehicle.maker }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(inArray(repairOrder.id, roIds));
+      const vs2 = await db.select({ ro: repairOrder.id, bodyType: vehicle.bodyType, modelBody: vehicle.modelBody, model: vehicle.model, maker: vehicle.maker }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(inArray(repairOrder.id, roIds));
       const body = new Map(vs2.map((v) => [v.ro, bodyOf(v, bodyWords)]));
       for (const t of all) t.body = t.roId ? (body.get(t.roId) ?? null) : null;
     }

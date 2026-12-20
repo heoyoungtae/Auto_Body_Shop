@@ -28,7 +28,7 @@ describe("상품화 차량 정보 → 차량 정보 빈 칸", () => {
       vin: "KMHLR41EEMU074552",
       year: 2021,
       registeredOn: "2020-10-20",
-      fuel: "가솔린",
+      fuel: "휘발유", // 지난 주문 사본의 가솔린은 법정 표기로
       colorName: "사이버 그레이",
       colorHex: ["#BCBAB9"],
       mileage: 57928,

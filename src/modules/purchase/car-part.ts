@@ -1,7 +1,7 @@
 // 차량 부품(주문형)과 '등록되지 않은 부품은 쓰지 않는다' 원칙(대표 2026-12-01).
 // 견적 부품 줄·발주 줄은 모두 등록 품목(stock_item)에 연결한다. 없으면 간편 등록(이름만, 차종·위치·부품 코드는 수리 건에서)하고
 // '보완 필요' 표시를 달아 공장장이 나중에 업체·사진 등을 채운다. 품목에는 맞는 차종(stock_item_fit)과 적용 범위(전용·공용·범용)를 둔다.
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { auditLog, estimate, estimateLine, purchaseLine, purchaseOrder, repairOrder, roDamage, stockItem, stockItemFit, stockMove, supplier, supplierPrice, vehicle } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
@@ -11,6 +11,8 @@ import { UserError } from "@/modules/platform/errors";
 import { partLabel } from "@/modules/repair/body-map";
 import { isPartCode, type PartCode } from "@/modules/repair/estimate-rules";
 import { recordPrice } from "./price";
+import { loadTable } from "@/modules/customer/models";
+import { matchCar } from "@/modules/customer/model-rules";
 import { isVatMode, splitVat, type VatMode } from "./rules";
 import { josa } from "@/modules/platform/josa";
 import { fixWords, loadAliases, type WordAlias } from "@/modules/repair/sub-names";
@@ -40,7 +42,7 @@ export const FIT_SCOPE_HINT: Record<FitScope, string> = {
   universal: "차종과 상관없는 규격품(클립·볼트·전구·와이퍼·테이프 등)",
 };
 
-type FitKey = { maker?: string | null; model?: string | null; generation?: string | null };
+type FitKey = { maker?: string | null; model?: string | null; generation?: string | null; modelId?: string | null; flId?: string | null };
 /**
  * 맞는 차종 줄로 적용 범위를 판별한다. 줄이 없으면 범용, 모델·세대가 하나면 전용, 둘 이상이면 공용.
  * 사람이 범용으로 정한 품목(manual)은 줄이 있어도 범용으로 둔다
@@ -48,7 +50,8 @@ type FitKey = { maker?: string | null; model?: string | null; generation?: strin
 export function judgeScope(fits: FitKey[], manual?: string | null): FitScope {
   if (manual === "universal") return "universal";
   if (!fits.length) return "universal";
-  const keys = new Set(fits.map((f) => `${f.maker ?? ""}|${f.model ?? ""}|${f.generation ?? ""}`));
+  // 차종 표 짝이 있으면 부분변경(없으면 차종)으로, 없으면 글로 견준다
+  const keys = new Set(fits.map((f) => (f.flId ? `fl:${f.flId}` : f.modelId ? `m:${f.modelId}` : `${f.maker ?? ""}|${f.model ?? ""}|${f.generation ?? ""}`)));
   return keys.size > 1 ? "shared" : "dedicated";
 }
 
@@ -56,12 +59,22 @@ export function judgeScope(fits: FitKey[], manual?: string | null): FitScope {
 export const normPartNo = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
 const normName = (s: string) => s.trim().replace(/\s+/g, " ");
 
-export type CarInfo = { maker: string | null; model: string | null; generation: string | null; year: number | null };
+export type CarInfo = { maker: string | null; model: string | null; generation: string | null; year: number | null; /** 차종 표 짝(설정 › 차종) */ modelId?: string | null; flId?: string | null };
 /** 차종 이름(아반떼 CN7 2021) */
 export const carLabel = (c: Partial<CarInfo>) => [c.model || c.maker, c.generation, c.year ? String(c.year) : null].filter(Boolean).join(" ");
 
-/** 맞는 차종 한 줄이 이 차에 맞는가(비운 칸은 모두 맞음) */
-export function fitMatches(f: { maker: string | null; model: string | null; generation: string | null; yearFrom: number | null; yearTo: number | null }, c: CarInfo) {
+/**
+ * 맞는 차종 한 줄이 이 차에 맞는가(대표 2026-12-21 '진행', 차종 표 2단계):
+ * ① 둘 다 부분변경 짝이 있으면 같은 부분변경이면 맞음(연식 상관없음. 부분변경이 부품 단위, 동력도 나뉨)
+ * ② 둘 다 차종(세대) 짝이 있으면 같은 차종 + 연식 범위
+ * ③ 아니면 예전처럼 글(제조사·모델·세대)과 연식(비운 칸은 모두 맞음)
+ */
+export function fitMatches(f: { maker: string | null; model: string | null; generation: string | null; yearFrom: number | null; yearTo: number | null; modelId?: string | null; flId?: string | null }, c: CarInfo) {
+  if (f.flId && c.flId) return f.flId === c.flId;
+  if (f.modelId && c.modelId) {
+    if (f.modelId !== c.modelId) return false;
+    return !c.year || ((!f.yearFrom || c.year >= f.yearFrom) && (!f.yearTo || c.year <= f.yearTo));
+  }
   if (f.maker && c.maker && f.maker !== c.maker) return false;
   if (f.model && f.model !== c.model) return false;
   if (f.generation && c.generation && f.generation !== c.generation) return false;
@@ -143,7 +156,7 @@ export async function addFit(db: Db | Tx, itemId: string, car: CarInfo, position
   const [it] = await db.select({ kind: stockItem.kind, fitScope: stockItem.fitScope }).from(stockItem).where(eq(stockItem.id, itemId));
   if (!it || it.kind !== "car_part" || it.fitScope === "universal") return false;
   const fits = await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, itemId));
-  const same = fits.find((f) => (f.maker ?? null) === car.maker && (f.model ?? null) === car.model && (f.generation ?? null) === car.generation);
+  const same = fits.find((f) => (car.flId ? f.flId === car.flId : car.modelId ? f.modelId === car.modelId && !f.flId : !f.modelId && (f.maker ?? null) === car.maker && (f.model ?? null) === car.model && (f.generation ?? null) === car.generation));
   if (same) {
     if (car.year && ((same.yearFrom && car.year < same.yearFrom) || (same.yearTo && car.year > same.yearTo))) {
       await db
@@ -154,7 +167,7 @@ export async function addFit(db: Db | Tx, itemId: string, car: CarInfo, position
     if (position && !same.position) await db.update(stockItemFit).set({ position }).where(eq(stockItemFit.id, same.id));
     return false;
   }
-  await db.insert(stockItemFit).values({ itemId, maker: car.maker, model: car.model, generation: car.generation, yearFrom: car.year, yearTo: car.year, position: position ?? null });
+  await db.insert(stockItemFit).values({ itemId, maker: car.maker, model: car.model, generation: car.generation, yearFrom: car.year, yearTo: car.year, position: position ?? null, modelId: car.modelId ?? null, flId: car.flId ?? null });
   await db.update(stockItem).set({ fitScope: judgeScope([...fits, car]) }).where(eq(stockItem.id, itemId));
   return true;
 }
@@ -222,7 +235,7 @@ export async function quickPart(db: Db | Tx, actorId: string | null, input: Quic
       updatedAt: now,
     })
     .returning({ id: stockItem.id });
-  if (scope === "dedicated" && input.car) await db.insert(stockItemFit).values({ itemId: it.id, maker: input.car.maker, model: input.car.model, generation: input.car.generation, yearFrom: input.car.year, yearTo: input.car.year, position: input.position ?? null });
+  if (scope === "dedicated" && input.car) await db.insert(stockItemFit).values({ itemId: it.id, maker: input.car.maker, model: input.car.model, generation: input.car.generation, yearFrom: input.car.year, yearTo: input.car.year, position: input.position ?? null, modelId: input.car.modelId ?? null, flId: input.car.flId ?? null });
   if (supply > 0 && input.supplierId) await recordPrice(db, { itemId: it.id, supplierId: input.supplierId, unitWon: supply, vatMode, source: "manual", by: actorId, at: now });
   await writeAudit(db, { actorId, action: "stock.quick_part", entityType: "stock_item", entityId: it.id, after: { name, partNo: input.partNo ?? null, car: input.car ? carLabel(input.car) : null, scope } });
   return { id: it.id, created: true };
@@ -232,11 +245,11 @@ export async function quickPart(db: Db | Tx, actorId: string | null, input: Quic
 export async function carOfRo(db: Db | Tx, roId: string | null): Promise<CarInfo | null> {
   if (!roId) return null;
   const [v] = await db
-    .select({ maker: vehicle.maker, model: vehicle.model, generation: vehicle.generation, year: vehicle.year })
+    .select({ maker: vehicle.maker, model: vehicle.model, generation: vehicle.generation, year: vehicle.year, modelId: vehicle.modelId, flId: vehicle.flId })
     .from(repairOrder)
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
     .where(eq(repairOrder.id, roId));
-  return v ? { maker: v.maker || null, model: v.model || null, generation: v.generation || null, year: v.year ?? null } : null;
+  return v ? { maker: v.maker || null, model: v.model || null, generation: v.generation || null, year: v.year ?? null, modelId: v.modelId, flId: v.flId } : null;
 }
 
 /**
@@ -408,7 +421,9 @@ export async function saveFit(db: Db, actor: Actor, itemId: string, input: { mak
   const t = (s: string) => s.trim() || null;
   if (!t(input.maker) && !t(input.model)) throw new CarPartError("제조사나 모델을 적어 주세요");
   if (input.yearFrom && input.yearTo && input.yearFrom > input.yearTo) throw new CarPartError("연식 범위를 확인해 주세요(시작 ≤ 끝)");
-  await db.insert(stockItemFit).values({ itemId, maker: t(input.maker), model: t(input.model), generation: t(input.generation), yearFrom: input.yearFrom || null, yearTo: input.yearTo || null, position: t(input.position) });
+  // 손으로 적은 차종도 차종 표에 짝짓는다(동력을 모르면 부분변경은 비움 → 같은 차종 + 연식으로 맞춤)
+  const m = matchCar({ maker: t(input.maker), model: t(input.model), generation: t(input.generation), year: input.yearFrom || input.yearTo || null }, await loadTable(db));
+  await db.insert(stockItemFit).values({ itemId, maker: t(input.maker), model: t(input.model), generation: t(input.generation), yearFrom: input.yearFrom || null, yearTo: input.yearTo || null, position: t(input.position), modelId: m.modelId, flId: m.modelId ? m.flId : null });
   const fits = await db.select().from(stockItemFit).where(eq(stockItemFit.itemId, itemId));
   await db.update(stockItem).set({ fitScope: judgeScope(fits, it.fitScope) }).where(eq(stockItem.id, itemId));
   await writeAudit(db, { actorId: actor.id, action: "stock.fit_add", entityType: "stock_item", entityId: itemId, after: input });
@@ -634,12 +649,12 @@ export type RecentPartPrice = { won: number; item: string; itemId: string; partN
  */
 export async function recentPartPrices(db: Db | Tx, car: CarInfo | null, parts: string[], marginPct: number): Promise<Map<string, RecentPartPrice>> {
   const out = new Map<string, RecentPartPrice>();
-  if (!car || !car.model || !parts.length) return out;
+  if (!car || (!car.model && !car.modelId) || !parts.length) return out;
   const fits = await db
-    .select({ itemId: stockItemFit.itemId, maker: stockItemFit.maker, model: stockItemFit.model, generation: stockItemFit.generation, yearFrom: stockItemFit.yearFrom, yearTo: stockItemFit.yearTo, position: stockItemFit.position, name: stockItem.name, partNo: stockItem.partNo, source: stockItem.source })
+    .select({ itemId: stockItemFit.itemId, maker: stockItemFit.maker, model: stockItemFit.model, generation: stockItemFit.generation, yearFrom: stockItemFit.yearFrom, yearTo: stockItemFit.yearTo, position: stockItemFit.position, modelId: stockItemFit.modelId, flId: stockItemFit.flId, name: stockItem.name, partNo: stockItem.partNo, source: stockItem.source })
     .from(stockItemFit)
     .innerJoin(stockItem, eq(stockItem.id, stockItemFit.itemId))
-    .where(and(eq(stockItemFit.model, car.model), inArray(stockItem.kind, ["car_part", "part"]), eq(stockItem.active, true), eq(stockItem.windDown, false)));
+    .where(and(or(car.model ? eq(stockItemFit.model, car.model) : undefined, car.modelId ? eq(stockItemFit.modelId, car.modelId) : undefined), inArray(stockItem.kind, ["car_part", "part"]), eq(stockItem.active, true), eq(stockItem.windDown, false)));
   const ok = fits.filter((f) => fitMatches(f, car));
   if (!ok.length) return out;
   const flat = (s: string) => s.replace(/\s+/g, "");

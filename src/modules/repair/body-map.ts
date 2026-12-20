@@ -248,15 +248,16 @@ export function bodyGuess(model: string | null | undefined, words: BodyWords = D
 }
 /** 짐작에 쓰는 이름: 제조사 + 차종(대표 2026-12-15 미니 쿠퍼가 세단으로 그려짐 — 제조사 칸 '미니'를 안 봤다) */
 export const bodyName = (v: { model?: string | null; maker?: string | null } | null | undefined) => [v?.maker, v?.model].filter((x) => x && x.trim()).join(" ");
-/** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 제조사·차종 이름으로 짐작, 그래도 모르면 세단 */
-export const bodyOf = (v: { bodyType?: string | null; model?: string | null; maker?: string | null } | null | undefined, words?: BodyWords): BodyType => (isBodyType(v?.bodyType) ? v.bodyType : bodyGuess(bodyName(v), words)) ?? "sedan";
+/** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 이은 차종 표 줄의 차형(설정 › 차종, 대표 2026-12-21), 그래도 없으면 제조사·차종 이름으로 짐작, 모르면 세단 */
+export const bodyOf = (v: { bodyType?: string | null; modelBody?: string | null; model?: string | null; maker?: string | null } | null | undefined, words?: BodyWords): BodyType =>
+  (isBodyType(v?.bodyType) ? v.bodyType : isBodyType(v?.modelBody) ? v.modelBody : bodyGuess(bodyName(v), words)) ?? "sedan";
 /** 그림에 그리는 부착물(차량 수리 사양 키) */
 export const ATTACH_OPTIONS = ["spoiler", "side_step", "roof_rack", "sunroof"];
 /** 그림에 그리지 않는 부착물은 그림 위에 이름표로 알린다 */
 export const ATTACH_LABEL: Record<string, string> = { spoiler: "스포일러", side_step: "사이드 스텝", roof_rack: "루프랙", sunroof: "선루프" };
 /** 차 그림에 넘기는 차량 모양: 차형 + 부착물 */
 export type CarLook = { body: BodyType; attach: string[]; /** 차 색(#RRGGBB, 차량 정보 색 값의 첫 색). 설정 repair.map_car_color 가 켜져 있으면 차체를 이 색으로 */ color?: string };
-export const carOf = (v: { bodyType?: string | null; model?: string | null; maker?: string | null; options?: string[] | null; colorHex?: unknown } | null | undefined): CarLook => {
+export const carOf = (v: { bodyType?: string | null; modelBody?: string | null; model?: string | null; maker?: string | null; options?: string[] | null; colorHex?: unknown } | null | undefined): CarLook => {
   const hex = Array.isArray(v?.colorHex) ? v.colorHex[0] : null;
   return {
     body: bodyOf(v),
