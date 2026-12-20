@@ -41,6 +41,25 @@ export async function loadTable(db: Db): Promise<Table> {
   return { makers: makers.map((m) => ({ ...m, aliases: m.aliases ?? [] })), models: models.map((m) => ({ ...m, aliases: m.aliases ?? [] })), fls: fls.map((f) => ({ ...f, aliases: f.aliases ?? [] })) };
 }
 
+/** 차량 입력 칸이 쓰는 차종 표(쓰지 않음 줄 뺌): 제조사·차종(세대)·부분변경과 차형·국산수입 */
+export type ChoiceTable = {
+  makers: (Table["makers"][number] & { origin: string | null })[];
+  models: (Table["models"][number] & { genName: string | null; bodyType: string | null; origin: string | null })[];
+  fls: Table["fls"];
+};
+export async function modelChoices(db: Db): Promise<ChoiceTable> {
+  const [makers, models, fls] = await Promise.all([
+    db.select({ id: vehicleMaker.id, name: vehicleMaker.name, aliases: vehicleMaker.aliases, origin: vehicleMaker.origin }).from(vehicleMaker).where(eq(vehicleMaker.inactive, false)).orderBy(asc(vehicleMaker.name)),
+    db
+      .select({ id: vehicleModel.id, makerId: vehicleModel.makerId, name: vehicleModel.name, gen: vehicleModel.gen, genName: vehicleModel.genName, yearFrom: vehicleModel.yearFrom, yearTo: vehicleModel.yearTo, bodyType: vehicleModel.bodyType, origin: vehicleModel.origin, aliases: vehicleModel.aliases })
+      .from(vehicleModel)
+      .where(eq(vehicleModel.inactive, false))
+      .orderBy(asc(vehicleModel.name), sql`${vehicleModel.yearFrom} nulls first`),
+    db.select({ id: vehicleModelFl.id, modelId: vehicleModelFl.modelId, name: vehicleModelFl.name, yearFrom: vehicleModelFl.yearFrom, yearTo: vehicleModelFl.yearTo, aliases: vehicleModelFl.aliases, power: vehicleModelFl.power }).from(vehicleModelFl).orderBy(sql`${vehicleModelFl.yearFrom} nulls first`, asc(vehicleModelFl.name)),
+  ]);
+  return { makers: makers.map((m) => ({ ...m, aliases: m.aliases ?? [] })), models: models.map((m) => ({ ...m, aliases: m.aliases ?? [] })), fls: fls.map((f) => ({ ...f, aliases: f.aliases ?? [] })) };
+}
+
 export type FlNode = typeof vehicleModelFl.$inferSelect & { cars: number };
 export type ModelNode = typeof vehicleModel.$inferSelect & { cars: number; fls: FlNode[] };
 export type MakerNode = typeof vehicleMaker.$inferSelect & { cars: number; models: ModelNode[] };
@@ -105,6 +124,28 @@ export async function linkVehicleModels(db: Db, ids?: string[]): Promise<number>
     n++;
   }
   return n;
+}
+
+/** 차량 칸에서 고른 부분변경 줄(없으면 null) */
+export async function flPick(db: Db, flId: string) {
+  const [f] = await db.select({ id: vehicleModelFl.id, modelId: vehicleModelFl.modelId }).from(vehicleModelFl).where(eq(vehicleModelFl.id, flId));
+  return f ?? null;
+}
+
+/**
+ * 이은 차종 줄로 차량의 빈 제조사·세대 글을 채운다(사람이 적은 값은 그대로).
+ * 예전에는 코드에 박힌 차종·세대 목록(vehicles.ts·generations.ts)으로 채웠다 → 차종 표(설정 › 차종)로 바꿈(대표 2026-12-04 '모든 기준은 설정에서')
+ */
+export async function fillFromModel(db: Db, carId: string) {
+  const [r] = await db
+    .select({ maker: vehicle.maker, generation: vehicle.generation, makerName: vehicleMaker.name, gen: vehicleModel.gen })
+    .from(vehicle)
+    .innerJoin(vehicleModel, eq(vehicleModel.id, vehicle.modelId))
+    .innerJoin(vehicleMaker, eq(vehicleMaker.id, vehicleModel.makerId))
+    .where(eq(vehicle.id, carId));
+  if (!r) return;
+  const set = { ...(!txt(r.maker) ? { maker: r.makerName } : {}), ...(!txt(r.generation) && r.gen ? { generation: r.gen } : {}) };
+  if (Object.keys(set).length) await db.update(vehicle).set(set).where(eq(vehicle.id, carId));
 }
 
 let lastTick = 0;

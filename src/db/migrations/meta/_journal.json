@@ -1100,6 +1100,13 @@
       "when": 1796820060000,
       "tag": "0156_fix_origin_80n0301",
       "breakpoints": true
+    },
+    {
+      "idx": 157,
+      "version": "7",
+      "when": 1796820120000,
+      "tag": "0157_vehicle_fuel_legal",
+      "breakpoints": true
     }
   ]
 }

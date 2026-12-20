@@ -11,6 +11,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import type { TechbayOrder } from "./techbay";
 import { colorCodeOf } from "./techbay-needs";
+import { fuelText } from "@/modules/customer/model-rules";
 
 type Car = Partial<
   Pick<
@@ -61,7 +62,7 @@ export function carPatch(
   const reg = String(o.regDate ?? "").slice(0, 10);
   if (!v.registeredOn && DAY.test(reg) && reg <= opt.today)
     p.registeredOn = reg;
-  if (!v.fuel && o.fuel) p.fuel = o.fuel;
+  if (!v.fuel && o.fuel) p.fuel = fuelText(o.fuel);
   const name = colorNameOf(o.color);
   if (!v.colorName && name) p.colorName = name;
   if (!v.colorHex?.length && o.colorHex?.length) p.colorHex = o.colorHex;

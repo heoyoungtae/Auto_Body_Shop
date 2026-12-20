@@ -16,5 +16,6 @@ export function readVehicle(form: FormData): Omit<VehicleInput, "id"> {
     ...(form.has("paintShown") ? { colorName: s("colorName"), coat: s("coat"), gloss: s("gloss"), colorKind: s("colorKind"), origin: s("origin") } : {}),
     options: form.has("optionsShown") ? form.getAll("options").map(String) : undefined,
     bodyType: form.has("optionsShown") ? s("bodyType") : undefined,
+    ...(form.has("modelShown") ? { fuel: s("fuel"), flId: s("flId") } : {}),
   };
 }

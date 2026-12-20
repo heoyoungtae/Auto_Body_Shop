@@ -33,6 +33,17 @@ export function powerOf(name: string): Power | null {
   if (/일렉트릭|electric|\bEV\b|e-tron|전기/i.test(name)) return "ev";
   return null;
 }
+/**
+ * 연료 칸 고르기(대표 2026-12-20 '연료 표기 법정으로'): 자동차 등록 통계의 연료 구분(휘발유·경유·LPG·CNG·하이브리드·전기·수소·기타).
+ * 플러그인 하이브리드는 등록상 하이브리드지만 부품이 달라(충전구·배터리) 따로 고른다
+ */
+export const FUELS = ["휘발유", "경유", "LPG", "CNG", "하이브리드", "플러그인 하이브리드", "전기", "수소", "기타"] as const;
+const FUEL_WORDS: Record<string, string> = { 가솔린: "휘발유", 디젤: "경유", 엘피지: "LPG", lpg: "LPG", cng: "CNG", 수소전기: "수소" };
+/** 예전 표기(가솔린·디젤)·영문을 법정 표기로 */
+export const fuelText = (s: string | null | undefined) => {
+  const t = (s ?? "").trim();
+  return FUEL_WORDS[t] ?? FUEL_WORDS[t.toLowerCase()] ?? t;
+};
 /** 차량 연료 칸(상품화 연료) → 동력. 연료를 모르면 undefined(이름으로 판단), 휘발유·경유·LPG 등이면 null(엔진) */
 export function powerOfFuel(fuel: string | null | undefined): Power | null | undefined {
   const f = (fuel ?? "").trim();
