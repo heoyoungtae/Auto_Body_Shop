@@ -370,7 +370,7 @@ export const worktimeReport: Builder = async (c) => {
     m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),
     m("perHour", "시간당 공임", "원", ka.perHour, kb.perHour, { better: "up", note: "견적 공임(부품 뺌) ÷ 작업 시간(작업자 기준, 겹침 한 번)" }),
     m("eff", "표준 대비 효율", "%", ka.eff, kb.eff, { better: "up", note: "표준 시간 합 ÷ 표준 있는 칸의 작업 시간(작업자 기준, 겹침 한 번). 같이 연 칸은 표준을 칸마다 받으므로 100%를 넘을 수 있습니다" }),
-    m("outRate", "튄 칸 비율", "%", ka.outRate, kb.outRate, { better: "down", note: "전체 기준 Q3+1.5×IQR 넘게 걸린 칸" }),
+    m("outRate", "튄 칸 비율", "%", ka.outRate, kb.outRate, { better: "down", note: "분석한 칸 전체를 시간순으로 세웠을 때 유난히 오래 걸린 칸의 비율(정하는 법은 아래 '튄 칸' 표 ? 도움말)" }),
   ];
   if (view === STAFF) return { kpis, views, ...(await staffPart(c, ctx, a)) };
   const part = await analysisPart(c, ctx, a, groupingOf(view), sh, ka.perHour);
@@ -589,7 +589,7 @@ async function analysisPart(c: Ctx, ctx: Shared, xs: Step[], dims: Dim[], sh: Sh
       { label: "P90", values: top.map((x) => Math.round(x.st.p90)) },
     ],
     empty: "이 기간 끝낸 칸이 없습니다.",
-    note: "칸이 많은 묶음 앞 15개. 중앙값과 P90 차이가 크면 같은 일인데 시간이 들쭉날쭉합니다.",
+    note: "칸이 많은 묶음 앞 15개. 중앙값 = 보통 걸리는 시간(절반은 이보다 빨리 끝남), P90 = 오래 걸릴 때(10번 중 9번은 이 안에 끝남). 둘 차이가 크면 같은 일인데 시간이 들쭉날쭉합니다.",
   });
   charts.push(laborChart(xs));
   // 튄 칸: 묶음 안에서 Q3+1.5×IQR 넘게 걸린 칸(4칸 이상 묶음만)
@@ -641,7 +641,7 @@ async function analysisPart(c: Ctx, ctx: Shared, xs: Step[], dims: Dim[], sh: Sh
       empty: "튄 칸이 없습니다(4칸 이상인 묶음만 봅니다).",
       total: false,
       folded: true,
-      note: "튐 = 묶음의 Q3 + 1.5×(Q3−Q1) 넘게 걸린 칸. 끝 누르기를 잊었거나, 손상이 컸거나, 재작업이 섞였는지 확인합니다.",
+      note: "튄 칸 = 같은 묶음의 다른 칸들보다 유난히 오래 걸린 칸(정하는 법은 ? 도움말). 배수 = 이 칸 시간 ÷ 묶음 중앙값. 끝 누르기를 잊었거나, 손상이 컸거나, 재작업이 섞였는지 확인합니다.",
     },
   ];
   return { charts, tables };
