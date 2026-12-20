@@ -87,7 +87,7 @@ describe("관제에서 차량 정보 채우기", () => {
     const [col] = await db.select().from(vehicleColor).where(eq(vehicleColor.id, v.colorId!));
     expect(col.rscRaw).toMatchObject({ color_code: "SWP", coat_type: "coat_3", color_type: "metal_or_pearl" });
     expect((await db.select().from(vehicleColorModel).where(eq(vehicleColorModel.colorId, col.id))).map((m) => m.model)).toEqual([v.model]);
-    expect(v.options).toContain("paint3");
+    expect(v.options).not.toContain("paint3");
     const [cs2] = await db.select().from(consultation).where(eq(consultation.id, made.consultId));
     expect(cs2.wantDate).toBe("2026-12-05");
     const notes = (await db.select().from(notification)).map((x) => x.title);

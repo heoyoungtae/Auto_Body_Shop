@@ -4,6 +4,7 @@ import { rolesFor } from "@/modules/auth/permissions";
 import { readVehicle } from "../consults/vehicle-form";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
+import { mergeVehicles } from "@/modules/customer/merge";
 import { createBusinessCustomer, updateBusiness, type BusinessInput } from "@/modules/customer/service";
 import { changeConsent, findByPhone, moveVehicle, saveVehicle, sendConsentRequest, updateCustomer, type ConsentInput } from "@/modules/customer/service";
 import { CustomerError } from "@/modules/customer/service";
@@ -74,6 +75,21 @@ export async function moveVehicleAction(form: FormData) {
     redirect(errorUrl(`/customers/${id}`, userMessage(e)));
   }
   redirect(noticeUrl(`/customers/${to}`, "차량을 이 고객에게 옮겼습니다"));
+}
+
+/** 같은 차로 합치기: 적은 차량번호 줄의 기록을 이 차량으로 옮기고 그 줄을 지운다 */
+export async function mergeVehicleAction(form: FormData) {
+  const user = await requireUser([...STAFF]);
+  const id = str(form, "id");
+  let m: string;
+  try {
+    const r = await mergeVehicles(await getDb(), user.id, str(form, "vehicleId"), str(form, "dropPlate"));
+    const n = Object.values(r.moved).reduce((a, b) => a + b, 0);
+    m = `${r.drop}${josa(r.drop, "을")} ${r.keep}${josa(r.keep, "와")} 같은 차로 합쳤습니다(기록 ${n}건 옮김)`;
+  } catch (e) {
+    redirect(errorUrl(`/customers/${id}`, userMessage(e)));
+  }
+  redirect(noticeUrl(`/customers/${id}`, m));
 }
 
 const numOf = (f: FormData, k: string) => {

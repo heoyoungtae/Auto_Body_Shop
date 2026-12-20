@@ -331,6 +331,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "vehicle.create": "차량 등록",
   "vehicle.update": "차량 정보 고침",
   "vehicle.move": "차량 소유 고객 바꿈",
+  "vehicle.merge": "같은 차로 합침",
+  "vehicle.options_check": "입고 때 수리 사양 확인",
   "consult.create": "상담 기록",
   "consult.update": "상담 고침",
   "consult.update_after_intake": "입고된 상담 고침",

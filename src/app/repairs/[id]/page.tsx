@@ -597,6 +597,19 @@ export default async function RepairDetail({
                   defaultChecked={r.bodyNotes}
                 />
               </div>
+              {/* 수리 사양은 차마다 처음 입고 때 한 번 확인(대표 2026-12-21 3단계). 테크베이 차는 지금처럼 묻지 않음.
+                  이 입고에서 확인한 것이면(중간 저장 뒤) 서명 전까지 계속 보여 고칠 수 있게 */}
+              {!isTb && (!v.optionsCheckedAt || v.optionsCheckedAt >= r.inAt) && (
+                <div className="mt-4">
+                  <input type="hidden" name="vehOptionsShown" value="1" />
+                  <CheckGroup
+                    help="ro.vehOptions"
+                    name="vehOptions"
+                    options={Object.entries(VEHICLE_OPTIONS).map(([value, label]) => ({ value, label }))}
+                    defaultChecked={v.options ?? []}
+                  />
+                </div>
+              )}
             </Card>
             {/* 입고 점검 중에는 찍는 곳이라 늘 펼친 채로 시작(회사 처음 값의 '접음'은 끝난 기록에만) */}
             <Card title="입고 사진" help={{ kind: "panel", id: "ro.photos" }} fold="open">

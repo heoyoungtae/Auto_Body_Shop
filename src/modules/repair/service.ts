@@ -15,6 +15,7 @@ import type { Role } from "@/modules/auth/roles";
 import { notifyRole } from "@/modules/platform/notify";
 import { changeConsent, consentState, saveVehicle } from "@/modules/customer/service";
 import { writeAudit } from "@/modules/platform/audit";
+import { isVehicleOption } from "@/modules/customer/generations";
 import { branchDocNo, nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -123,6 +124,8 @@ export type IntakeInput = {
   mileage: number | null;
   vin?: string;
   colorCode?: string;
+  /** 입고 때 수리 사양 확인(차마다 한 번). undefined면 묻지 않은 것 */
+  vehOptions?: string[];
   bodyNotes: string[];
   warningLights: string;
   marks: unknown;
@@ -157,6 +160,11 @@ export async function saveIntake(db: Db, actorId: string, id: string, input: Int
     await saveVehicle(db, actorId, v.customerId, { id: v.id, plateNo: v.plateNo, vin: vin ?? undefined, colorCode: color ?? undefined, mileage: ownMileage ? null : input.mileage }, seoulDate(now));
   }
   if (mileageChanged && ownMileage) await db.update(vehicle).set({ mileage: input.mileage, mileageOn: seoulDate(now), updatedAt: now }).where(eq(vehicle.id, v.id));
+  if (input.vehOptions) {
+    const options = input.vehOptions.filter(isVehicleOption);
+    await db.update(vehicle).set({ options, optionsCheckedAt: now, updatedAt: now }).where(eq(vehicle.id, v.id));
+    await writeAudit(db, { actorId, action: "vehicle.options_check", entityType: "vehicle", entityId: v.plateNo, before: { options: v.options }, after: { options, roId: id } });
+  }
   const wb = await loadWorkBasis(db);
   const values = {
     mileage: input.mileage,

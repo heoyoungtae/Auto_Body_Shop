@@ -42,6 +42,8 @@ function readIntake(form: FormData): IntakeInput {
     vin: str("vin"),
     colorCode: str("colorCode"),
     bodyNotes: all("bodyNotes"),
+    // 입고 때 수리 사양 확인 칸이 보였을 때만(안 보이면 차량 기록 그대로)
+    vehOptions: str("vehOptionsShown") ? all("vehOptions") : undefined,
     warningLights: str("warningLights"),
     marks,
     valuables: str("valuables"),

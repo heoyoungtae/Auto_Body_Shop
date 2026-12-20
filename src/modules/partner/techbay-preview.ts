@@ -128,7 +128,7 @@ export function previewOf(
   };
 }
 
-type Car = { modelId?: string | null; flId?: string | null; modelOrigin?: string | null; modelBody?: string | null; maker?: string | null; generation?: string | null; year?: number | null; origin?: string | null; options?: string[] | null; model?: string | null; bodyType?: string | null; coat?: number | null; colorKind?: string | null; colorName?: string | null } | null | undefined;
+type Car = { modelId?: string | null; flId?: string | null; modelOrigin?: string | null; modelBody?: string | null; maker?: string | null; generation?: string | null; year?: number | null; origin?: string | null; options?: string[] | null; model?: string | null; bodyType?: string | null; coat?: number | null; colorKind?: string | null; colorName?: string | null; gloss?: string | null } | null | undefined;
 
 /** 풀어 둔 줄 + 차 + 업체 → 예상 견적(오늘 날짜 단가) */
 async function previewWith(db: Db, r: { lines: CheckedLine[]; open: { no: number; why: string }[] }, customerId: string, v: Car, insurance: string, checked: boolean, now: Date): Promise<TechbayPreview> {
