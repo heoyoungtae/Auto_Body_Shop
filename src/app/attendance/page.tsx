@@ -35,7 +35,8 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const day = /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && d! <= today ? d! : today;
   const [st, orders, missing, journal] = await Promise.all([dayStatus(db, user.id, day), pendingOrders(db, user.id), missingDays(db, user.id), getEntry(db, user.id, today)]);
   // 고정 연장근로수당(포괄 약정)을 받는 직원: 이달 승인된 평일 연장 vs 약정 시간
-  const fixH = await fixedOtHoursOf(db, user.id, today);
+  // 고정 연장 금액을 기본급으로 보면(설정, 대표 2026-12-20) 약정 시간 대비 칸은 뜻이 없어 감춘다
+  const fixH = pol["pay.fixed_ot_as_base"] === 1 ? 0 : await fixedOtHoursOf(db, user.id, today);
   const lp = await myNotices(db, user.id, today);
   const lpOpen = lp && ((lp.r1 && !lp.r1.planOn && !lp.r2) || (lp.r2 && !lp.r2.confirmedAt));
   const otMonth = mine

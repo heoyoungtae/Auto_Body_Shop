@@ -144,6 +144,10 @@ export type PayPolicy = {
   legal5: boolean;
   /** 고정 연장 약정 재검토 알림(연속 달 수) */
   fixedOtReviewMonths?: number;
+  /** 고정 연장 금액 = 기본급(통상시급에 넣고 실제 연장 전부 따로 지급, 대표 2026-12-20). 없으면 예전 포괄 약정 */
+  fixedOtAsBase?: boolean;
+  /** 4대 보험 근로자 몫 회사 부담(같은 금액 지급 줄, 대표 2026-12-20) */
+  insByCompany?: boolean;
   minWage: number;
   /** ÷1000 % 단위(4750 = 4.75%) */
   pensionRate: number;
@@ -363,7 +367,8 @@ export function computeSlip(input: {
   leavePay?: { days: number; reason: string; paid: boolean } | null;
 }): SlipData {
   const { terms: t, pol, att } = input;
-  const n = contractNumbers(t);
+  const otAsBase = !!pol.fixedOtAsBase;
+  const n = contractNumbers(t, { otAsBase });
   const m = monthRange(input.ym);
   const from = input.hiredOn && input.hiredOn > m.from ? input.hiredOn : m.from;
   const to = input.leftOn && input.leftOn < m.to ? input.leftOn : m.to;
@@ -427,7 +432,18 @@ export function computeSlip(input: {
   const otLegal = Math.round(hourly * att.overtime * mult);
   const fixH = t.fixedOtHours ?? 0;
   let fixedOt: FixedOt | undefined;
-  if (fixH > 0 && t.fixedOtAmount) {
+  /** 고정 연장 금액을 기본급으로 볼 때 그 금액(일할 전). 월정액급여·최저임금 점검에 넣는다 */
+  const fixBaseFull = otAsBase && fixH > 0 && t.fixedOtAmount ? t.fixedOtAmount : 0;
+  if (fixBaseFull) {
+    // 대표 2026-12-20 "계약서 총임금에 고정연장 금액을 더하라. 기본급이라 보면 된다": 매달 주고 통상시급에 넣는다. 연장근로 대가가 아니다
+    pays.push({
+      code: "fixbase",
+      name: "고정 연장분(기본급)",
+      amount: Math.round(fixBaseFull * ratio),
+      calc: `계약서 고정 연장 금액 월 ${won(fixBaseFull)}을 기본급으로 봄(설정 '고정 연장 금액을 기본급으로 보기')${prorate ? ` × ${days}/${m.days}일` : ""} · 실제 연장은 아래 연장근로수당으로 전부 따로`,
+    });
+  }
+  if (!otAsBase && fixH > 0 && t.fixedOtAmount) {
     // 고정 연장근로수당(포괄 약정): 약정액은 그대로 주고(덜 일해도 깎지 않음), 실제 법정 수당이 더 크면 그 달 차액을 더 준다.
     // 다음 달로 넘기거나 모자란 달과 상계하지 않는다. 입·퇴사 달만 일할(대표 결정 2026-11-25)
     const fixAmt = Math.round(t.fixedOtAmount * ratio);
@@ -566,7 +582,7 @@ export function computeSlip(input: {
   const fixUnworkedFull = fixedOt ? Math.max(0, (t.fixedOtAmount ?? 0) - Math.min(t.fixedOtAmount ?? 0, otLegal)) : 0;
   let otTaxfree = 0;
   if (input.production) {
-    const monthlyFixed = baseFull + t.allowances.reduce((s2, a) => s2 + a.amount, 0) - fixedTaxfreeFull + fixUnworkedFull;
+    const monthlyFixed = baseFull + t.allowances.reduce((s2, a) => s2 + a.amount, 0) + fixBaseFull - fixedTaxfreeFull + fixUnworkedFull;
     const prevCap = pol.otExemptPrevGross ?? 0;
     const prevOver = prevCap > 0 && input.prevYearGross != null && input.prevYearGross > prevCap;
     if (prevOver)
@@ -605,7 +621,7 @@ export function computeSlip(input: {
       "결근한 주는 주휴수당이 생기지 않을 수 있습니다. 해당하면 '기타 공제'로 넣으세요 [확인 필요]",
     );
 
-  const gross = pays.reduce((s, p) => s + p.amount, 0);
+  let gross = pays.reduce((s, p) => s + p.amount, 0);
   const taxfree = pays.reduce((s, p) => s + (p.taxfree ?? 0), 0);
   const insBase = Math.max(0, gross - taxfree);
   const deducts: PayLine[] = [];
@@ -644,10 +660,23 @@ export function computeSlip(input: {
       amount: floor10((insBase * pol.employmentRate) / 100000),
       calc: `보수 ${won(insBase)} × ${pol.employmentRate / 1000}%`,
     });
+  // 4대 보험 근로자 몫 회사 부담(대표 2026-12-20): 같은 금액을 지급 줄로 더해 공제와 맞춘다. 회사가 대신 낸 보험료는 근로소득(과세)이라
+  // 소득세 계산에 넣고 퇴직금 몫(지급 총액 ÷ 12)에도 들어간다. 보험료 자체는 원래 보수로 센다(대신 낸 금액에 다시 보험료를 매기지 않음) [세무사 확인]
+  const insWorker = deducts.reduce((s, d) => s + d.amount, 0);
+  if (pol.insByCompany && insWorker > 0) {
+    pays.push({
+      code: "insco",
+      name: "4대 보험 근로자 몫(회사 부담)",
+      amount: insWorker,
+      calc: `${deducts.map((d) => `${d.name} ${won(d.amount)}`).join(" + ")} · 회사가 대신 내므로 아래 공제와 같은 금액을 더함(설정 '4대 보험 근로자 몫 회사 부담'), 과세`,
+    });
+    gross += insWorker;
+  }
+  const taxMonthly = insBase + (pol.insByCompany ? insWorker : 0);
   const children = Math.max(0, Math.round(input.children ?? 0));
   const withholdRate = input.withholdRate ?? 100;
   const auto = simpleIncomeTax(
-    { monthly: insBase, family: input.family, children, rate: withholdRate },
+    { monthly: taxMonthly, family: input.family, children, rate: withholdRate },
     pol.taxTable,
   );
   const typed =
@@ -696,7 +725,7 @@ export function computeSlip(input: {
     warnings.push(
       `승인 없이 더 일한 ${att.unapproved}시간은 수당에 넣지 않았습니다. 공장장이 알고 일을 시킨 시간이면 사후 승인을 받아 다시 계산하세요`,
     );
-    const fixedPay = baseFull + t.allowances.reduce((s, a) => s + a.amount, 0);
+    const fixedPay = baseFull + t.allowances.reduce((s, a) => s + a.amount, 0) + fixBaseFull;
     const eff = n.monthHours ? fixedPay / (n.monthHours + att.unapproved) : 0;
     if (eff && eff < pol.minWage)
       warnings.push(
@@ -801,6 +830,7 @@ export function grossForNet(input: {
   const at = (basePay: number) => {
     const t: ContractTerms = { ...input.terms, payType: "monthly", basePay };
     if (t.fixedOtHours && t.fixedOtHours > 0) t.fixedOtAmount = fixedOtPay(t, pol.legal5);
+    const otHours = !pol.fixedOtAsBase && t.fixedOtHours && t.fixedOtHours > 0 ? t.fixedOtHours : 0;
     return computeSlip({
       name: "",
       terms: t,
@@ -808,7 +838,8 @@ export function grossForNet(input: {
       hiredOn: null,
       leftOn: null,
       // 고정 연장은 약정 시간만큼 일한다고 보고 계산(실제로 안 일한 몫은 과세라서 0시간으로 두면 실수령이 낮게 나옴)
-      att: { ...zero, overtime: t.fixedOtHours && t.fixedOtHours > 0 ? t.fixedOtHours : 0 },
+      // 고정 연장을 기본급으로 보면 연장 없는 달로 계산
+      att: { ...zero, overtime: otHours },
       pol,
       incomeTax: 0,
       incomeTaxSource: "auto",

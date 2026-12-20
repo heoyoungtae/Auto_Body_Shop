@@ -74,6 +74,8 @@ export async function payPolicy(db: Db, on: string): Promise<PayPolicy> {
   return {
     legal5: await isLegal5(db, on),
     fixedOtReviewMonths: p["pay.fixed_ot_review_months"],
+    fixedOtAsBase: p["pay.fixed_ot_as_base"] === 1,
+    insByCompany: p["pay.ins_by_company"] === 1,
     minWage: p["wage.minimum_hourly"],
     pensionRate: p["ins.pension_rate"],
     healthRate: p["ins.health_rate"],
@@ -336,6 +338,31 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
     slips.push({ userId: u.id, data });
   }
   return { slips, skipped };
+}
+
+/**
+ * 한 달 사람별 실제 인건비(작업시간 분석 '인건비 대비 공임', 대표 2026-12-20):
+ * 지급 총액(4대 보험 근로자 몫 회사 부담 줄 포함) + 회사 몫(4대 보험·산재·고용·퇴직금 1/12) − 현물.
+ * 그중 연장 몫 = 연장·휴일·야간 수당에 같은 비율로 회사 몫을 붙인 금액. 급여대장이 승인 대기·확정이면 그 명세서, 아니면 지금 계약서·근태로 어림
+ */
+export async function monthLaborCost(db: Db, ym: string) {
+  const [r] = await db.select().from(payrollRun).where(eq(payrollRun.ym, ym));
+  let slips: { userId: string; data: SlipData }[];
+  let estimated = true;
+  if (r && r.status !== "draft") {
+    const rows = await db.select({ u: payslip.userId, d: payslip.dataEnc }).from(payslip).where(eq(payslip.runId, r.id));
+    slips = rows.map((x) => ({ userId: x.u, data: readSlip(x.d) }));
+    estimated = false;
+  } else slips = (await computeAll(db, ym, r ? await keptOf(db, r.id) : new Map())).slips;
+  const out = new Map<string, { cost: number; otCost: number; estimated: boolean }>();
+  for (const { userId, data: d } of slips) {
+    const inKind = d.deducts.filter((x) => x.code === "inkind").reduce((a, x) => a + x.amount, 0);
+    const paid = d.gross - inKind;
+    const cost = paid + (d.employerTotal ?? 0);
+    const ot = d.pays.filter((x) => ["ot", "hol", "night", "fixot"].includes(x.code)).reduce((a, x) => a + x.amount, 0);
+    out.set(userId, { cost, otCost: paid > 0 ? (ot * cost) / paid : 0, estimated });
+  }
+  return out;
 }
 
 /** 급여대장 한 달의 회사 몫(4대보험 사업주 부담 등) 합계 — 회계 자동 분개용 */

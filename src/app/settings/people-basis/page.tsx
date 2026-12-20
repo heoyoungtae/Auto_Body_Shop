@@ -44,6 +44,8 @@ const NUMBER_KEYS: PolicyKey[] = [
   "hr.training_pass_score",
   "hr.training_remind_days",
   "leave.weekly_ot_cap",
+  "pay.fixed_ot_as_base",
+  "pay.ins_by_company",
   "leave.overtime_after_days",
   "leave.late_report_days",
   "leave.sick_proof_days",

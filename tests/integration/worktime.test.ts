@@ -77,7 +77,7 @@ describe("작업시간 분석", () => {
     }
     const noC = r.body.tables.find((t) => t.key === "cost")!;
     expect(noC.rows[0]).toMatchObject({ tone: "warn" });
-    expect(noC.rows[0].cells[1]).toBeNull();
+    expect(noC.rows[0].cells[3]).toBeNull(); // 정상 인건비
     await db.insert(staffDocument).values({
       docNo: "C-T-1",
       userId: ids.tech1,
@@ -88,11 +88,13 @@ describe("작업시간 분석", () => {
     for (let i = 0; i < 5; i++) await db.insert(workDay).values({ userId: ids.tech1, day: `2026-11-1${i}`, inAt: at(`2026-11-1${i}T09:00:00`), outAt: at(`2026-11-1${i}T18:00:00`) });
     const r2 = await runReport(db, owner, "worktime", p, "prev", at("2026-11-30T12:00:00"));
     const ct = r2.body.tables.find((t) => t.key === "cost")!;
-    expect(ct.rows[0].cells[1]).toBe(12000);
+    expect(ct.rows[0].cells[0]).toContain("(어림)"); // 급여대장 없는 달
+    expect(ct.rows[0].cells[3]).toBeGreaterThan(0); // 정상 인건비
     expect(ct.rows[0].cells.length).toBe(ct.cols.length);
     const ch = r2.body.kpis.find((k) => k.key === "costHour")!;
-    expect(ct.rows[0].cells[2]).toBeGreaterThan(0); // 정상 시간
-    expect(ch.value).toBeGreaterThanOrEqual(12000);
+    expect(ct.rows[0].cells[1]).toBeGreaterThan(0); // 정상 시간
+    // 월급(시급 12,000 × 209시간)을 이 달 작업 시간(5일 × 2시간)에 싣으므로 시간당 인건비가 시급보다 훨씬 크다
+    expect(ch.value).toBeGreaterThan(12000 * 10);
   });
 
   it("작업자 기준 작업 시간: 같은 사람이 같이 연 칸은 겹친 시간을 한 번만, 근무시간 대비는 100%를 넘지 않는다(대표 2026-12-20)", async () => {
