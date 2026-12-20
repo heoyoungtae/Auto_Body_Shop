@@ -4,7 +4,10 @@
 // 지난 12주 추세와 입고 예약으로 앞으로 4주 일감을 예측해 인원을 줄이거나 늘렸을 때 가동률·대기를 모의한다.
 // 작업시간은 공정 칸 '끝'에 저장한 근무시간 기준 값(작업자 출퇴근 안, 휴게·휴일 뺌)이다. 화면(공정판)에는 차량별·파츠별 합계를 넣지 않는다(대표 결정).
 import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
-import { appUser, consultation, estimateLine, repairOrder, staffProfile, userRole, vehicle, workOrder, workStep } from "@/db/schema";
+import { appUser, consultation, estimateLine, repairOrder, staffDocument, staffProfile, userRole, vehicle, workOrder, workStep } from "@/db/schema";
+import { can } from "@/modules/auth/permissions";
+import { type ContractTerms, contractNumbers } from "@/modules/staff/contract-rules";
+import { isLegal5 } from "@/modules/staff/headcount";
 import { noEval } from "@/modules/repair/parts-task";
 import { cellWait } from "@/modules/repair/board-jam";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
@@ -370,8 +373,134 @@ export const worktimeReport: Builder = async (c) => {
     m("outRate", "튄 칸 비율", "%", ka.outRate, kb.outRate, { better: "down", note: "전체 기준 Q3+1.5×IQR 넘게 걸린 칸" }),
   ];
   if (view === STAFF) return { kpis, views, ...(await staffPart(c, ctx, a)) };
-  return { kpis, views, ...(await analysisPart(c, ctx, a, groupingOf(view), sh, ka.perHour)) };
+  const part = await analysisPart(c, ctx, a, groupingOf(view), sh, ka.perHour);
+  // 인건비 대비 공임(대표 2026-12-20 '진행'): 개인 시급이 드러나므로 급여를 보는 사람(대표·회계)만
+  if (can(c.actor, "payroll.view")) {
+    const [la, lb] = await Promise.all([laborCost(c, ctx, a1, c.p), laborCost(c, ctx, b1, c.q)]);
+    const [pa, pb] = [la.perHour(sh), lb.perHour(sh)];
+    const shWord = sh === "norm" ? "정상 근무 시간" : sh === "ot" ? "연장·휴일 시간" : "작업 시간";
+    kpis.push(
+      m("costHour", "시간당 인건비", "원", pa.cost, pb.cost, { better: "down", note: `작업자 통상시급(근로계약서) × ${shWord}, 연장·휴일은 × ${la.mult}. 대표·회계만 보임` }),
+      m("marginHour", "시간당 남는 돈", "원", pa.margin, pb.margin, { better: "up", note: "시간당 공임 − 시간당 인건비(계약서 있는 작업자만). 대표·회계만 보임" }),
+    );
+    part.tables.splice(2, 0, costTable(la));
+  }
+  return { kpis, views, ...part };
 };
+
+// ── 인건비 대비 공임(대표·회계만) ────────────────────────────
+
+/** 기간 안 그 사람 근로계약서(서명 완료, 기간에 걸친 것 중 가장 최근 시작)의 통상시급. 계약서 없으면 빠짐 */
+async function hourlyOf(c: Ctx, ids: string[], p: { from: string; to: string }) {
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  const rows = await c.db
+    .select({ userId: staffDocument.userId, terms: staffDocument.terms })
+    .from(staffDocument)
+    .where(and(eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed"), inArray(staffDocument.userId, ids)));
+  const best = new Map<string, ContractTerms>();
+  for (const r of rows) {
+    const t = r.terms as unknown as ContractTerms;
+    if (!t?.startOn || t.startOn > p.to || (t.endOn && t.endOn < p.from)) continue;
+    const had = best.get(r.userId);
+    if (!had || t.startOn > had.startOn) best.set(r.userId, t);
+  }
+  for (const [id, t] of best) {
+    const h = contractNumbers(t).hourly;
+    if (h > 0) out.set(id, h);
+  }
+  return out;
+}
+
+type LaborRow = { who: string; name: string; hourly: number | null; normMin: number; otMin: number; normWon: number; otWon: number };
+/**
+ * 작업자마다 정상·연장 작업 시간(작업자 기준, 겹침 한 번)과 그 시간에 든 공임, 통상시급으로 셈한 인건비.
+ * 인건비 = 통상시급 × 정상 시간 + 통상시급 × 배율(5명 이상 1.5) × 연장·휴일 시간. 칸에 쓴 시간만 셈(칸 밖 근무시간은 넣지 않음)
+ */
+async function laborCost(c: Ctx, ctx: Shared, xs: Step[], p: { from: string; to: string }) {
+  const [nm, om, ns, os] = await Promise.all([unionMinutes(c, ctx, xs, p, undefined, "norm"), unionMinutes(c, ctx, xs, p, undefined, "ot"), shiftSteps(ctx, xs, "norm"), shiftSteps(ctx, xs, "ot")]);
+  const ids = [...new Set(xs.map((s) => s.who).filter((x): x is string => !!x))];
+  const [hourly, legal5] = await Promise.all([hourlyOf(c, ids, p), isLegal5(c.db, p.to)]);
+  const mult = legal5 ? 1.5 : 1;
+  const wonOf = (ss: Step[], who: string) => ss.filter((s) => s.who === who).reduce((t, s) => t + s.won, 0);
+  const rows: LaborRow[] = ids.map((who) => ({
+    who,
+    name: xs.find((s) => s.who === who)?.whoName ?? "",
+    hourly: hourly.get(who) ?? null,
+    normMin: nm.get(`${who}|`) ?? 0,
+    otMin: om.get(`${who}|`) ?? 0,
+    normWon: wonOf(ns, who),
+    otWon: wonOf(os, who),
+  }));
+  rows.sort((x, y) => x.name.localeCompare(y.name, "ko"));
+  const costOf = (r: LaborRow, sh: Shift) => (r.hourly ?? 0) * ((sh === "ot" ? 0 : r.normMin / 60) + (sh === "norm" ? 0 : (r.otMin / 60) * mult));
+  /** 근무 구분에 맞춘 시간당 인건비·남는 돈(계약서 있는 사람만 같은 범위로) */
+  const perHour = (sh: Shift) => {
+    const paid = rows.filter((r) => r.hourly);
+    const min = paid.reduce((t, r) => t + (sh === "ot" ? 0 : r.normMin) + (sh === "norm" ? 0 : r.otMin), 0);
+    const won = paid.reduce((t, r) => t + (sh === "ot" ? 0 : r.normWon) + (sh === "norm" ? 0 : r.otWon), 0);
+    const cost = paid.reduce((t, r) => t + costOf(r, sh), 0);
+    if (min <= 0) return { cost: null, margin: null };
+    return { cost: cost / (min / 60), margin: (won - cost) / (min / 60) };
+  };
+  return { rows, mult, costOf, perHour };
+}
+
+function costTable(l: Awaited<ReturnType<typeof laborCost>>): RTable {
+  const per = (won: number, cost: number, min: number) => (min > 0 ? Math.round((won - cost) / (min / 60)) : null);
+  const line = (name: string, hourly: number | null, nMin: number, nWon: number, nCost: number | null, oMin: number, oWon: number, oCost: number | null) => [
+    name,
+    hourly,
+    H(nMin),
+    Math.round(nWon),
+    nCost == null ? null : Math.round(nCost),
+    nCost == null ? null : per(nWon, nCost, nMin),
+    H(oMin),
+    Math.round(oWon),
+    oCost == null ? null : Math.round(oCost),
+    oCost == null ? null : per(oWon, oCost, oMin),
+  ];
+  const rows: Row[] = l.rows.map((r) => {
+    const nCost = r.hourly ? l.costOf(r, "norm") : null;
+    const oCost = r.hourly ? l.costOf(r, "ot") : null;
+    const cells = line(r.name, r.hourly, r.normMin, r.normWon, nCost, r.otMin, r.otWon, oCost);
+    const neg = [cells[5], cells[9]].some((v) => typeof v === "number" && v < 0);
+    return { cells, tone: !r.hourly ? ("warn" as const) : neg ? ("danger" as const) : undefined };
+  });
+  const paid = l.rows.filter((r) => r.hourly);
+  const sum = (f: (r: LaborRow) => number) => paid.reduce((t, r) => t + f(r), 0);
+  const total = line(
+    "합계(계약서 있는 사람)",
+    null,
+    sum((r) => r.normMin),
+    sum((r) => r.normWon),
+    sum((r) => l.costOf(r, "norm")),
+    sum((r) => r.otMin),
+    sum((r) => r.otWon),
+    sum((r) => l.costOf(r, "ot")),
+  );
+  return {
+    key: "cost",
+    title: "인건비 대비 공임(정상·연장, 대표·회계만)",
+    help: "rep.t.wtCost",
+    cols: [
+      { label: "작업자" },
+      { label: "통상시급", unit: "원", num: true },
+      { label: "정상 시간", unit: "시간", num: true },
+      { label: "정상 공임", unit: "원", num: true },
+      { label: "정상 인건비", unit: "원", num: true },
+      { label: "정상 시간당 남는 돈", unit: "원", num: true },
+      { label: "연장 시간", unit: "시간", num: true },
+      { label: "연장 공임", unit: "원", num: true },
+      { label: `연장 인건비(×${l.mult})`, unit: "원", num: true },
+      { label: "연장 시간당 남는 돈", unit: "원", num: true },
+    ],
+    rows,
+    total,
+    empty: "이 기간 끝낸 칸이 없습니다.",
+    note: `시간은 작업자 기준 작업 시간(같이 연 칸의 겹친 시간 한 번)이고, 정상·연장에 걸친 칸의 공임은 시간 비율로 나눕니다. 인건비 = 통상시급(서명한 근로계약서) × 정상 시간 + 통상시급 × ${l.mult} × 연장·휴일 시간. 칸에 쓰지 않은 근무시간·4대 보험 회사 부담·퇴직금은 넣지 않습니다. 빨강 = 남는 돈이 마이너스, 노랑 = 근로계약서가 없어 인건비를 셀 수 없음. 위 '대상' 거르기를 따릅니다.`,
+  };
+}
 
 // ── 묶음별 통계·분포·견적 대비 ────────────────────────────
 
