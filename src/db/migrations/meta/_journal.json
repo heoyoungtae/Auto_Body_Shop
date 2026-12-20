@@ -1093,6 +1093,13 @@
       "when": 1796820000000,
       "tag": "0155_vehicle_model",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1796820060000,
+      "tag": "0156_fix_origin_80n0301",
+      "breakpoints": true
     }
   ]
 }
