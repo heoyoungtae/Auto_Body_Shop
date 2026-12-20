@@ -111,6 +111,79 @@ export const vehicleColorModel = pgTable(
   (t) => [uniqueIndex("vehicle_color_model_uq").on(t.colorId, t.model), index("vehicle_color_model_idx").on(t.model)],
 );
 
+/**
+ * 차종 표(대표 2026-12-20 "진행", "모두 확인하여 처음부터 제대로"): 제조사 → 차종(세대) → 부분변경 세 단계.
+ * 제조사: 이름·다른 이름(상품화 '쉐보레(GM대우)' 등)·국산/수입·차대번호 앞자리(WMI).
+ */
+export const vehicleMaker = pgTable(
+  "vehicle_maker",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
+    /** 국산·수입(dom·imp). 차종에 따로 적지 않으면 이 값 */
+    origin: text("origin"),
+    /** 차대번호 앞자리(제작사 식별 부호, 예: KNA) */
+    wmi: jsonb("wmi").$type<string[]>().notNull().default([]),
+    inactive: boolean("inactive").notNull().default(false),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("vehicle_maker_name_uq").on(t.name)],
+);
+
+/** 차종(세대): 제조사 + 차종 + 세대 한 줄. 세대를 나누지 않는 차종은 세대 없이 한 줄. 차형·국산/수입(비면 제조사 값)은 여기서 정한다 */
+export const vehicleModel = pgTable(
+  "vehicle_model",
+  {
+    id: id(),
+    makerId: uuid("maker_id")
+      .notNull()
+      .references(() => vehicleMaker.id),
+    /** 표준 차종 이름(예: 쏘렌토) */
+    name: text("name").notNull(),
+    /** 세대 코드(예: UM) */
+    gen: text("gen"),
+    genName: text("gen_name"),
+    yearFrom: integer("year_from"),
+    yearTo: integer("year_to"),
+    /** 차형(body-map BODY_TYPES) */
+    bodyType: text("body_type"),
+    /** 국산·수입. 비면 제조사 값 */
+    origin: text("origin"),
+    /** 다른 이름(예: XM3 = 아르카나) */
+    aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
+    /** 쓰지 않음: 짝짓기·고르기에서 뺀다(이미 이어진 차는 그대로) */
+    inactive: boolean("inactive").notNull().default(false),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("vehicle_model_maker_idx").on(t.makerId)],
+);
+
+/** 부분변경: 차종(세대) 아래 판매 이름·기간·동력(hev·ev, 비면 일반). 동력이 다르면 줄을 나눈다(부품이 다를 수 있음). 부품은 이 단위로 맞춘다 */
+export const vehicleModelFl = pgTable(
+  "vehicle_model_fl",
+  {
+    id: id(),
+    modelId: uuid("model_id")
+      .notNull()
+      .references(() => vehicleModel.id),
+    /** 판매 이름(예: 더 뉴 쏘렌토) */
+    name: text("name").notNull(),
+    yearFrom: integer("year_from"),
+    yearTo: integer("year_to"),
+    power: text("power"),
+    aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("vehicle_model_fl_uq").on(t.modelId, t.name)],
+);
+
 /** 차량. 차량번호는 띄어쓰기를 뺀 값으로 저장하고 한 대는 한 줄이다(소유자가 바뀌면 고객을 바꾼다) */
 export const vehicle = pgTable(
   "vehicle",
@@ -131,6 +204,13 @@ export const vehicle = pgTable(
     trim: text("trim"),
     /** 차량 색상(색상 코드 표 vehicle_color 한 줄을 불러와 씀, 대표 2026-12-18). 색 이름·색 값·코트·광·색 종류·색 계열은 그 표에 한 번만 둔다 */
     colorId: uuid("color_id").references(() => vehicleColor.id),
+    /** 차종(세대)·부분변경(대표 2026-12-20). 비면 아직 짝짓지 못한 차(설정 › 차종 '짝 확인') */
+    modelId: uuid("model_id").references(() => vehicleModel.id),
+    flId: uuid("fl_id").references(() => vehicleModelFl.id),
+    /** 사람이 '짝 확인'에서 고른 짝이면 true: 앱이 다시 맞추지 않는다. 앱이 지은 짝(false)은 10분마다 최신 규칙·값으로 다시 맞춘다 */
+    modelPick: boolean("model_pick").notNull().default(false),
+    /** 상품화 앱이 보낸 차 이름(판매 기간 포함, 예: 기아 더 뉴 쏘렌토 (17년~20년)) */
+    srcName: text("src_name"),
     /** 국산·수입(dom·imp). 비우면 제조사로 짐작(partner-rate-rules originOf) */
     origin: text("origin"),
     /** 수리 사양: 레이더·센서·카메라·램프·선루프·3코트 도장 등(VEHICLE_OPTIONS 키) */
@@ -147,7 +227,7 @@ export const vehicle = pgTable(
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("vehicle_plate_uq").on(t.plateNo), index("vehicle_customer_idx").on(t.customerId), index("vehicle_vin_idx").on(t.vin), index("vehicle_color_id_idx").on(t.colorId)],
+  (t) => [uniqueIndex("vehicle_plate_uq").on(t.plateNo), index("vehicle_customer_idx").on(t.customerId), index("vehicle_vin_idx").on(t.vin), index("vehicle_color_id_idx").on(t.colorId), index("vehicle_model_id_idx").on(t.modelId)],
 );
 
 export const CONSENT_METHODS = ["phone", "visit", "online"] as const;

@@ -93,6 +93,7 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
   user: { noun: "계정", area: "설정", href: "/settings/users" },
   insurer: { noun: "보험사", area: "설정", href: "/settings/insurers" },
   vehicle_color: { noun: "차량 색상 코드", area: "설정", href: "/settings/colors" },
+  vehicle_model: { noun: "차종", area: "설정", href: "/settings/models" },
   app_config: { noun: "설정", area: "설정", href: "/settings" },
   setting_change: { noun: "설정 이력", area: "설정", href: "/settings/history" },
   ip: { noun: "접속 주소", area: "설정", href: "/settings/server#security" },
@@ -314,6 +315,10 @@ export const ACTION_LABEL: Record<string, string> = {
   "color.create": "차량 색상 코드 더함",
   "color.update": "차량 색상 코드 고침",
   "color.delete": "차량 색상 코드 지움",
+  "model.create": "차종 더함",
+  "model.update": "차종 고침",
+  "model.delete": "차종 지움",
+  "model.pick": "차의 차종 이음",
   "aos.setting": "AOS 사용 설정",
   "claim.dun": "보험금 독촉",
   // 고객·상담

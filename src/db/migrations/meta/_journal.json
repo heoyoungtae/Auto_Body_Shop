@@ -1086,6 +1086,13 @@
       "when": 1796819000000,
       "tag": "0154_dev_app_config_view",
       "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1796820000000,
+      "tag": "0155_vehicle_model",
+      "breakpoints": true
     }
   ]
 }

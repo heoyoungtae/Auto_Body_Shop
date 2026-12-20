@@ -2,7 +2,7 @@
 // 받는 것: 차대번호·연식·최초 등록일(법정 등록년월일)·연료·색 이름·색 값(색 원)·주행거리.
 // 우리 앱 기준(대표 2026-12-15): 이미 값이 있는 칸은 바꾸지 않고 빈 칸만 채운다. 주행거리만 더 큰 새 값이면 바꾼다(차는 달릴수록 늘어남).
 // 색상 코드는 따로(intake.techbay_color, fillColor). 켜고 끄기는 정책값 intake.techbay_carinfo(설정 › 테크베이 › 연결).
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, portalOrder, vehicle } from "@/db/schema";
 import { putVehicleColor, vehicleById, type VehicleWithColor } from "@/modules/customer/colors";
@@ -184,14 +184,16 @@ export async function carFillTargets(db: Db, carOn = true) {
   const latestIds = new Set([...latest.values()].map((r) => r.id));
   return rows
     .map((r) => {
-      const p = (r.payload ?? {}) as { carFill?: string; reqMediaAt?: string };
+      const p = (r.payload ?? {}) as { carFill?: string; reqMediaAt?: string; carName?: string; carNameAt?: string };
       return {
         ...r,
         car: carOn && latestIds.has(r.id) && !p.carFill,
         photo: !p.reqMediaAt,
+        // 차종 표(대표 2026-12-20): 12-01~02 에 불러온 주문은 상품화 차 이름(판매 기간 포함)을 받아 두지 않았다 → 한 번 다시 읽어 채운다
+        name: !String(p.carName ?? "").trim() && !p.carNameAt,
       };
     })
-    .filter((r) => r.car || r.photo)
+    .filter((r) => r.car || r.photo || r.name)
     .sort((a, b) => b.at.getTime() - a.at.getTime());
 }
 
@@ -261,6 +263,15 @@ export async function carFillTick(db: Db, now = new Date(), f?: typeof fetch) {
             },
           })
           .where(eq(portalOrder.id, r.id));
+      }
+      if (r.name) {
+        const [po] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, r.id));
+        const name = String(fresh.carName ?? "").trim();
+        await db
+          .update(portalOrder)
+          .set({ payload: { ...((po?.payload ?? {}) as Record<string, unknown>), ...(name ? { carName: name } : {}), carNameAt: now.toISOString() } })
+          .where(eq(portalOrder.id, r.id));
+        if (name && r.vehicleId) await db.update(vehicle).set({ srcName: name }).where(and(eq(vehicle.id, r.vehicleId), isNull(vehicle.srcName)));
       }
       if (r.photo) await saveReqPhotos(db, r.id, fresh, c.media, now);
       done++;
