@@ -1,9 +1,9 @@
 // 전 직원 근태 한눈에(대표 2026-12-18 "전 직원 근태관리 한눈에", "개인 회사 뒤섞여 있네"):
 // 한 달 날짜 × 직원 표. 칸마다 출근·퇴근(정정 반영)·근무 시간(휴게 뺌)·연장(승인 ∩ 실제)·지각·조퇴·휴가·결근·기록 빠짐·정정 결재 중.
 // 기록은 고치지 않는다(정정은 결재). 계산은 출퇴근 화면·급여와 같은 규칙(punch-rules.ts)을 쓴다.
-import { and, desc, eq, inArray, min } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, min, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, staffDocument, staffProfile, userRole, workDay } from "@/db/schema";
+import { appUser, staffDocument, staffProfile, userRole, workDay, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { isTabletOnly, type Role } from "@/modules/auth/roles";
 import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
@@ -248,3 +248,40 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
   return { from, to, today, nowText: hmText(nowMin), days, rows, todayBand, basis };
 }
 export type AttendanceBoard = NonNullable<Awaited<ReturnType<typeof attendanceBoard>>>;
+
+/**
+ * 출퇴근·공정 칸 대비(대표 2026-12-20 "출퇴근 공정시간 대비표", "작업자/날짜 거르기"): 사람·날마다 본인이 칸 '시작'을 처음 누른 시각과
+ * '끝'을 마지막으로 누른 시각(서울 분). 부품 칸·관제가 저절로 끝낸 칸은 뺀다. 근태 표의 출퇴근(정정 반영)과 나란히 본다
+ */
+export async function cellPressTimes(db: Db, from: string, to: string): Promise<Map<string, { first: number | null; last: number | null }>> {
+  const start = new Date(`${from}T00:00:00+09:00`);
+  const end = new Date(`${addDays(to, 1)}T00:00:00+09:00`);
+  const out = new Map<string, { first: number | null; last: number | null }>();
+  const at = (uid: string, d: Date) => {
+    const k = `${uid}|${seoulDate(d)}`;
+    if (!out.has(k)) out.set(k, { first: null, last: null });
+    return out.get(k)!;
+  };
+  const mins = (d: Date) => hm(seoulHM(d))!;
+  const starts = await db
+    .select({ who: workStep.startedBy, t: workStep.startedAt })
+    .from(workStep)
+    .where(and(gte(workStep.startedAt, start), lt(workStep.startedAt, end), ne(workStep.process, "parts")));
+  for (const r of starts) {
+    if (!r.who || !r.t) continue;
+    const x = at(r.who, r.t);
+    const m = mins(r.t);
+    if (x.first == null || m < x.first) x.first = m;
+  }
+  const ends = await db
+    .select({ who: workStep.endedBy, t: workStep.endedAt, auto: workStep.rscAuto })
+    .from(workStep)
+    .where(and(gte(workStep.endedAt, start), lt(workStep.endedAt, end), ne(workStep.process, "parts")));
+  for (const r of ends) {
+    if (!r.who || !r.t || r.auto) continue;
+    const x = at(r.who, r.t);
+    const m = mins(r.t);
+    if (x.last == null || m > x.last) x.last = m;
+  }
+  return out;
+}

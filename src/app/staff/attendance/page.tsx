@@ -6,20 +6,22 @@ import { can } from "@/modules/auth/permissions";
 import { isTabletOnly } from "@/modules/auth/roles";
 import { seoulDate, addDays } from "@/modules/platform/time";
 import { listLeaves } from "@/modules/staff/attendance";
-import { attendanceBoard, leaveShort, type AttendanceBoard, type BoardCell, type BoardRow } from "@/modules/staff/attendance-board";
+import { attendanceBoard, cellPressTimes, leaveShort, type AttendanceBoard, type BoardCell, type BoardRow } from "@/modules/staff/attendance-board";
 import { leaveSummary } from "@/modules/staff/leave-rules";
 import { DEFAULT_SCHEDULE } from "@/modules/staff/punch";
-import { durText, hmText } from "@/modules/staff/punch-rules";
+import { durText, hm, hmText } from "@/modules/staff/punch-rules";
 import { userRole } from "@/db/schema";
 import { requireUser } from "../../_lib/session";
 import { Card, Empty, ErrorBox, Notice, PageTitle, StatusBadge } from "../../_ui";
 import { OrderCard } from "../../attendance/punch-panels";
 import { AssistForm } from "../../_assist";
-import { InlineDate, InlineSelect, SelectField, TextAreaField, TextField } from "../../_input";
+import { DateField, InlineDate, InlineSelect, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { EDIT_KINDS } from "@/modules/staff/attendance";
 import { LEAVE_KINDS } from "@/modules/staff/leave-rules";
-import { editDayAction, saveHoursAction } from "./actions";
+import { editDayAction, leaveAction, saveHoursAction } from "./actions";
+import { MoreRows } from "../../_more";
+import type { LeaveData } from "@/modules/staff/attendance";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -283,6 +285,140 @@ function EditCard({ b, uid, iso, docs, back, close }: { b: AttendanceBoard; uid:
   );
 }
 
+/** 근태 신청 넣기·고치기·지우기(대표 2026-12-20 "근태신청 CRUD 가능하게"). doc 없으면 새로 넣기 */
+function LeaveCard({ people, doc, today, back, close }: { people: { id: string; name: string }[]; doc: { id: string; docNo: string; name: string; userId: string; data: LeaveData } | null; today: string; back: string; close: string }) {
+  const d = doc?.data;
+  const options = EDIT_KINDS.map((k) => ({ value: k, label: k === "punch_fix" ? "출퇴근 시각 고치기" : LEAVE_KINDS[k].label }));
+  const kind = d && (EDIT_KINDS as readonly string[]).includes(d.leaveKind) ? d.leaveKind : d ? "" : "punch_fix";
+  return (
+    <Card
+      id="leave"
+      wide
+      title={doc ? `근태 신청 고치기 · ${doc.name} ${doc.docNo}` : "근태 신청 넣기"}
+      help={{ kind: "panel", id: "att.leaveEdit" }}
+      actions={
+        <Link href={close} scroll={false} className="text-sm text-[var(--muted)]">
+          닫기 ✕
+        </Link>
+      }
+    >
+      {doc && <p className="text-sm">지금: {leaveSummary(doc.data)}</p>}
+      <AssistForm id={`att-leave-${doc?.id ?? "new"}`} action={leaveAction} className="mt-2 space-y-2" guard={false}>
+        <input type="hidden" name="back" value={back} />
+        {doc && <input type="hidden" name="id" value={doc.id} />}
+        {doc && <input type="hidden" name="userId" value={doc.userId} />}
+        <div className="grid gap-2 md:grid-cols-3">
+          {!doc && <SelectField help="att.leaveWho" name="userId" required options={people.map((u) => ({ value: u.id, label: u.name }))} />}
+          <SelectField help="att.editKind" name="leaveKind" required defaultValue={kind} options={options} />
+          <DateField help="leave.fromDate" name="day" required defaultValue={d?.fromDate ?? today} quick={["today"]} />
+          <DateField help="leave.toDate" name="toDate" defaultValue={d && d.toDate !== d.fromDate ? d.toDate : ""} quick={[]} />
+          <TextField help="att.editFrom" name="fromTime" type="time" defaultValue={d?.fromTime ?? ""} />
+          <TextField help="att.editTo" name="toTime" type="time" defaultValue={d?.toTime ?? ""} />
+        </div>
+        <TextAreaField help="leave.reason" name="reason" required rows={1} defaultValue={d?.reason ?? ""} />
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton>{doc ? "고쳐 저장" : "넣기"}</SubmitButton>
+          {doc && (
+            <SubmitButton variant="secondary" name="intent" value="delete" noValidate>
+              지우기
+            </SubmitButton>
+          )}
+        </div>
+      </AssistForm>
+    </Card>
+  );
+}
+
+/** 출퇴근·공정 칸 대비(대표 2026-12-20 "출퇴근 공정시간 대비표", "작업자/날짜 거르기"). 기간은 근태 표 보기를 따른다 */
+function CmpCard({ b, press, today, pw, only, base, label }: { b: AttendanceBoard; press: Map<string, { first: number | null; last: number | null }>; today: string; pw: string; only: boolean; base: string; label: string }) {
+  const link = (o: { pw?: string; pd?: boolean }) => {
+    const w = o.pw ?? pw;
+    const d = o.pd ?? only;
+    return `${base}${w ? `&pw=${w}` : ""}${d ? "&pd=1" : ""}#cmp`;
+  };
+  const rows: { name: string; iso: string; dow: number; inT?: string; outT?: string; fixed?: boolean; first: number | null; last: number | null; early: boolean; late: boolean }[] = [];
+  for (const r of b.rows) {
+    if (pw && r.id !== pw) continue;
+    b.days.forEach((d, i) => {
+      if (d.iso > today) return;
+      const c = r.cells[i];
+      const p = press.get(`${r.id}|${d.iso}`);
+      if (!c.inText && !c.outText && !p) return;
+      const first = p?.first ?? null;
+      const last = p?.last ?? null;
+      const inM = c.inText ? hm(c.inText) : null;
+      const outM = c.outText ? hm(c.outText) : null;
+      const early = first != null && inM != null && first < inM;
+      const late = last != null && outM != null && last > outM;
+      if (only && !early && !late) return;
+      rows.push({ name: r.name, iso: d.iso, dow: d.dow, inT: c.inText, outT: c.outText, fixed: c.fixed, first, last, early, late });
+    });
+  }
+  const chip = (on: boolean) => `rounded px-2 py-0.5 ${on ? "bg-[var(--accent)] text-white" : "text-[var(--accent)]"}`;
+  return (
+    <Card id="cmp" wide title={`출퇴근·공정 칸 대비 ${label}`} help={{ kind: "panel", id: "att.cmp" }}>
+      <div className="mb-2 flex flex-wrap items-center gap-1 text-sm">
+        <span className="text-[var(--muted)]">작업자</span>
+        <Link href={link({ pw: "" }).replace(/&pw=[^&#]*/, "")} scroll={false} className={chip(!pw)}>
+          전체
+        </Link>
+        {b.rows.map((r) => (
+          <Link key={r.id} href={link({ pw: r.id })} scroll={false} className={chip(pw === r.id)}>
+            {r.name}
+          </Link>
+        ))}
+        <Link href={link({ pd: !only })} scroll={false} className={`ml-2 ${chip(only)}`}>
+          어긋난 날만
+        </Link>
+      </div>
+      {rows.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm tabular-nums">
+            <thead>
+              <tr className="text-left text-xs text-[var(--muted)]">
+                <th className="py-1 pr-2">날짜</th>
+                <th className="pr-2">직원</th>
+                <th className="pr-2">출근</th>
+                <th className="pr-2">첫 누름</th>
+                <th className="pr-2">마지막 누름</th>
+                <th className="pr-2">퇴근</th>
+                <th className="pr-2 text-right">차이(분)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((x) => {
+                const outM = x.outT ? hm(x.outT) : null;
+                const diff = x.last != null && outM != null ? x.last - outM : null;
+                return (
+                  <tr key={`${x.name}|${x.iso}`} className={`border-t border-[var(--line)] ${x.early || x.late ? "bg-[var(--warn-soft)]" : ""}`}>
+                    <td className="py-1 pr-2 whitespace-nowrap">
+                      {x.iso.slice(5).replace("-", "/")}({DOW[x.dow]})
+                    </td>
+                    <td className="pr-2 whitespace-nowrap">{x.name}</td>
+                    <td className="pr-2">
+                      {x.inT ?? "—"}
+                      {x.fixed && <sup className="text-[var(--muted)]">정</sup>}
+                    </td>
+                    <td className={`pr-2 ${x.early ? "font-semibold text-[var(--warn)]" : ""}`}>{x.first != null ? hmText(x.first) : "—"}</td>
+                    <td className={`pr-2 ${x.late ? "font-semibold text-[var(--warn)]" : ""}`}>{x.last != null ? hmText(x.last) : "—"}</td>
+                    <td className="pr-2">
+                      {x.outT ?? "—"}
+                      {x.fixed && <sup className="text-[var(--muted)]">정</sup>}
+                    </td>
+                    <td className="pr-2 text-right">{diff == null ? "" : diff > 0 ? `+${diff}` : diff}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty>{only ? "어긋난 날이 없습니다." : "이 기간 출퇴근·칸 기록이 없습니다."}</Empty>
+      )}
+    </Card>
+  );
+}
+
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 /** 근무 기준 한 줄(대표 2026-12-18 "정상 근무 시간과 휴게 시간 설정을 여기서"): 누르면 직원별 근무 조건이 펼쳐진다 */
 function BasisBand({ b, open, href }: { b: AttendanceBoard; open: boolean; href: string }) {
@@ -426,8 +562,8 @@ function viewLabel(view: View, from: string, to: string) {
 }
 
 /** 전 직원 근태 한눈에(인사·급여, 대표 2026-12-18). 내 출퇴근은 내 업무 › 내 출퇴근·근태 */
-export default async function StaffAttendancePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; m?: string; v?: string; d?: string; from?: string; to?: string; show?: string; edit?: string; basis?: string }> }) {
-  const { error, notice, m, v: vRaw, d: dRaw, from: fRaw, to: tRaw, show: showRaw, edit, basis: basisRaw } = await searchParams;
+export default async function StaffAttendancePage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string; m?: string; v?: string; d?: string; from?: string; to?: string; show?: string; edit?: string; basis?: string; lv?: string; pw?: string; pd?: string }> }) {
+  const { error, notice, m, v: vRaw, d: dRaw, from: fRaw, to: tRaw, show: showRaw, edit, basis: basisRaw, lv, pw, pd } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
   const today = seoulDate();
@@ -474,6 +610,13 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
         .filter((r) => r.doc.drafterId === pUid && r.data.fromDate <= pIso && r.data.toDate >= pIso && !["discarded", "cancelled", "rejected"].includes(r.doc.status))
         .map((r) => ({ id: r.doc.id, docNo: r.doc.docNo, text: leaveSummary(r.data), status: r.doc.status }))
     : [];
+  // 근태 신청 넣기(lv=new)·고치기(lv=문서 id)
+  const lvRow = lv && lv !== "new" ? leaves.find((r) => r.doc.id === lv && !r.doc.cancelsId) : undefined;
+  const lvOn = lv === "new" || !!lvRow;
+  const nameOf = new Map(staffRows.map((u) => [u.id, u.name]));
+  const lvDoc = lvRow ? { id: lvRow.doc.id, docNo: lvRow.doc.docNo, name: nameOf.get(lvRow.doc.drafterId ?? "") ?? "", userId: lvRow.doc.drafterId ?? "", data: lvRow.data } : null;
+  const FIRST = 5;
+  const press = await cellPressTimes(db, b.from, b.to < today ? b.to : today);
   const chip = (on: boolean) => `rounded px-2 py-0.5 ${on ? "bg-[var(--accent)] text-white" : "text-[var(--accent)]"}`;
   return (
     <>
@@ -514,6 +657,7 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
       {/* 표는 한 줄 전체, 아래 두 패널은 나란히(자동 배치가 아래 패널을 전체 폭으로 늘려 빈 공간이 생겨서 고정 2칸) */}
       <div className="mt-4 space-y-4">
         {basisRaw === "1" && <BasisCard b={b} edit={can(user, "settings.edit")} back={`${q()}&basis=1`} close={q()} />}
+        {orderer && lvOn && <LeaveCard people={people} doc={lvDoc} today={today} back={`${q()}&lv=${lv}`} close={q()} />}
         {orderer && pick && <EditCard b={b} uid={pUid} iso={pIso} docs={pickDocs} back={`${q()}&edit=${pick}`} close={q()} />}
         <Card
           wide
@@ -573,25 +717,42 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
         </Card>
       </div>
       <div className={`mt-4 grid items-start gap-4 ${orderer ? "lg:grid-cols-2" : ""}`}>
-        <Card title={`근태 신청 ${label}`} help={{ kind: "panel", id: "leave.team" }}>
+        <Card
+          title={`근태 신청 ${label}`}
+          help={{ kind: "panel", id: "leave.team" }}
+          actions={
+            orderer ? (
+              <Link href={`${q()}&lv=new#leave`} scroll={false} className="text-sm text-[var(--accent)]">
+                + 넣기
+              </Link>
+            ) : undefined
+          }
+        >
           {sorted.length ? (
             <ul className="divide-y divide-[var(--line)] text-sm">
-              {sorted.map((r) => (
-                <li key={r.doc.id} className="flex flex-wrap items-center gap-x-2 py-1.5">
+              {sorted.map((r, i) => (
+                <li key={r.doc.id} className="flex flex-wrap items-center gap-x-2 py-1.5" {...(i >= FIRST ? { "data-more": "", hidden: true } : {})}>
                   <span className="w-14 shrink-0 font-medium">{r.name}</span>
                   <Link href={`/approvals/${r.doc.id}`} className="min-w-0 flex-1 text-[var(--accent)]">
                     {leaveSummary(r.data)}
                   </Link>
                   <StatusBadge status={r.doc.status} />
+                  {orderer && !["cancelled", "discarded"].includes(r.doc.status) && (
+                    <Link href={`${q()}&lv=${r.doc.id}#leave`} scroll={false} className="text-[var(--muted)] hover:text-[var(--accent)]" aria-label="고치기·지우기" title="고치기·지우기">
+                      ✎
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
           ) : (
             <Empty>이 달 근태 신청이 없습니다.</Empty>
           )}
+          {sorted.length > FIRST && <MoreRows hidden={sorted.length - FIRST} />}
         </Card>
         {orderer && <OrderCard users={people} today={today} defaultFrom={b.basis.hours.dinnerEnd || b.basis.hours.end || hmText(DEFAULT_SCHEDULE.end)} back={q()} />}
       </div>
+      <div className="mt-4"><CmpCard b={b} press={press} today={today} pw={pw ?? ""} only={pd === "1"} base={q()} label={label} /></div>
     </>
   );
 }

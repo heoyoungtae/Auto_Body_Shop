@@ -2,14 +2,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { notification, staffProfile, workDay } from "@/db/schema";
-import { managerEditDay } from "@/modules/staff/attendance";
+import { approvalDoc, notification, staffProfile, workDay, workOrder, workStep } from "@/db/schema";
+import { managerEditDay, removeLeave } from "@/modules/staff/attendance";
 import { act } from "@/modules/approval/service";
-import { attendanceBoard, boardWorked } from "@/modules/staff/attendance-board";
+import { attendanceBoard, boardWorked, cellPressTimes } from "@/modules/staff/attendance-board";
 import { actualDays, workerDays } from "@/modules/staff/punch";
 import { recognizedMinutes, recognizedSpan } from "@/modules/staff/punch-rules";
 import { DEFAULT_WORK_HOURS, scheduledDay } from "@/modules/repair/parts-task";
 import { seedShop, testDb } from "./db";
+import { approvedRepair } from "./flow";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -99,5 +100,39 @@ describe("근태 표", () => {
     expect(r2.done).toBe(true);
     const b = (await attendanceBoard(db, owner(), "2026-11-01", "2026-11-30", NOW))!;
     expect(b.rows.find((x) => x.id === ids.tech1)!.cells[16]).toMatchObject({ kind: "leave", leaveKind: "absent" });
+  });
+});
+
+describe("근태 신청 넣기·고치기·지우기(대표 2026-12-20)", () => {
+  it("대표가 확정된 근태를 지우면 취소되고, 공장장이 지우면 대표 승인을 기다린다. 결재 중 문서는 반려", async () => {
+    const r = await managerEditDay(db, owner(), { userId: ids.tech1, day: "2026-11-17", toDate: "2026-11-18", leaveKind: "annual", fromTime: "", toTime: "", reason: "연차" }, NOW);
+    expect(r.done).toBe(true);
+    await expect(removeLeave(db, tech(), r.doc.id, "잘못", NOW)).rejects.toThrow(/공장장·대표/);
+    await expect(removeLeave(db, owner(), r.doc.id, " ", NOW)).rejects.toThrow(/사유/);
+    const byPm = await removeLeave(db, pm(), r.doc.id, "잘못 넣음", NOW);
+    expect(byPm).toMatchObject({ done: false, needOwner: true });
+    await act(db, byPm.doc.id, ids.owner, "approve", null, NOW);
+    const [gone] = await db.select().from(approvalDoc).where(eq(approvalDoc.id, r.doc.id));
+    expect(gone.status).toBe("cancelled");
+    // 이틀짜리를 고쳐 넣을 때 자기 자신과 겹친다고 막지 않는다(replaces)
+    const r2 = await managerEditDay(db, owner(), { userId: ids.tech1, day: "2026-11-19", leaveKind: "annual", fromTime: "", toTime: "", reason: "연차" }, NOW);
+    const r3 = await managerEditDay(db, owner(), { userId: ids.tech1, day: "2026-11-19", toDate: "2026-11-20", leaveKind: "annual", fromTime: "", toTime: "", reason: "연차 이틀", replaces: r2.doc.id }, NOW);
+    expect(r3.done).toBe(true);
+    expect((await removeLeave(db, owner(), r2.doc.id, "고침", NOW)).done).toBe(true);
+    const b = (await attendanceBoard(db, owner(), "2026-11-01", "2026-11-30", NOW))!;
+    const row = b.rows.find((x) => x.id === ids.tech1)!;
+    expect(row.cells[16].kind).not.toBe("leave"); // 17일 연차 지움
+    expect(row.cells[19]).toMatchObject({ kind: "leave", leaveKind: "annual" }); // 20일 새 연차
+  });
+});
+
+describe("출퇴근·공정 칸 대비(대표 2026-12-20)", () => {
+  it("그날 처음 시작·마지막 끝낸 시각을 사람별로 모은다(부품 칸·관제 자동 끝 빼고)", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, at("2026-11-02", "09:00"));
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-0009", repairOrderId: roId, estimateId, status: "working", createdAt: at("2026-11-02", "09:00") }).returning();
+    const c = (seq: number, process: string, s: string, e: string, extra = {}) => ({ workOrderId: wo.id, seq, process, startedAt: at("2026-11-18", s), startedBy: ids.tech1, endedAt: at("2026-11-18", e), endedBy: ids.tech1, ...extra });
+    await db.insert(workStep).values([c(1, "sheet", "09:10", "11:00"), c(2, "paint", "13:00", "18:40"), c(3, "parts", "08:00", "20:00"), c(4, "paint", "10:00", "21:00", { rscAuto: true })]);
+    const m = await cellPressTimes(db, "2026-11-18", "2026-11-18");
+    expect(m.get(`${ids.tech1}|2026-11-18`)).toEqual({ first: 550, last: 1120 });
   });
 });
