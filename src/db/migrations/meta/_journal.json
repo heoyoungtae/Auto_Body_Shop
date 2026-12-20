@@ -1114,6 +1114,13 @@
       "when": 1796820180000,
       "tag": "0158_model_body_fit_fl",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1796820240000,
+      "tag": "0159_vehicle_options_vin",
+      "breakpoints": true
     }
   ]
 }

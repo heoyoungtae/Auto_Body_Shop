@@ -19,7 +19,7 @@ import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { loadPolicy } from "@/modules/platform/policy";
 import { ConsentFields, NewVehicleFields } from "../../consults/consult-form";
-import { businessAction, consentAction, moveVehicleAction, updateCustomerAction, vehicleAction } from "../actions";
+import { businessAction, consentAction, mergeVehicleAction, moveVehicleAction, updateCustomerAction, vehicleAction } from "../actions";
 import { BusinessFields } from "../business-fields";
 import { RadioRow } from "../../_input";
 import { ShowWhen } from "../../consults/show-when";
@@ -220,6 +220,14 @@ export default async function CustomerDetail({ params, searchParams }: { params:
                           <TextField help="cust.phone" name="toPhone" label="새 주인 연락처(주인이 바뀐 경우)" required inputMode="tel" autoComplete="off" />
                         </div>
                         <SubmitButton variant="secondary">새 주인에게 옮기기</SubmitButton>
+                      </AssistForm>
+                      <AssistForm id={`merge-${v.id}`} action={mergeVehicleAction} className="flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="id" value={c.id} />
+                        <input type="hidden" name="vehicleId" value={v.id} />
+                        <div className="min-w-56 flex-1">
+                          <TextField help="veh.mergePlate" name="dropPlate" label="같은 차로 합칠 옛 차량번호" required autoComplete="off" />
+                        </div>
+                        <SubmitButton variant="secondary" confirm={`적은 차량번호의 차를 ${v.plateNo}와 같은 차로 합칠까요?\n그 차의 상담·수리·내 차 수첩 기록이 ${v.plateNo}로 옮겨지고, 그 차량 줄은 지워집니다. 되돌릴 수 없습니다.`}>같은 차로 합치기</SubmitButton>
                       </AssistForm>
                     </div>
                   )}

@@ -101,7 +101,7 @@ describe("관제 차량 정보 읽기", () => {
 
 describe("채우기 계획", () => {
   const info = rscInfoOf(CARNIVAL);
-  it("빈 칸만 채우고 3코트면 수리 사양도", () => {
+  it("빈 칸만 채움(3코트는 색상 표 코트로만, 수리 사양에 넣지 않음)", () => {
     const p = fillPlan(empty, info, FILL_DEFAULTS);
     expect(p.set).toEqual({
       colorCode: "SWP",
@@ -111,7 +111,6 @@ describe("채우기 계획", () => {
       colorKind: "metal",
       origin: "dom",
       year: 2016,
-      options: ["paint3"],
     });
     expect(p.differ).toEqual([]);
   });
@@ -122,7 +121,6 @@ describe("채우기 계획", () => {
         colorCode: "swp",
         colorName: "스노우화이트펄",
         origin: "imp",
-        options: ["paint3"],
       },
       info,
       FILL_DEFAULTS,

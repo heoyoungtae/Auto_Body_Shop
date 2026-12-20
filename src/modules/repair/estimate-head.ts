@@ -17,6 +17,7 @@ type Veh = {
   colorCode: string | null;
   colorName: string | null;
   coat: number | null;
+  gloss?: string | null;
   colorKind: string | null;
   origin: string | null;
   /** 이은 차종 표 줄의 국산·수입(설정 › 차종) */
@@ -28,7 +29,7 @@ type Est = { paintGrade: string; origin: string | null; rateCustomerId: string |
 export type RscFill = { at: Date; keys: string[] };
 
 const COLOR_KEYS = ["colorCode", "colorName", "coat", "colorKind"];
-const PAINT_KEYS = ["coat", "colorKind", "options", "colorName"];
+const PAINT_KEYS = ["coat", "gloss", "colorKind", "colorName"];
 
 export type HeadInfo = {
   /** 색 한 줄(코드·이름·코트). 없으면 null */
@@ -52,9 +53,8 @@ export function headInfoOf(e: Est, v: Veh, fills: RscFill[]): HeadInfo {
       ? { kind: "rsc", title: "관제 차량정보에서 채움. 고치려면 수리 건의 차량 칸에서" }
       : { kind: "vehicle", title: "차량 정보에서 불러옴. 고치려면 수리 건의 차량 칸에서" }
     : null;
-  const opts = v.options ?? [];
-  const hasPaint = !!(v.coat || v.colorKind || opts.includes("paint3"));
-  const expect = gradeOf({ ...v, options: opts });
+  const hasPaint = !!(v.coat || v.colorKind || v.gloss);
+  const expect = gradeOf(v);
   // 견적을 만든 뒤 들어온 관제 값만 본다(그 전 값은 견적을 만들 때 이미 썼다)
   const later = fills.filter((f) => f.at > e.createdAt);
   const laterHas = (keys: string[]) => later.some((f) => f.keys.some((k) => keys.includes(k)));

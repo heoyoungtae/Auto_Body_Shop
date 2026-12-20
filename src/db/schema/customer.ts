@@ -1,5 +1,6 @@
 // 고객·차량·개인정보 동의·상담 일지 — 사내 표준서 STD-01(상담·예약), STD-13(개인정보), 양식 F-01-01·F-13-01, 설계서 7.2
 import { boolean, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { appUser, createdAt, id } from "./platform";
 import { branchId } from "./branch";
 
@@ -216,8 +217,10 @@ export const vehicle = pgTable(
     srcName: text("src_name"),
     /** 국산·수입(dom·imp). 비우면 제조사로 짐작(partner-rate-rules originOf) */
     origin: text("origin"),
-    /** 수리 사양: 레이더·센서·카메라·램프·선루프·3코트 도장 등(VEHICLE_OPTIONS 키) */
+    /** 수리 사양: 레이더·센서·카메라·램프·선루프 등(VEHICLE_OPTIONS 키). 3코트·무광은 색상 표 코트·광으로만 */
     options: jsonb("options").$type<string[]>().notNull().default([]),
+    /** 입고 점검에서 수리 사양을 한 번 확인한 때(대표 2026-12-21 3단계). 비어 있으면 다음 입고 점검에서 묻는다(테크베이 차는 묻지 않음) */
+    optionsCheckedAt: timestamp("options_checked_at", { withTimezone: true }),
     /** 차형(세단·해치백·SUV·승합·픽업·화물, body-map BODY_TYPES). 비우면 차종 이름으로 짐작 */
     bodyType: text("body_type"),
     /** 마지막으로 안 주행거리(km)와 그날. 상담 때는 고객 말, 입고 때는 계기판 확인 값 */
@@ -230,7 +233,7 @@ export const vehicle = pgTable(
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("vehicle_plate_uq").on(t.plateNo), index("vehicle_customer_idx").on(t.customerId), index("vehicle_vin_idx").on(t.vin), index("vehicle_color_id_idx").on(t.colorId), index("vehicle_model_id_idx").on(t.modelId)],
+  (t) => [uniqueIndex("vehicle_plate_uq").on(t.plateNo), index("vehicle_customer_idx").on(t.customerId), uniqueIndex("vehicle_vin_uq").on(t.vin).where(sql`${t.vin} is not null`), index("vehicle_color_id_idx").on(t.colorId), index("vehicle_model_id_idx").on(t.modelId)],
 );
 
 export const CONSENT_METHODS = ["phone", "visit", "online"] as const;

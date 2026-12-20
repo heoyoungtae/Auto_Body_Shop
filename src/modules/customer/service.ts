@@ -213,7 +213,7 @@ export async function saveVehicle(db: Db, actorId: string | null, customerId: st
   if (same && same.id !== input.id && same.customerId !== customerId) throw new CustomerError(`${plateNo}${josa(plateNo, "은")} 다른 고객의 차량으로 등록되어 있습니다. 소유자가 바뀌었으면 그 고객 화면에서 옮겨 주세요`);
   if (vin) {
     const [byVin] = await db.select().from(vehicle).where(eq(vehicle.vin, vin));
-    if (byVin && byVin.id !== (input.id ?? same?.id)) throw new CustomerError(`같은 차대번호의 차량(${byVin.plateNo})이 이미 있습니다. 번호판이 바뀌었으면 그 차량의 차량번호를 고쳐 주세요`);
+    if (byVin && byVin.id !== (input.id ?? same?.id)) throw new CustomerError(`같은 차대번호의 차량(${byVin.plateNo})이 이미 있습니다. 번호판이 바뀌었으면 그 차량의 차량번호를 고치거나, 고객 화면 차량 칸의 '같은 차로 합치기'로 합쳐 주세요`);
   }
   const vid = input.id ?? same?.id;
   // 이미 있는 차량이면 비운 칸은 지난 값을 그대로 둔다(다시 칠 필요 없음)

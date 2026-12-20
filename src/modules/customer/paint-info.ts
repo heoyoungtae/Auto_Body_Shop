@@ -32,12 +32,12 @@ type PaintInfo = {
   coat?: number | null;
   colorKind?: string | null;
   colorName?: string | null;
-  options?: string[] | null;
+  gloss?: string | null;
 };
 
-/** 견적 도장 등급 기본값: 3코트(또는 3코트·무광 사양) → 3코트, 솔리드 → 솔리드, 메탈·펄 → 이름에 '펄'이면 펄 아니면 메탈릭. 모르면 메탈릭 */
+/** 견적 도장 등급 기본값: 3코트 또는 무광(색상 표의 코트·광) → 3코트, 솔리드 → 솔리드, 메탈·펄 → 이름에 '펄'이면 펄 아니면 메탈릭. 모르면 메탈릭 */
 export function gradeOf(v: PaintInfo): PaintGrade {
-  if (v.coat === 3 || v.options?.includes("paint3")) return "tricoat";
+  if (v.coat === 3 || v.gloss === "matte") return "tricoat";
   if (v.colorKind === "solid") return "solid";
   if (v.colorKind === "metal" && /펄|pearl/i.test(v.colorName ?? ""))
     return "pearl";
@@ -45,7 +45,7 @@ export function gradeOf(v: PaintInfo): PaintGrade {
 }
 
 /** 한 줄 글: "스노우 화이트 펄 · 3코트 · 유광 · 메탈·펄" */
-export function paintText(v: PaintInfo & { gloss?: string | null }) {
+export function paintText(v: PaintInfo) {
   return [
     v.colorName,
     v.coat ? COATS[String(v.coat) as keyof typeof COATS] : null,
