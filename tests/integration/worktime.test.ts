@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { estimateLine, workDay, workOrder, workStep } from "@/db/schema";
+import { estimateLine, staffDocument, workDay, workOrder, workStep } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { customPeriod } from "@/modules/report/period";
 import { runReport } from "@/modules/report/run";
@@ -69,6 +69,30 @@ describe("작업시간 분석", () => {
     expect(proc.rows.map((x) => x.cells[0])).toEqual(expect.arrayContaining(["판금"]));
     const fc = s.body.charts!.find((c) => c.key === "forecast")!;
     expect(fc.cats.length).toBe(16);
+    // 인건비 대비 공임(대표 2026-12-20): 대표·회계만, 계약서 없으면 노란 줄
+    const pm = await runReport(db, { id: ids.manager, roles: ["plant_manager" as const] }, "worktime", p, "prev", at("2026-11-30T12:00:00")).catch(() => null);
+    if (pm) {
+      expect(pm.body.tables.some((t) => t.key === "cost")).toBe(false);
+      expect(pm.body.kpis.some((k) => k.key === "costHour")).toBe(false);
+    }
+    const noC = r.body.tables.find((t) => t.key === "cost")!;
+    expect(noC.rows[0]).toMatchObject({ tone: "warn" });
+    expect(noC.rows[0].cells[1]).toBeNull();
+    await db.insert(staffDocument).values({
+      docNo: "C-T-1",
+      userId: ids.tech1,
+      kind: "contract",
+      status: "signed",
+      terms: { startOn: "2026-01-01", endOn: "", payType: "hourly", basePay: 12000, workStart: "09:00", workEnd: "18:00", breakStart: "12:00", breakEnd: "13:00", workDays: [1, 2, 3, 4, 5], allowances: [] },
+    });
+    for (let i = 0; i < 5; i++) await db.insert(workDay).values({ userId: ids.tech1, day: `2026-11-1${i}`, inAt: at(`2026-11-1${i}T09:00:00`), outAt: at(`2026-11-1${i}T18:00:00`) });
+    const r2 = await runReport(db, owner, "worktime", p, "prev", at("2026-11-30T12:00:00"));
+    const ct = r2.body.tables.find((t) => t.key === "cost")!;
+    expect(ct.rows[0].cells[1]).toBe(12000);
+    expect(ct.rows[0].cells.length).toBe(ct.cols.length);
+    const ch = r2.body.kpis.find((k) => k.key === "costHour")!;
+    expect(ct.rows[0].cells[2]).toBeGreaterThan(0); // 정상 시간
+    expect(ch.value).toBeGreaterThanOrEqual(12000);
   });
 
   it("작업자 기준 작업 시간: 같은 사람이 같이 연 칸은 겹친 시간을 한 번만, 근무시간 대비는 100%를 넘지 않는다(대표 2026-12-20)", async () => {
