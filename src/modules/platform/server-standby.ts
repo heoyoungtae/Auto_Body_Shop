@@ -69,7 +69,7 @@ export function cleanStandby(x: unknown): StandbyAgent | null {
     sync = {
       at: iso(y.at),
       ok: b(y.ok),
-      message: s(y.message),
+      message: s(y.message, 400),
       ip: /^100\.[0-9.]{3,11}$/.test(String(y.ip ?? "")) ? String(y.ip) : "",
       filesAt: iso(y.filesAt),
       standby: v

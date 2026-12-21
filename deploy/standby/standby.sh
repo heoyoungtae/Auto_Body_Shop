@@ -49,6 +49,8 @@ init-db)
   P=$(sed -n 's/^STANDBY_REPL_PASSWORD=//p' "$BASE/primary.env" | tail -n 1)
   DBP=$(sed -n 's/^DB_PASSWORD=//p' "$BASE/primary.env" | tail -n 1)
   [[ "$H" =~ ^100\.[0-9.]+$ ]] && [ -n "$P" ] || die "집 서버 주소·복제 암호가 없습니다(집 서버에서 '집 서버 준비'를 다시)"
+  # 지우기 전에 집 데이터베이스 문에 닿는지부터 본다(닿지 않으면 있던 복제본을 그대로 둔다)
+  timeout 8 bash -c "exec 3<>/dev/tcp/$H/5432" 2>/dev/null || die "집 서버 데이터베이스 문(${H}:5432)에 닿지 못했습니다. 집 서버의 Tailscale 문이 닫혔거나 이 가상 PC 의 Tailscale 이 끊긴 상태입니다"
   git -C "$REPO" pull -q --ff-only 2>/dev/null
   umask 077
   printf 'DB_PASSWORD=%s\n' "$DBP" > "$D/.env"
@@ -64,7 +66,7 @@ init-db)
       gosu postgres pg_basebackup -d "host=$H port=5432 user='"$ROLE"' application_name='"$SLOT"'" -D "$DATA" -X stream -S '"$SLOT"' -R -c fast
       printf "primary_conninfo = '"'"'host=%s port=5432 user='"$ROLE"' password=%s application_name='"$SLOT"''"'"'\nprimary_slot_name = '"'"''"$SLOT"''"'"'\n" "$H" "$PGPASSWORD" >> "$DATA/postgresql.auto.conf"
       chown postgres:postgres "$DATA/postgresql.auto.conf"'; then
-    echo "$(date '+%F %R') 첫 복사 실패"; exit 1
+    echo "$(date '+%F %R') 첫 복사 실패(위 줄이 까닭)"; exit 1
   fi
   dc up -d db >/dev/null || { echo "$(date '+%F %R') 복제본을 켜지 못함"; exit 1; }
   for _ in $(seq 1 60); do
