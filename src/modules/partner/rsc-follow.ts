@@ -20,13 +20,13 @@ import { IMAGE_TYPES, sniffImage, storeFile } from "@/modules/platform/storage";
 import { completeWorkIfDone } from "@/modules/repair/work";
 import { RscError, RscLoginBlocked, RscShapeError, type RscDetail } from "./rsc";
 import { basisMode, fillOnly, fixPlan, pickRscCar, planFollow, type FixAct, type FollowStep } from "./rsc-follow-rules";
-import { cellKey, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
+import { cellKey, PART_TASKS, planFollowParts, RSC_TASK_KEY, rscNameOfProc, rscProc } from "@/modules/repair/parts-task";
 import { followBackfilled, followCache, followMissing, followOpts, followState, techbayRoIds, type FollowCache, type FollowOpts, type FollowState, type MissingCar } from "./rsc-follow-state";
 import { createHash } from "node:crypto";
 import { loadSync, workNow } from "./sync-timing";
 import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
-import { loadPartsTask, refreshCellStats, woPlan } from "@/modules/repair/parts-task-store";
+import { loadPartsTask, matchPlan, refreshCellStats, woPlan } from "@/modules/repair/parts-task-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems, warnPartLines } from "./rsc-pair";
 import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
@@ -237,6 +237,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     changed.push({ unlinked: `${x.part} ${x.process}`, local });
   }
   if (dead.length) await notifyRole(db, "plant_manager", `관제에서 ${car.plate} 차의 작업 ${dead.length}개가 지워졌습니다(${dead.map((x) => `${x.part ?? ""} ${x.process}`).join(", ").slice(0, 120)}). 우리 규칙 칸은 앱만으로 남겼습니다`, `rsc-dead-${car.woId}-${now.toISOString().slice(0, 10)}`, `/work/${car.woId}`);
+  const gone: { part: string | null; process: string; lineIds: string[] }[] = [];
   for (const id of drops) {
     const s = steps.find((x) => x.id === id)!;
     if (ptCfg.appOnly && ours(s)) {
@@ -247,6 +248,22 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     }
     await db.delete(workStep).where(eq(workStep.id, id));
     changed.push({ drop: `${s.part} ${s.process}` });
+    gone.push({ part: s.part, process: s.process, lineIds: s.lineIds });
+  }
+  // 지운 칸의 견적 줄이 다른 파츠로 옮겨 갔으면 그 파츠에 같은 작업 칸을 앱만으로 더한다(대표 2026-12-21 50도8376 "복원도 판금 칸을 만들어야",
+  // 소급 없이 이후부터: 이번 읽기에서 지운 칸의 줄이 다른 파츠로 간 것만). 관제에 그 작업이 있으면 아래 관제 읽기가 칸을 만든다
+  if (gone.some((g) => g.lineIds.length)) {
+    const now2 = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
+    const p2 = await woPlan(db, { id: car.woId, ro: car.roId }, ptCfg, now2, rscParts);
+    if (p2) {
+      const add = matchPlan(p2, now2).missing.filter(
+        (c) => c.part && PART_TASKS.includes(c.process) && gone.some((g) => g.process === c.process && cellKey(g.part, "") !== cellKey(c.part, "") && g.lineIds.some((l) => c.lineIds.includes(l))) && (c.rscPart == null || !tasks.some((t) => t.partId === c.rscPart && RSC_TASK_KEY[t.name] === c.process)),
+      );
+      for (const c of add) {
+        await db.insert(workStep).values({ workOrderId: car.woId, seq: ++seq, process: c.process, part: c.part, lineIds: c.lineIds, stdMinutes: c.stdMinutes, rscLocal: true });
+        changed.push({ moved: `${c.part} ${c.process}`, local: true });
+      }
+    }
   }
   // 관제에 없는 부품 칸(견적 승인 때 저절로 시작, 도착 전): 지우지 않고 앱만 칸으로(관제로 안 보냄, 태블릿에서 우리 앱에만 끝 기록. 대표 2026-12-21)
   for (const id of plan.parks) {
