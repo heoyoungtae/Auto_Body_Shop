@@ -107,6 +107,11 @@ describe("스크립트 안전장치", () => {
     for (const l of bg) expect(l).toMatch(/9>&- &\s*$/);
     expect(home).toMatch(/main\(\) \{\nexec 9>&-/);
   });
+  it("사진을 다 보낸 뒤 대기 서버 상태를 다시 읽어 '대기 서버에 n'이 보내기 전 값으로 남지 않는다", () => {
+    const s = home.slice(home.indexOf("\nsync)"), home.indexOf("\nwatch)"));
+    const after = s.slice(s.indexOf('date -u +%FT%TZ > "$STATE/standby-files-at"'));
+    expect(after.slice(0, 400)).toMatch(/standby\.sh state/);
+  });
   it("두 스크립트 모두 도는 중 바뀌어도 엉키지 않게 main 으로 감싼다", () => {
     for (const t of [home, vm]) expect(t).toMatch(/\nmain "\$@"; exit \$\?\n$/);
   });
