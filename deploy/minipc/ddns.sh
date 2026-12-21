@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 [ "${DIRECT:-}" = 1 ] || exit 0
+# 사무실 대기 서버가 넘겨받은 뒤(대표 2026-12-21 2단계)에는 앱 주소를 집으로 되돌리지 않는다
+[ -f /etc/abs-not-owner ] && exit 0
 . ./minipc/cf.sh
 log() { echo "$(TZ=Asia/Seoul date '+%F %R') $*"; }
 # 마지막 확인 결과 한 줄(대표 2026-12-07: 서버 화면에 '마지막 확인 ○시 ○분 정상'). 기록(ddns.log)에는 바뀜·실패만 남기고,

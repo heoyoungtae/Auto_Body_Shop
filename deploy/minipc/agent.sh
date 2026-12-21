@@ -20,6 +20,22 @@ URL="${APP_INTERNAL_URL:-http://127.0.0.1:3000}/api/server-agent"
 STATE="$HOME/.server-agent"
 mkdir -p "$STATE"
 
+# 사무실 대기 서버가 넘겨받았으면(대표 2026-12-21 2단계) 이 PC 는 주인이 아니다. 앱·밤 작업·관문·터널을 열지 않고 아무것도 하지 않는다.
+# 표시: /etc/abs-not-owner(넘길 때 적음) 또는 클라우드플레어 DNS 의 _abs-owner.<앱 주소> 글이 office(집이 꺼진 동안 사무실이 넘겨받은 경우).
+# 다시 주인이 되는 것은 '돌아오기'뿐이다(이 파일을 지움)
+fence() {
+  if [ -n "$(docker compose ps -q --status running app jobs caddy tunnel 2>/dev/null)" ]; then
+    docker compose stop app jobs caddy tunnel >/dev/null 2>&1
+    echo "$(TZ=Asia/Seoul date '+%F %R') 사무실 대기 서버가 주인이라 이 PC 의 앱을 멈춤" >> "$HOME/standby.log"
+  fi
+  pkill -f 'standby-primary\.sh (sync|watch)' 2>/dev/null
+}
+if [ -f /etc/abs-not-owner ]; then fence; return 0; fi
+if [ -n "${SITE_HOST:-}" ] && [ "${SITE_HOST}" != localhost ]; then
+  own=$(curl -fsS -m 8 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=_abs-owner.$SITE_HOST&type=TXT" 2>/dev/null | jq -r '[.Answer[]? | select(.type == 16) | .data][0] // ""' 2>/dev/null | tr -d '"')
+  case "$own" in office*) echo "$own" > /etc/abs-not-owner; fence; return 0 ;; esac
+fi
+
 # a..b 사이에 병합된 변경: [{pr, title, label}] (병합 커밋 본문 첫 줄 = PR 제목, label = 날짜 버전). 40개까지
 changes() {
   local labels
@@ -460,6 +476,23 @@ if [ "$(jq -r '.standbyGo // false' <<<"${res:-null}" 2>/dev/null)" = true ]; th
   sb=$(bash "$DEPLOY/minipc/standby-primary.sh" status 2>/dev/null); jq -e 'type == "object"' <<<"$sb" >/dev/null 2>&1 || sb='{}'
   for i in 1 2 3 4 5 6; do
     post "$(jq -nc --argjson ok "$([ "$rc" = 0 ] && echo true || echo false)" --argjson login "$([ "$rc" = 2 ] && echo true || echo false)" --arg m "${sline:-끝남(코드 $rc)}" --argjson sb "$sb" '{standby:$sb, standbyResult:{ok:$ok,login:$login,message:$m}}')" >/dev/null && break
+    sleep 10
+  done
+  return 0
+fi
+
+# 사무실로 넘기기(대표 2026-12-21 2단계): 앱 설정 › 서버 › 대기 서버의 단추. 집 앱을 멈추고 마지막 기록까지 보낸 뒤 사무실이 넘겨받는다.
+# 성공하면 이 PC 의 앱은 멈춘 채로 있고(결과는 사무실 앱 화면에 남음), 사무실이 넘겨받지 않으면 집 앱을 다시 열고 까닭을 알린다
+if [ "$(jq -r '.handoverGo // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
+  echo "$(TZ=Asia/Seoul date '+%F %R') 앱 설정에서 사무실로 넘기기" >> "$HOME/standby.log"
+  hstart=$(wc -l < "$HOME/standby.log")
+  timeout 1800 bash "$DEPLOY/minipc/standby-primary.sh" handover >> "$HOME/standby.log" 2>&1; rc=$?
+  hline=$(tail -n +$((hstart + 1)) "$HOME/standby.log" | grep -E '✔|✘' | tail -n 1 | sed -E 's/^[0-9-]+ [0-9:]+ //; s/^[✔✘] *//')
+  [ "$rc" = 124 ] && hline="시간이 너무 오래 걸려 멈췄습니다"
+  if [ -f /etc/abs-not-owner ]; then return 0; fi
+  # 넘기지 않았으면 집 앱이 다시 열린다. 열릴 때까지 기다렸다가 까닭을 알린다
+  for i in $(seq 1 30); do
+    post "$(jq -nc --arg m "${hline:-끝남(코드 $rc)}" '{handoverResult:{ok:false,message:$m}}')" >/dev/null && break
     sleep 10
   done
   return 0

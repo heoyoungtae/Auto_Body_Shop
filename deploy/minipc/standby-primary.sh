@@ -6,6 +6,8 @@
 #             데이터베이스 첫 복사가 안 됐거나 끊겨 못 따라잡으면 통째 다시 복사를 시킨다
 #   watch   : 바로 보내기(agent.sh 가 첫 사진 복사 뒤 띄워 둠). 파일 보관함·서버 설정을 지켜보다 새로 생기거나 바뀐 것만
 #             몇 초 안에 보낸다. 놓친 것은 5분마다 하는 sync 가 채운다
+#   handover: 앱 설정 › 서버 › 대기 서버의 '사무실로 넘기기' 단추(대표 2026-12-21 2단계). 집이 살아 있을 때(UPS 정전 등)
+#             집 앱을 먼저 멈추고 마지막 사진·기록까지 보낸 뒤 사무실이 넘겨받는다(잃는 것 없음). 넘긴 뒤 이 PC 는 앱을 열지 않는다(/etc/abs-not-owner)
 #   status  : 앱에 알릴 상태 한 줄(JSON)
 # 원칙: 집이 주인이다. 대기 서버는 받기만 한다. 사진은 보내기만 하고 대기 서버에서 지우지 않는다(집에서 실수로 지워도 남게).
 set -uo pipefail
@@ -86,6 +88,7 @@ prepare)
 
 sync)
   [ -f "$STATE/standby-ready" ] || return 0
+  [ -f /etc/abs-not-owner ] && return 0   # 사무실이 넘겨받은 뒤에는 보내지 않는다
   exec 8>/run/abs-standby-sync.lock
   flock -n 8 || return 0
   out() { jq -nc --arg at "$(date -u +%FT%TZ)" --argjson ok "$1" --arg m "$2" --arg host "${SIP:-}" --argjson st "${VMST:-null}" --arg filesAt "$(cat "$STATE/standby-files-at" 2>/dev/null)" \
@@ -96,11 +99,20 @@ sync)
   [ "$(jq -r '.Online' <<<"$p")" = true ] || { out false "사무실 대기 서버가 꺼져 있거나 인터넷이 끊겼습니다"; return 0; }
   VMST=$(T=30 sshs "bash /opt/abs-standby/standby.sh state" 2>/dev/null | jq -c 'if type == "object" then . else empty end' 2>/dev/null)
   [ -n "$VMST" ] || { VMST=null; out false "사무실 대기 서버에 들어가지 못했습니다(설치 명령의 열쇠가 맞는지 확인)"; return 0; }
+  # 사무실이 이미 넘겨받았으면(집이 끊긴 동안 대표가 넘겨받기를 누름) 이 PC 는 더 이상 주인이 아니다
+  if [ "$(jq -r '.owner // ""' <<<"$VMST")" = office ]; then
+    echo "office $(date -u +%FT%TZ) 대기 서버가 넘겨받음" > /etc/abs-not-owner
+    out false "사무실 대기 서버가 넘겨받았습니다. 이 PC 는 앱을 열지 않습니다"; return 0
+  fi
   # 0) 대기 서버 스크립트를 집 버전에 맞춰 새로 받기(집 버전이 바뀐 뒤 한 번). 고친 내용이 사무실 쪽에도 저절로 들어가게
   vm_mark="$STATE/standby-vm-upd-$(git rev-parse --short=7 HEAD 2>/dev/null)"
   if [ ! -f "$vm_mark" ] && T=120 sshs "git -C /opt/abs-standby/repo pull -q --ff-only && install -m 700 /opt/abs-standby/repo/deploy/standby/standby.sh /opt/abs-standby/standby.sh" >/dev/null 2>&1; then
     rm -f "$STATE"/standby-vm-upd-*; touch "$vm_mark"
+    # 1분 점검(집이 멈추면 대표에게 문자)·대기 서버 화면(넘겨받기)을 깔거나 새로 고친다
+    T=120 sshs "bash /opt/abs-standby/standby.sh setup" >/dev/null 2>&1
   fi
+  # 넘겨받을 때 바로 쓰게 집과 같은 버전의 앱 이미지를 대기 서버에서 미리 만든다(이미 있으면 아무것도 안 함, 뒤에서 돎)
+  T=20 sshs "setsid nohup bash /opt/abs-standby/standby.sh build >> /opt/abs-standby/build.log 2>&1 < /dev/null &" >/dev/null 2>&1
   # 복제 암호가 서버 설정에 없으면(처음 준비 때 적히지 않은 경우) 새로 만들어 적고 복제 계정 암호도 맞춘다
   if [ -z "${STANDBY_REPL_PASSWORD:-}" ]; then
     STANDBY_REPL_PASSWORD=$(openssl rand -hex 24)
@@ -214,8 +226,52 @@ watch)
     flock -u 8
     wout; last=$SECONDS
     [ -f "$STATE/standby-ready" ] || break
+    [ -f /etc/abs-not-owner ] && break
   done
   log "바로 보내기 멈춤(5분 점검은 그대로, 1분 안에 다시 시작)"
+  ;;
+
+handover)
+  # 사무실로 넘기기(집이 살아 있을 때). 순서: 확인 → 집 앱 멈춤 → 마지막 사진·설정 보냄 → 마지막 기록 위치 → 사무실이 그 위치까지 받은 뒤 넘겨받음
+  [ -f "$STATE/standby-ready" ] || { log "✘ 집 서버 준비가 아직 안 됐습니다"; return 3; }
+  [ -f /etc/abs-not-owner ] && { log "✘ 이미 사무실 대기 서버가 주인입니다"; return 3; }
+  exec 8>/run/abs-standby-sync.lock
+  flock -w 120 8 || { log "✘ 사진 보내기가 끝나지 않아 넘기지 못했습니다(몇 분 뒤 다시)"; return 3; }
+  p=$(peer); SIP=$(jq -r '.TailscaleIPs[0] // ""' <<<"${p:-null}" 2>/dev/null)
+  [ -n "$SIP" ] && [ "$(jq -r '.Online' <<<"$p")" = true ] || { log "✘ 사무실 대기 서버가 꺼져 있거나 인터넷이 끊겼습니다"; return 3; }
+  VMST=$(T=30 sshs "bash /opt/abs-standby/standby.sh state" 2>/dev/null | jq -c 'if type == "object" then . else empty end' 2>/dev/null)
+  [ -n "$VMST" ] || { log "✘ 사무실 대기 서버에 들어가지 못했습니다"; return 3; }
+  [ "$(jq -r .db <<<"$VMST")" = streaming ] || { log "✘ 사무실 데이터베이스가 실시간으로 따라오고 있지 않습니다($(jq -r .db <<<"$VMST"))"; return 3; }
+  here=$(git rev-parse --short=7 HEAD 2>/dev/null)
+  [ "$(jq -r .app <<<"$VMST")" = "$here" ] || { log "✘ 사무실 앱(버전 $here)을 아직 만드는 중입니다. 10~20분 뒤 다시 누르세요"; return 3; }
+  log "사무실로 넘기기 시작: 집 앱 멈춤"
+  restart_home() {
+    docker compose up -d app jobs >/dev/null 2>&1
+    if [ "${DIRECT:-}" = 1 ]; then docker compose up -d caddy >/dev/null 2>&1; elif grep -q '^TUNNEL_TOKEN=.\+' .env; then docker compose up -d tunnel >/dev/null 2>&1; fi
+  }
+  docker compose stop app jobs caddy tunnel >/dev/null 2>&1
+  # 마지막 사진·첨부 파일·서버 설정(바뀐 것만, 몇 초)
+  push_env "" || { restart_home; log "✘ 서버 설정을 보내지 못해 그만두고 집 앱을 다시 열었습니다"; return 3; }
+  src=$(files_src); dst=$(jq -r '.filesPath // ""' <<<"$VMST")
+  if [ -n "$src" ] && [ -n "$dst" ]; then
+    timeout 20m rsync -a --numeric-ids --partial -e "$(rsh)" "$src/" "root@$SIP:$dst/" 2>> "$STATE/standby-init.log" \
+      || { restart_home; log "✘ 마지막 사진을 보내지 못해 그만두고 집 앱을 다시 열었습니다"; return 3; }
+  fi
+  psqlc "CHECKPOINT" >/dev/null
+  lsn=$(psqlc "SELECT pg_current_wal_lsn()")
+  [[ "$lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]] || { restart_home; log "✘ 데이터베이스 기록 위치를 읽지 못해 그만두고 집 앱을 다시 열었습니다"; return 3; }
+  log "마지막 기록 위치 $lsn, 사무실이 넘겨받는 중"
+  T=1200 sshs "bash /opt/abs-standby/standby.sh takeover $lsn" >> "$STATE/standby-init.log" 2>&1; rc=$?
+  tk=$(T=30 sshs "cat /opt/abs-standby/takeover.json" 2>/dev/null | jq -r '.message // ""' 2>/dev/null)
+  if [ "$rc" = 3 ]; then
+    restart_home; log "✘ 사무실이 넘겨받지 않아 집 앱을 다시 열었습니다: ${tk:-까닭 모름}"; return 3
+  fi
+  # 사무실 데이터베이스가 주인이 된 뒤다(rc 0 또는 1). 이 PC 는 다시 열지 않는다
+  echo "office $(date -u +%FT%TZ) 앱 설정에서 넘김" > /etc/abs-not-owner
+  pkill -f 'standby-primary\.sh watch' 2>/dev/null
+  if [ "$rc" = 0 ]; then log "✔ ${tk:-사무실로 넘겼습니다}"; return 0; fi
+  log "✘ 사무실이 넘겨받다 멈췄습니다: ${tk:-까닭 모름}. 사무실 PC 브라우저로 http://192.168.77.10:8088 을 열어 '넘겨받기'를 다시 누르세요"
+  return 1
   ;;
 
 status)

@@ -339,7 +339,8 @@ export async function saveSms(
   );
 }
 
-async function smsRuntime(db: Db) {
+/** 문자 공급사·발신번호(비밀 키 풀어서). 대기 서버 알림(owner-alert.ts)도 쓴다 */
+export async function smsRuntime(db: Db) {
   const { data, secrets } = await load(db, "sms");
   return {
     id: data.provider,

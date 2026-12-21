@@ -1,6 +1,8 @@
 # 사무실 대기 서버(대표 2026-12-21, standby/standby.sh 가 씀). 평소에는 데이터베이스 복제본 하나만 돈다(받기만 함, 고치기 불가).
-# 사진은 집 미니 PC 가 files 볼륨으로 보내 준다. 앱·관문·밤 작업·테크베이 동기화는 여기서 돌리지 않는다(두 곳이 같은 일을 두 번 하지 않게).
+# 사진은 집 미니 PC 가 files 볼륨으로 보내 준다. 앱·밤 작업·터널은 평소에 돌리지 않는다(두 곳이 같은 일을 두 번 하지 않게).
+# 넘겨받을 때(standby.sh takeover)만 'takeover' 묶음으로 앱(미리 만들어 둔 이미지)·밤 작업·클라우드플레어 터널을 켠다.
 # 볼륨 이름(deploy_db·deploy_files)은 집 미니 PC(compose.minipc.yml)와 같다. 넘겨받을 때 같은 볼륨으로 앱을 띄운다.
+# 값은 넘겨받을 때 집 서버 설정(primary.env)으로 만든 .env 에서 읽는다.
 x-logging: &log
   driver: json-file
   options:
@@ -24,6 +26,77 @@ services:
       test: ["CMD-SHELL", "pg_isready -U shop"]
       interval: 5s
       retries: 20
+
+  # 넘겨받은 뒤에만 켠다. 값은 집 미니 PC(compose.minipc.yml)와 같고, 다른 것만:
+  #  - 밖에서는 클라우드플레어 터널로만 들어온다(TRUST_CF_IP=1, 실제 접속 주소는 클라우드플레어가 넣어 줌)
+  #  - 바이러스 검사 칸은 두지 않는다(메모리가 모자람). 그동안 올라온 파일은 집으로 돌아간 뒤 밤 검사가 본다
+  #  - 집 내부망 값(SERVER_LAN_CIDR)은 쓰지 않는다
+  app:
+    image: auto-body-shop-app:latest
+    profiles: ["takeover"]
+    restart: unless-stopped
+    logging: *log
+    environment:
+      DATABASE_URL: postgres://shop:${DB_PASSWORD:-standby}@db:5432/shop
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+      SENSITIVE_ENCRYPTION_KEY: ${SENSITIVE_ENCRYPTION_KEY:-}
+      JOBS_TOKEN: ${JOBS_TOKEN:-}
+      APP_URL: ${APP_URL:-}
+      HOMEPAGE_HOST: ${HOMEPAGE_HOST:-}
+      TRUST_CF_IP: "1"
+      SERVER_ON_SITE: ${SERVER_ON_SITE:-}
+      SERVER_LAN_CIDR: ""
+      DEMO_SEED: ""
+      INIT_OWNER_LOGIN: ""
+      INIT_OWNER_PASSWORD: ""
+      INIT_OWNER_NAME: ""
+      CLAMAV_HOST: ""
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - files:/data/files
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # 집 미니 PC 와 같은 터널 토큰(TUNNEL_TOKEN)을 쓴다. 클라우드플레어 화면의 터널 공개 주소가 app:3000 으로 되어 있어 그대로 이 앱에 닿는다
+  # 집이 멈췄을 때(standby.sh tick, 넘겨받기 전)는 'notice' 묶음으로 안내 화면(아래 notice)을 같은 이름 app 으로 내보낸다
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["takeover", "notice"]
+    restart: unless-stopped
+    logging: *log
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
+  # 안내 화면: 터널이 찾는 이름(app:3000)으로 대기 서버 화면(console.py, 이 가상 PC 의 8088)을 그대로 넘긴다.
+  # 직원에게는 '서버 점검 중', 대표는 여기서 대표 아이디·비밀번호로 넘겨받기를 누른다. 넘겨받으면 진짜 앱으로 바뀐다
+  notice:
+    image: caddy:2
+    profiles: ["notice"]
+    restart: unless-stopped
+    logging: *log
+    command: caddy reverse-proxy --from :3000 --to host.docker.internal:8088
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      default:
+        aliases: [app]
+
+  jobs:
+    image: curlimages/curl:8.10.1
+    profiles: ["takeover"]
+    restart: unless-stopped
+    logging: *log
+    environment:
+      JOBS_TOKEN: ${JOBS_TOKEN:-}
+      TZ: KST-9
+    volumes:
+      - ./jobs.sh:/jobs.sh:ro
+    entrypoint: ["sh", "/jobs.sh"]
+    depends_on:
+      - app
 
 volumes:
   db:

@@ -471,7 +471,7 @@ function cleanEvent(x: unknown): UpdateEvent | null {
  *  돌려주는 update=true 면 agent 가 update.sh 를 돌린다(요청은 가져간 것으로 표시) */
 export async function agentReport(
   db: Db,
-  body: { status?: Record<string, unknown>; rollbackResult?: { ok?: unknown; to?: unknown; message?: unknown }; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown }; vaultResult?: unknown; rebootResult?: unknown; standby?: unknown; standbyResult?: unknown },
+  body: { status?: Record<string, unknown>; rollbackResult?: { ok?: unknown; to?: unknown; message?: unknown }; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown }; vaultResult?: unknown; rebootResult?: unknown; standby?: unknown; standbyResult?: unknown; handoverResult?: unknown },
   now = new Date(),
 ) {
   // 짧은 확인(대표 2026-11-20 "1분 기다림이 왜 필요한가"): 미니 PC 가 1분 사이사이 5초마다 올리기 요청만 묻는다.

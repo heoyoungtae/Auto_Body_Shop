@@ -6,7 +6,7 @@ import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, serverOp
 import { allowIp, blockIpManually, disallowIp, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
 import { requestReboot } from "@/modules/platform/server-reboot";
-import { requestStandbyPrepare } from "@/modules/platform/server-standby";
+import { requestStandbyHandover, requestStandbyPrepare, setStandbyDownMin } from "@/modules/platform/server-standby";
 import { issueDevKey, revokeDevKey } from "@/modules/platform/dev-access";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
@@ -207,4 +207,29 @@ export async function requestStandbyAction() {
     redirect(errorUrl("/settings/server#standby", userMessage(e)));
   }
   redirect("/settings/server#standby");
+}
+
+// 사무실로 넘기기(대표 2026-12-21 2단계): 앱 비밀번호를 다시 넣는다. 미니 PC 가 5초 안에 받아 가 집 앱을 멈추고 사무실이 넘겨받는다
+export async function requestHandoverAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  const db = await getDb();
+  try {
+    const v = await serverOpsView(db);
+    await requestStandbyHandover(db, user, String(form.get("appPassword") ?? ""), v.status?.version ?? "");
+  } catch (e) {
+    if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
+    redirect(errorUrl("/settings/server#standby", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#standby", "넘기기를 요청했습니다. 몇 초 뒤 집 앱이 멈추고 1~3분 뒤 사무실 서버로 다시 열립니다"));
+}
+
+// 끊김 판단 시간(분): 집이 이만큼 응답 없으면 앱 주소를 대기 서버 안내 화면으로
+export async function setStandbyDownMinAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  try {
+    await setStandbyDownMin(await getDb(), user, Number(form.get("downMin")));
+  } catch (e) {
+    redirect(errorUrl("/settings/server#standby", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#standby", "끊김 판단 시간을 바꿨습니다"));
 }

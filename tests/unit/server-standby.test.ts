@@ -1,7 +1,7 @@
 // 사무실 대기 서버(대표 2026-12-21): 서버가 알려 온 상태 읽기·한눈 상태·스크립트 안전장치
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cleanStandby, installCommand, standbyHealth, type Replication } from "@/modules/platform/server-standby";
+import { cleanStandby, handoverBlock, installCommand, standbyHealth, type Replication } from "@/modules/platform/server-standby";
 
 const KEY = `ssh-ed25519 ${"A".repeat(68)} abs-server-to-standby`;
 const now = Date.parse("2026-12-21T12:00:00Z");
@@ -69,10 +69,19 @@ describe("스크립트 안전장치", () => {
   it("대기 서버는 집 열쇠를 Tailscale 주소에서만, 포트 넘기기 없이 받는다", () => {
     expect(vm).toMatch(/from=\\"100\.64\.0\.0\/10\\",no-agent-forwarding,no-X11-forwarding,no-port-forwarding,no-pty/);
   });
-  it("대기 서버는 데이터베이스만 띄우고 앱·관문·밤 작업은 띄우지 않는다", () => {
+  it("대기 서버는 평소 데이터베이스만 띄우고, 앱·터널·안내 화면은 넘겨받을 때(profiles)만 켠다", () => {
     const sb = readFileSync("deploy/compose.standby.yml", "utf8");
     expect(sb).toMatch(/^ {2}db:$/m);
-    expect(sb).not.toMatch(/^ {2}(app|caddy|jobs|tunnel|clamav):$/m);
+    expect(sb).not.toMatch(/^ {2}(caddy|clamav):$/m);
+    const blocks = sb.split(/\n(?= {2}[a-z]+:\n)/);
+    for (const name of ["app", "jobs", "tunnel", "notice"]) {
+      const b = blocks.find((x) => x.startsWith(`  ${name}:`));
+      expect(b, name).toBeTruthy();
+      expect(b, name).toMatch(/profiles:/);
+    }
+    const notice = blocks.find((x) => x.startsWith("  notice:")) ?? "";
+    expect(notice).toMatch(/aliases: \[app\]/);
+    expect(notice).toMatch(/127\.0\.0\.1|host\.docker\.internal:8088/);
   });
   it("사무실 PC 가 와이파이뿐이어도 되게 가상 PC 는 이 PC 안쪽 NAT 고정 주소를 쓴다(공유기에 바로 붙이지 않음)", () => {
     const ps = readFileSync("deploy/standby/new-vm.ps1", "utf8");
@@ -114,5 +123,62 @@ describe("스크립트 안전장치", () => {
   });
   it("두 스크립트 모두 도는 중 바뀌어도 엉키지 않게 main 으로 감싼다", () => {
     for (const t of [home, vm]) expect(t).toMatch(/\nmain "\$@"; exit \$\?\n$/);
+  });
+});
+
+describe("넘기기·넘겨받기", () => {
+  const home = readFileSync("deploy/minipc/standby-primary.sh", "utf8");
+  const vm = readFileSync("deploy/standby/standby.sh", "utf8");
+  const agent = readFileSync("deploy/minipc/agent.sh", "utf8");
+  const ready = (app: string, extra: Record<string, unknown> = {}) => {
+    const a = cleanStandby({ ready: true, ts: { installed: true, state: "Running", ip: "100.101.2.3" }, pubKey: KEY, sync: { at: ago(1), ok: true, message: "", standby: { db: "streaming", app, ...extra } } });
+    return a ? { ...a, at: ago(1) } : null;
+  };
+  it("사무실 앱이 집과 같은 버전으로 준비되고 복제가 살아 있을 때만 넘길 수 있다", () => {
+    expect(handoverBlock({ agent: ready("abc1234") }, rep(), "abc1234")).toBe("");
+    expect(handoverBlock({ agent: ready("abc1234") }, rep(), "def5678")).toMatch(/준비되지 않았/);
+    expect(handoverBlock({ agent: ready("abc1234", { building: true }) }, rep(), "def5678")).toMatch(/만드는 중/);
+    expect(handoverBlock({ agent: ready("abc1234") }, rep("catchup"), "abc1234")).toMatch(/실시간으로 복제/);
+    expect(handoverBlock({ agent: ready("abc1234"), owner: { who: "office", at: ago(1), how: "home" } }, rep(), "abc1234")).toMatch(/이미/);
+    expect(handoverBlock({ agent: null }, rep(), "abc1234")).toMatch(/준비하지 않았/);
+  });
+  it("대기 서버가 알린 사무실 앱·주인·넘겨받기 결과를 읽는다", () => {
+    const a = ready("abc1234", { owner: "office", building: false, takeover: { at: ago(1), ok: false, running: false, message: "터널이 붙지 않음" } });
+    expect(a?.sync?.standby?.app).toBe("abc1234");
+    expect(a?.sync?.standby?.owner).toBe("office");
+    expect(a?.sync?.standby?.takeover?.message).toBe("터널이 붙지 않음");
+    expect(ready("abc; rm -rf /")?.sync?.standby?.app).toBe("");
+  });
+  it("넘겨받기는 승격 전에 버전·열쇠를 확인하고, 승격 뒤에야 주인 표시를 적는다", () => {
+    const t = vm.slice(vm.indexOf("\ntakeover)"), vm.indexOf("\ntick)"));
+    const promote = t.indexOf("pg_promote");
+    expect(promote).toBeGreaterThan(0);
+    expect(t.indexOf("app-built")).toBeLessThan(promote);
+    expect(t.indexOf("refuse")).toBeLessThan(promote);
+    expect(t.indexOf('> "$BASE/owner"')).toBeGreaterThan(promote);
+    expect(t.indexOf("rm -sf notice")).toBeLessThan(t.indexOf("up -d app jobs tunnel"));
+    expect(t.indexOf("dns_owner_office")).toBeLessThan(t.indexOf("dns_to_tunnel"));
+  });
+  it("집이 멈추면 정해 둔 분(설정, 1~60) 뒤 안내 화면만 열고, 넘겨받기는 대표 확인 뒤에만", () => {
+    const k = vm.slice(vm.indexOf("\ntick)"));
+    expect(k).toMatch(/downMin/);
+    expect(k).toMatch(/--profile notice up -d notice tunnel/);
+    expect(k).not.toMatch(/pg_promote|standby\.sh takeover/);
+  });
+  it("집 서버는 주인이 아니면 앱을 켜지 않는다(agent 맨 앞·새 버전 올리기·DDNS)", () => {
+    expect(agent.indexOf("if [ -f /etc/abs-not-owner ]; then fence")).toBeGreaterThan(0);
+    expect(agent.indexOf("if [ -f /etc/abs-not-owner ]; then fence")).toBeLessThan(agent.indexOf("cdn-cgi/trace"));
+    expect(agent).toMatch(/_abs-owner\.\$SITE_HOST/);
+    const up = readFileSync("deploy/minipc/update.sh", "utf8");
+    const guard = up.indexOf("/etc/abs-not-owner");
+    expect(guard).toBeGreaterThan(up.indexOf('g reset -q --hard "$new"'));
+    expect(guard).toBeLessThan(up.indexOf("up -d"));
+    expect(readFileSync("deploy/minipc/ddns.sh", "utf8")).toMatch(/abs-not-owner.*exit 0/);
+  });
+  it("앱에서 넘길 때는 집 앱을 먼저 멈추고 마지막 기록 위치까지 따라온 뒤 넘기며, 사무실이 거절하면 집 앱을 다시 켠다", () => {
+    const h = home.slice(home.indexOf("\nhandover)"));
+    expect(h.indexOf("stop app jobs caddy tunnel")).toBeLessThan(h.indexOf("CHECKPOINT"));
+    expect(h.indexOf("pg_current_wal_lsn")).toBeLessThan(h.indexOf("standby.sh takeover"));
+    expect(h).toMatch(/3\)[^\n]*restart_home|restart_home[^\n]*\n?[^\n]*return 3/);
   });
 });

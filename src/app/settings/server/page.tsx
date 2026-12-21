@@ -5,14 +5,14 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, requestHandoverAction, setStandbyDownMinAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
 import { loadPolicy } from "@/modules/platform/policy";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
 import { DevKeyIssue } from "./_dev-key";
 import { DEV_MAX_DAYS, devKeysView } from "@/modules/platform/dev-access";
 import { rebootView } from "@/modules/platform/server-reboot";
-import { standbyView } from "@/modules/platform/server-standby";
+import { DOWN_MIN_RANGE, standbyView } from "@/modules/platform/server-standby";
 import { CopyButton } from "@/app/money/bank/copy-button";
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
@@ -82,7 +82,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const st = v.status;
   const vault = owner ? await vaultView(db, st?.vault ?? null) : null;
   const reboot = owner ? await rebootView(db) : null;
-  const standby = owner ? await standbyView(db) : null;
+  const standby = owner ? await standbyView(db, Date.now(), st?.version ?? "") : null;
   const devKeys = owner ? await devKeysView(db) : null;
   const tr = v.traffic;
   const now = Date.now();
@@ -472,7 +472,12 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
         {owner && standby && (
           <Card id="standby" title="사무실 대기 서버" help={{ kind: "panel", id: "server.standby" }}>
             <div className="space-y-3 text-sm">
-              <AutoRefresh active={standby.waiting || standby.running || !!standby.agent?.ready} every={standby.waiting || standby.running || standby.health === "setup" ? 15_000 : 60_000} />
+              <AutoRefresh active={standby.waiting || standby.running || standby.handoverWaiting || standby.handoverRunning || !!standby.agent?.ready} every={standby.waiting || standby.running || standby.handoverWaiting || standby.handoverRunning || standby.health === "setup" ? 15_000 : 60_000} />
+              {standby.owner && (
+                <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2">
+                  지금은 <b>사무실 대기 서버</b>가 앱을 열고 있습니다({fmtTime(standby.owner.at)}부터, {standby.owner.how === "home" ? "앱에서 넘김" : "집 서버가 멈춰 대기 서버 화면에서 넘겨받음"}). 집 미니 PC 는 다시 켜져도 앱을 열지 않습니다. 위 &apos;서버 소식&apos;·새 버전 칸은 집 미니 PC 이야기라 멈춰 보입니다.
+                </p>
+              )}
               <p className="flex flex-wrap items-center gap-2">
                 <Badge tone={standby.health === "ok" ? "ok" : standby.health === "warn" || standby.health === "setup" ? "warn" : standby.health === "down" ? "danger" : "neutral"}>{standby.text}</Badge>
                 {standby.agent?.ts.ip && <span className="text-xs text-[var(--muted)]">집 서버 Tailscale {standby.agent.ts.ip}</span>}
@@ -527,9 +532,41 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                       ? [standby.agent.sync.standby.host, standby.agent.sync.ip, standby.agent.sync.standby.disk && `디스크 ${standby.agent.sync.standby.disk}`, standby.agent.sync.standby.memory && `메모리 ${standby.agent.sync.standby.memory}`].filter(Boolean).join(" · ")
                       : "아직 못 찾음"}
                   </dd>
+                  <dt className="text-[var(--muted)]">사무실 앱</dt>
+                  <dd>{standbyAppText(standby.agent, st?.version ?? "")}</dd>
                   <dt className="text-[var(--muted)]">마지막 확인</dt>
                   <dd>{standby.agent.sync?.at ? `${fmtTime(standby.agent.sync.at)} · ${standby.agent.sync.ok ? "정상" : standby.agent.sync.message}` : "-"}</dd>
                 </dl>
+              )}
+              {standby.agent?.ready && !standby.owner && (
+                <>
+                  <form action={setStandbyDownMinAction} className="flex flex-wrap items-end gap-2">
+                    <NumberField help="server.standbyDownMin" name="downMin" required defaultValue={standby.downMin} unit="분" min={DOWN_MIN_RANGE[0]} max={DOWN_MIN_RANGE[1]} />
+                    <SubmitButton variant="secondary">바꾸기</SubmitButton>
+                  </form>
+                  <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                    <p className="font-semibold">사무실로 넘기기</p>
+                    {standby.handoverWaiting && <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">요청함: 몇 초 안에 집 앱이 멈추고 사무실 서버가 넘겨받습니다.</p>}
+                    {standby.handoverRunning && <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">넘기는 중입니다. 1~3분 뒤 같은 주소로 사무실 서버가 열립니다(그동안 이 화면도 열리지 않을 수 있음).</p>}
+                    {standby.handoverResult && !standby.handoverRunning && (
+                      <p>
+                        마지막 넘기기 {fmtTime(standby.handoverResult.at)}: <Badge tone="danger">넘기지 않음</Badge> {standby.handoverResult.message}
+                      </p>
+                    )}
+                    {!standby.handoverWaiting && !standby.handoverRunning && (
+                      standby.handoverBlock ? (
+                        <p className="text-[var(--muted)]">지금은 넘길 수 없습니다: {standby.handoverBlock}</p>
+                      ) : (
+                        <form action={requestHandoverAction} className="space-y-2">
+                          <PasswordField help="server.handoverPassword" name="appPassword" required autoComplete="current-password" />
+                          <SubmitButton variant="secondary" confirm={"집 서버의 앱을 멈추고 사무실 대기 서버로 넘길까요?\n1~3분 동안 앱이 열리지 않고, 그 뒤 같은 주소로 사무실 서버가 엽니다.\n돌아오기 전까지 집 미니 PC 는 앱을 열지 않습니다."}>
+                            사무실로 넘기기
+                          </SubmitButton>
+                        </form>
+                      )
+                    )}
+                  </div>
+                </>
               )}
             </div>
           </Card>
@@ -883,6 +920,16 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
 }
 
 /** 사무실 대기 서버 '사진·첨부 파일' 줄: 첫 복사 진행률, 또는 바로 보내기·5분 점검 */
+function standbyAppText(a: NonNullable<Awaited<ReturnType<typeof standbyView>>["agent"]>, homeVersion: string) {
+  const vm = a.sync?.standby;
+  if (!vm) return "-";
+  if (vm.takeover?.running) return `넘겨받는 중 · ${vm.takeover.message}`;
+  const ready = !!vm.app && (!homeVersion || vm.app === homeVersion);
+  const base = ready ? `준비됨(${vm.app}) · 넘겨받으면 1~2분 안에 열림` : vm.building ? "새 버전으로 만드는 중(10~20분)" : vm.app ? `옛 버전(${vm.app}) · 곧 새로 만듦` : "아직 없음 · 곧 만듦";
+  const last = vm.takeover && !vm.takeover.ok ? ` · 마지막 넘겨받기 ${fmtTime(vm.takeover.at)} 멈춤: ${vm.takeover.message}` : "";
+  return base + last;
+}
+
 function standbyFilesText(a: NonNullable<Awaited<ReturnType<typeof standbyView>>["agent"]>) {
   const sy = a.sync;
   const vm = sy?.standby?.files ? ` · 대기 서버에 ${sy.standby.files}` : "";
