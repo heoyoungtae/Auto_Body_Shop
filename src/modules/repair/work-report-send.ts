@@ -183,7 +183,7 @@ async function keepLate(db: Db, row: typeof workReport.$inferSelect, o: { id: st
   // 우리 앱도 바로 상품화 완료로(결과보고서 잠금)
   const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, o.id));
   const live = ((cur?.payload ?? {}) as { live?: Record<string, unknown> }).live ?? {};
-  if (live.status !== "completed") await mergePayload(db, o.id, { live: { ...live, status: "completed", label: String(det.status_display ?? "") || "상품화완료", at, readAt: at } });
+  if (live.status !== "completed") await mergePayload(db, o.id, { live: { ...live, status: "completed", label: String(det.status_display ?? "") || "상품화완료", at, readAt: at, doneSeen: at, ...(typeof det.completed_at === "string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(det.completed_at) ? { doneAt: /(Z|[+-]\d{2}:?\d{2})$/.test(det.completed_at) ? det.completed_at : `${det.completed_at.replace(" ", "T")}+09:00` } : {}) } });
   await writeAudit(db, { actorId: null, action: "work.report_sp_late", entityType: "repair_order", entityId: row.repairOrderId, after: { order: o.extId, memos: r.memos, media: r.media } });
   if (n) {
     const [car] = await db.select({ plate: vehicle.plateNo }).from(repairOrder).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(repairOrder.id, row.repairOrderId));

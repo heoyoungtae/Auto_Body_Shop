@@ -142,7 +142,9 @@ export function pickTechbayState(det: Record<string, unknown>) {
         }
       }
   }
-  return { status, label, at, keys };
+  // 상품화 완료 시각(대표 2026-12-21: 상품화 완료된 차의 남은 앱에만 칸을 이 시각으로 닫음). 상품화 앱 밖 완료 목록에서 쓰던 completed_at
+  const doneAt = status === "completed" && isTime(det.completed_at) ? withZone(String(det.completed_at)) : null;
+  return { status, label, at, keys, doneAt };
 }
 export type TechbayState = ReturnType<typeof pickTechbayState>;
 
