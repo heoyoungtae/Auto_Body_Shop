@@ -799,6 +799,8 @@ html[data-car-paint]:not([data-car-paint-print]) .print-light .car-map[data-pain
 /* 종이 한 쪽(쪽 높이를 인쇄 자리에 꽉 맞춘 양식)은 인쇄 때 위 간격 0. 화면 블록 사이 간격(main > * + * 1rem !important)이
    쪽마다 4mm 남짓 더해져 쪽이 인쇄 자리를 넘고, 넘친 쪽 번호 줄만 다음 장에 찍혀 빈 장이 끼었다(대표 2026-12-10) */
 @media print { [data-paper-page], main > .print-page { margin-top: 0 !important; } }
+/* 잠금 화면(/lock)은 본문 둘째 블록이라 위 간격 1rem을 받아 그림이 16px 내려가고 위에 짙은 띠가 보였다(대표 2026-12-21) */
+main > [data-app-lock] { margin: 0 !important; }
 .car-map .cm-grid { stroke: var(--accent); stroke-width: 0.9; stroke-dasharray: 3 2.5; opacity: 0.85; }
 .car-map .cm-hatch-bg { fill: var(--car-body); }
 .car-map .cm-hatch-line { stroke: var(--muted); stroke-width: 1.4; opacity: 0.75; }
