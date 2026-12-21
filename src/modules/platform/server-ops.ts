@@ -528,7 +528,8 @@ export async function agentReport(
   // 공정 칸 새 규칙(대표 2026-12-19): 새 버전 뒤 한 번 지난 칸 구분 다시 매김·진행 중 차 칸 맞춤(일회성)
   void import("@/modules/repair/parts-task-store").then((m) => m.cellRulesTick(db, new Date())).catch(() => {});
   // 직원 동의 대기로 남은 연장근무 지시 승인(대표 2026-12-19 "지시는 직원 동의 없이 진행")
-  void import("@/modules/staff/attendance").then((m) => m.approveWaitingOrders(db, now)).catch(() => {});
+  // 지난 토요일 연장(지시·신청) 지우기(대표 2026-12-21 "토요일 근무는 기본급 포함", 소급): 새 버전 뒤 한 번
+  void import("@/modules/staff/attendance").then((m) => m.approveWaitingOrders(db, now).then(() => m.satOtRetroTick(db, now))).catch(() => {});
   // 칸이 모두 끝난 열린 작업 지시서 닫기(대표 2026-12-18 "실시간 적용"): 관제 읽기와 상관없이 1분 보고마다
   void import("@/modules/repair/work").then((m) => m.closeDoneWorkTick(db, now)).catch(() => {});
   // 상품화 완료된 테크베이 차 합격·출고 자동(대표 2026-12-16, 설정 › 간소화): 대상 차가 있을 때만

@@ -382,10 +382,20 @@ export function PartsTaskCard({
               <SelectField
                 help="wb.offDayPay"
                 name="offDayPay"
-                defaultValue={cfg.hours.offDayPay ?? "overtime"}
+                defaultValue={cfg.hours.offDayPay ?? "base"}
                 options={[
-                  { value: "overtime", label: "토요일 출근 급여: 연장근로" },
+                  { value: "base", label: "토요일 출근 급여: 기본급 포함(연장 지시만 연장)" },
+                  { value: "overtime", label: "토요일 출근 급여: 모두 연장근로" },
                   { value: "holiday", label: "토요일 출근 급여: 휴일근로" },
+                ]}
+              />
+              <SelectField
+                help="wb.otOrderFull"
+                name="otOrderFull"
+                defaultValue={cfg.hours.otOrderFull === false ? "0" : "1"}
+                options={[
+                  { value: "1", label: "연장 지시: 일찍 퇴근해도 지시 시간 전체" },
+                  { value: "0", label: "연장 지시: 실제 퇴근까지만" },
                 ]}
               />
             </div>

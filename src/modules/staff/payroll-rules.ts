@@ -72,6 +72,8 @@ export type AttLeave = {
   toTime: string;
   days: number;
   hours: number;
+  /** 지시한 연장(대표 2026-12-21: 일찍 퇴근해도 지시 시간 전체 인정) */
+  orderedBy?: string;
 };
 
 export type SlipData = {
@@ -238,6 +240,8 @@ export function summarizeAttendance(
   holidaySchedule?: (day: string) => { from: number; to: number } | null | undefined,
   /** 쉬는 날 중 휴일근로수당을 주는 날. 안 주면 쉬는 날 모두. 토요일 등 휴무일은 연장근로로(대표 2026-12-19) */
   holidayPay?: (day: string) => boolean,
+  /** 지시한 연장은 그날 출근했으면 지시한 끝 시각까지 인정(설정 '연장 지시 인정', 대표 2026-12-21) */
+  fullOrder = false,
 ) {
   const isHol = (day: string) => closedReason(cal, day) != null && (holidayPay ? holidayPay(day) : true);
   const { from, to } = monthRange(ym);
@@ -266,7 +270,8 @@ export function summarizeAttendance(
         const e = hm(l.toTime);
         const sp = actual(l.fromDate);
         const st = sp && s != null ? Math.max(s, sp.from) : 0;
-        const en = sp && e != null ? Math.min(e, sp.to) : 0;
+        // 지시한 연장은 지시 끝보다 일찍 퇴근해도 끝까지(대표 2026-12-21). 출근은 했어야 한다
+        const en = sp && e != null ? (fullOrder && l.orderedBy ? e : Math.min(e, sp.to)) : 0;
         if (!sp || en <= st) continue;
         const rest = (breaks?.(l.fromDate) ?? []).reduce((t, b) => t + Math.max(0, Math.min(en, b.to) - Math.max(st, b.from)), 0);
         h = Math.round((Math.max(0, en - st - rest) / 60) * 100) / 100;

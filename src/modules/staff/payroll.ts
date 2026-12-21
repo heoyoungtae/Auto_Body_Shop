@@ -261,14 +261,17 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       // 연장 인정 시간에서 승인 구간 안의 휴게(저녁 식사 등)를 뺀다(근태 표와 같은 기준)
       () => breaksForTerms(pt.hours, u.terms),
       // 휴일 출근을 영업일처럼 세는 설정(대표 2026-12-19)이면 쉬는 날도 정해진 시작~끝 안 실제 근무를 휴일근로로
+      // 토요일 등 휴무일이 '기본급 포함'(대표 2026-12-21, 처음 값)이면 그날 출근은 셈하지 않고 승인된 연장(지시·신청)만 연장근로로
       scheduledDay(false, pt.hours)
-        ? () => {
+        ? (day) => {
+            if ((pt.hours.offDayPay ?? "base") === "base" && weeklyOffOnly(cal, day)) return null;
             const sch = scheduleFor(pt.hours, u.terms);
             return { from: sch.start, to: sch.end };
           }
         : undefined,
       // 토요일 등 휴무일 출근은 휴일수당 없이 연장근로(대표 2026-12-19, 설정 '토요일 출근 급여')
-      (day) => (pt.hours.offDayPay ?? "overtime") === "holiday" || !weeklyOffOnly(cal, day),
+      (day) => pt.hours.offDayPay === "holiday" || !weeklyOffOnly(cal, day),
+      pt.hours.otOrderFull !== false,
     );
     const end = hm(u.terms.workEnd) ?? DEFAULT_SCHEDULE.end;
     let unapproved = 0;

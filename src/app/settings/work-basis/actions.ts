@@ -265,7 +265,9 @@ export async function savePartsTaskAction(form: FormData) {
               dinnerStart: s(form, "dinnerStart"),
               dinnerEnd: s(form, "dinnerEnd"),
               holidayWork: s(form, "holidayWork") === "approved" ? "approved" : "schedule",
-              offDayPay: s(form, "offDayPay") === "holiday" ? "holiday" : "overtime",
+              offDayPay: (["holiday", "overtime"] as const).find((v) => v === s(form, "offDayPay")) ?? "base",
+              offDayPayV: 2,
+              otOrderFull: s(form, "otOrderFull") !== "0",
             }
           : cur.hours,
       });

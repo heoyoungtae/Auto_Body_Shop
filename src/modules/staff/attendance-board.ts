@@ -6,7 +6,7 @@ import type { Db } from "@/db/client";
 import { appUser, staffDocument, staffProfile, userRole, workDay, workStep } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { isTabletOnly, type Role } from "@/modules/auth/roles";
-import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
+import { closedReason, weeklyOffOnly, type ShopCalendar } from "@/modules/platform/business-days";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { loadPolicy } from "@/modules/platform/policy";
 import { addDays, seoulDate } from "@/modules/platform/time";
@@ -15,7 +15,7 @@ import { scheduledDay } from "@/modules/repair/parts-task";
 import type { ContractTerms } from "./contract-rules";
 import { LEAVE_KINDS, type LeaveKind } from "./leave-rules";
 import { actualDays, breaksForTerms, docsOn, scheduleFor } from "./punch";
-import { hm, hmText, lateEarly, overlap, recognizedMinutes, seoulHM, unapprovedMinutes, recognizedSpan, type Span } from "./punch-rules";
+import { hm, hmText, lateEarly, overlap, recognizedMinutes, seoulHM, unapprovedMinutes, recognizedSpan, payActual, type Span } from "./punch-rules";
 
 type Actor = { id: string; roles: readonly Role[] };
 
@@ -160,7 +160,10 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
       const span: Span | null = a.span ?? (a.open && a.inAt ? { from: hm(seoulHM(a.inAt))!, to: day.iso === today ? Math.max(nowMin, hm(seoulHM(a.inAt))!) : hm(seoulHM(a.inAt))! } : null);
       const ots = on.filter((r) => r.data.leaveKind === "overtime" && r.data.fromDate === day.iso);
       const okOts = ots.filter((r) => r.done);
-      const ot = okOts.reduce((x, r) => x + recognizedMinutes(r.data, a.span ?? null, brks), 0);
+      // 임금 기준(대표 2026-12-21): 지시한 연장은 지시 끝보다 일찍 퇴근해도 지시 시간 전체(설정 '연장 지시 인정')
+      const paidSpan = payActual(a.span ?? null, okOts.map((r) => r.data), pt.hours.otOrderFull !== false);
+      const ot = okOts.reduce((x, r) => x + recognizedMinutes(r.data, paidSpan, brks), 0);
+      const otReal = okOts.reduce((x, r) => x + recognizedMinutes(r.data, a.span ?? null, brks), 0);
       // 휴일 출근을 영업일처럼 셀지(설정 '휴일 출근', 대표 2026-12-19)
       const counted = scheduledDay(day.open, pt.hours);
       const un = unapprovedMinutes(span, sch.end, counted, ots.map((r) => ({ from: hm(r.data.fromTime)!, to: hm(r.data.toTime)! })));
@@ -169,7 +172,9 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
       // 인정 근무(대표 2026-12-18): 정해진 시작~끝(승인 연장까지), 이른 출근·승인 없는 연장·신청 없는 휴일 근무는 넣지 않음. 휴게 뺌
       const okSpans = okOts.map((r) => ({ from: hm(r.data.fromTime) ?? 0, to: hm(r.data.toTime) ?? 0 }));
       const rs = a.span ? recognizedSpan(a.span, sch, counted, okSpans) : null;
-      const work = rs ? boardWorked(rs, brks) : 0;
+      const work = (rs ? boardWorked(rs, brks) : 0) + (ot - otReal);
+      // 토요일 등 휴무일 '기본급 포함'(대표 2026-12-21)이면 연장 지시·승인이 있을 때만 연장 해당일
+      const baseDay = !day.open && (pt.hours.offDayPay ?? "base") === "base" && weeklyOffOnly(cal as ShopCalendar, day.iso);
       const cell: BoardCell = {
         kind: "work",
         inText: span ? hmText(span.from) : undefined,
@@ -185,7 +190,7 @@ export async function attendanceBoard(db: Db, actor: Actor, from: string, to: st
         earlyOk: has(["early", "half_pm", "punch_fix"]),
         fixPending,
         holidayWork: !counted && !ots.length,
-        otDay: ot > 0 || (!day.open && work > 0),
+        otDay: ot > 0 || (!day.open && !baseDay && work > 0),
         ...(half ? leaveOf(half) : {}),
       };
       sum.days++;

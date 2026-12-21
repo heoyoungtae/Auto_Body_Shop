@@ -41,7 +41,10 @@ function normHours(raw: unknown): WorkHours {
     dinnerStart: opt("dinnerStart"),
     dinnerEnd: opt("dinnerEnd"),
     holidayWork: d.holidayWork === "approved" ? "approved" : "schedule",
-    offDayPay: d.offDayPay === "holiday" ? "holiday" : "overtime",
+    // 2026-12-21 전에 저장된 'overtime'은 그때의 처음 값이라 새 처음 값 '기본급 포함'으로 읽는다(대표 결정). 그 뒤 고른 값은 offDayPayV 2
+    offDayPay: d.offDayPay === "holiday" ? "holiday" : d.offDayPay === "overtime" && d.offDayPayV === 2 ? "overtime" : "base",
+    offDayPayV: 2,
+    otOrderFull: d.otOrderFull !== false,
   };
 }
 

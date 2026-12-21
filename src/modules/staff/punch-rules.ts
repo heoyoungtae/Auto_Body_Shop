@@ -87,6 +87,21 @@ export function recognizedMinutes(ot: { fromTime: string; toTime: string }, actu
 }
 
 /**
+ * 임금에 쓰는 실제 근무 구간(대표 2026-12-21 "연장근무 지시를 하면 퇴근시간이 지시시간보다 이르더라도 그 시간은 인정"):
+ * 지시받은 연장(orderedBy)이 있고 설정 '연장 지시 인정'이 켜져 있으면, 그날 출근했을 때 퇴근을 지시한 끝 시각까지 늘려 본다.
+ * 근태 표·내 출퇴근·급여만 쓴다. 공정 작업시간(workerDays)은 실제 출퇴근 그대로
+ */
+export function payActual(actual: Span | null, ots: { fromTime: string; toTime: string; orderedBy?: string }[], fullOrder: boolean): Span | null {
+  if (!actual || !fullOrder) return actual;
+  let to = actual.to;
+  for (const o of ots) {
+    const e = hm(o.toTime);
+    if (o.orderedBy && e != null && e > to) to = e;
+  }
+  return to === actual.to ? actual : { from: actual.from, to };
+}
+
+/**
  * 인정 근무 구간(대표 2026-12-18 "이른 출근·승인 없는 연장은 급여·작업 시간에 넣지 않음"):
  * 영업일 = 정해진 시작~끝, 승인된 연장이 있으면 그 시작·끝까지 넓힘. 쉬는 날 = 승인된 연장(휴일근로) 구간만.
  * 그 안에서 실제 출근~퇴근과 겹친 구간. 없으면 null
