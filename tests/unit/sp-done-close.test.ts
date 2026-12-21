@@ -26,4 +26,21 @@ describe("상품화 완료 차 남은 칸 닫기(대표 2026-12-21 266소4055)",
     expect(plan.find((x) => x.id === "asm")).toMatchObject({ startedAt: done, endedAt: done, byPerson: false });
     expect(plan.find((x) => x.id === "mine")).toMatchObject({ endedAt: done, byPerson: true });
   });
+  it("관제 칸은 관제가 닫았을 때만 그 시각으로(출고 자동 완료 포함), 아직이면 기다림", () => {
+    const done = new Date("2026-12-21T10:52:00Z");
+    const out = new Date("2026-12-21T10:50:00Z");
+    const t0 = new Date("2026-12-21T09:00:00Z");
+    const plan = spDonePlan(
+      [
+        { id: "a", rscTaskId: 1, startedAt: t0, endedAt: null, assignee: "u1" },
+        { id: "b", rscTaskId: 2, startedAt: null, endedAt: null, assignee: null },
+        { id: "c", rscTaskId: 3, startedAt: null, endedAt: null, assignee: null },
+      ],
+      done,
+      new Map([[1, out], [2, out]]),
+    );
+    expect(plan.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(plan[0]).toMatchObject({ startedAt: t0, endedAt: out, byPerson: true });
+    expect(plan[1]).toMatchObject({ startedAt: out, endedAt: out, byPerson: false });
+  });
 });

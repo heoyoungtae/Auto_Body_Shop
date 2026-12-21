@@ -2,10 +2,10 @@
 // 작업 칸이 다 끝났고 상품화 앱 주문이 상품화 완료이면(우리 앱에서 눌렀든 상품화 앱·관제에서 끝냈든)
 // 최종 검사 합격 → 정비명세서 발급(주행거리는 입고 때 값) → 외상 출고를 이어 적고 공장장에게 알린다.
 // 설정 › 간소화 '상품화 완료된 테크베이 차 합격·출고 자동'(simple.techbay_auto_out, 처음 값 켬)으로 켜고 끈다.
-// 그 앞에 상품화 완료됐는데 남은 우리 칸(관제 짝 없는 칸)을 상품화 완료 시각으로 닫는다(대표 2026-12-21, closeSpDoneCells).
+// 그 앞에 상품화 완료됐는데 남은 칸을 닫는다(대표 2026-12-21, closeSpDoneCells): 관제 칸은 관제가 닫은 시각, 그 밖엔 상품화 완료 시각.
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { repairOrder, userRole, vehicle, workOrder, workStep } from "@/db/schema";
+import { repairOrder, rscLog, userRole, vehicle, workOrder, workStep } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { notifyRole } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -39,16 +39,19 @@ export function spDoneTime(payload: unknown): Date | null {
 }
 
 /**
- * 남은 칸 닫는 계획(대표 2026-12-21 266소4055): 관제 칸(관제 작업과 짝)은 관제 값을 받으니 건드리지 않는다.
- * 그 밖의 안 끝난 칸(앱에만 등): 사람이 시작한 칸 = 대신 끝냄(작업자 그대로, 끝 = 상품화 완료 시각),
+ * 남은 칸 닫는 계획(대표 2026-12-21 266소4055): 상품화 완료된 차의 안 끝난 칸.
+ * 관제 칸(관제 작업과 짝)은 관제가 닫았을 때만(관제 기록 완료 시각, 출고 자동 완료 포함 — '출고 자동 완료 칸 안 채움'은 진행 중인 차에만), 아직이면 기다린다.
+ * 사람이 시작한 칸 = 대신 끝냄(작업자 그대로, 끝 = 상품화 완료 시각),
  * 사람이 시작하지 않은 칸(부품 칸은 견적 승인 때 저절로 시작) = 회사 처리(작업자 없음, 시작 그대로·없으면 완료 시각, 평가 제외)
  */
-export function spDonePlan(cells: { id: string; rscTaskId: number | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null }[], doneAt: Date) {
+export function spDonePlan(cells: { id: string; rscTaskId: number | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null }[], doneAt: Date, rscDone: Map<number, Date> = new Map()) {
   return cells
-    .filter((c) => !c.endedAt && c.rscTaskId == null)
+    .filter((c) => !c.endedAt && (c.rscTaskId == null || rscDone.has(c.rscTaskId)))
     .map((c) => {
-      const start = c.startedAt ?? doneAt;
-      const end = new Date(Math.max(doneAt.getTime(), start.getTime()));
+      // 관제 칸은 관제가 닫은 시각(출고 자동 완료 등), 그 밖엔 상품화 완료 시각
+      const at = c.rscTaskId != null ? rscDone.get(c.rscTaskId)! : doneAt;
+      const start = c.startedAt ?? at;
+      const end = new Date(Math.max(at.getTime(), start.getTime()));
       return { id: c.id, startedAt: start, endedAt: end, byPerson: !!c.assignee };
     });
 }
@@ -68,7 +71,12 @@ export async function closeSpDoneCells(db: Db, now = new Date()) {
     // 상품화 완료 뒤에 만든 지시서(재입고 등)는 그 완료와 상관없는 새 일이라 건드리지 않는다
     if (!doneAt || w.createdAt.getTime() > doneAt.getTime()) continue;
     const cells = await db.select().from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt)));
-    const plan = spDonePlan(cells, doneAt);
+    // 관제가 닫은 작업(완료 기록): 작업 번호 → 마지막 완료 시각
+    const ids = [...new Set(cells.map((c) => c.rscTaskId).filter((x): x is number => x != null))];
+    const logs = ids.length ? await db.select({ t: rscLog.rscTaskId, at: rscLog.at }).from(rscLog).where(and(eq(rscLog.kind, "task"), eq(rscLog.event, "completed"), inArray(rscLog.rscTaskId, ids))) : [];
+    const rscDone = new Map<number, Date>();
+    for (const l of logs) if (l.t != null && (!rscDone.has(l.t) || rscDone.get(l.t)!.getTime() < l.at.getTime())) rscDone.set(l.t, l.at);
+    const plan = spDonePlan(cells, doneAt, rscDone);
     if (!plan.length) continue;
     const { recalcSteps } = await import("./cell-recalc");
     for (const x of plan) {
@@ -85,7 +93,7 @@ export async function closeSpDoneCells(db: Db, now = new Date()) {
       const c = cells.find((y) => y.id === id)!;
       return `${c.part ?? ""} ${c.process}`.trim();
     };
-    await writeAudit(db, { actorId: null, action: "work.sp_done_close", entityType: "work_order", entityId: w.docNo, after: { doneAt: doneAt.toISOString(), company: plan.filter((x) => !x.byPerson).map((x) => label(x.id)), finishFor: people.map(label) } });
+    await writeAudit(db, { actorId: null, action: "work.sp_done_close", entityType: "work_order", entityId: w.docNo, after: { doneAt: doneAt.toISOString(), rsc: plan.filter((x) => cells.find((y) => y.id === x.id)?.rscTaskId != null).map((x) => label(x.id)), company: plan.filter((x) => !x.byPerson).map((x) => label(x.id)), finishFor: people.map(label) } });
     const { completeWorkIfDone } = await import("./work");
     await completeWorkIfDone(db, w, now);
     n += plan.length;
