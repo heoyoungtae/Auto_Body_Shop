@@ -5,6 +5,7 @@ import { previewOf } from "@/modules/partner/techbay-preview";
 import type { RecentPartPrice } from "@/modules/purchase/car-part";
 import { defaultLaborTable } from "@/modules/repair/labor";
 import { techbaySeed } from "@/modules/repair/partner-rate-rules";
+import { DEFAULT_CALC } from "@/modules/repair/estimate-basis";
 
 const values = Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]])));
 const partner = { customerId: "c", name: "테크베이", onDate: "2026-12-07", origin: "dom" as const, values, spotPct: 50 };
@@ -12,6 +13,31 @@ const run = (texts: string[], type = "판금/도색", partPrices?: Map<string, R
   const r = resolveCheck(texts.map((content) => ({ type, content })), {});
   return previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: [], kind: "general", partner, t: defaultLaborTable(), partPrices });
 };
+
+describe("직접 더한 작은 부품(대표 2026-12-21 '앞 번호판 가드 고정핀 - 교체')", () => {
+  const rules = { "sub:번호판 가드": { add: ["번호판프레임"], home: "범퍼" } };
+  const calc = { ...DEFAULT_CALC, moldingWords: [...DEFAULT_CALC.moldingWords, "번호판 가드"] };
+  const go = (texts: string[], ov: typeof rules | null, c = DEFAULT_CALC) => {
+    const r = resolveCheck(texts.map((content) => ({ type: "판금/도색", content })), {}, [], undefined, ov);
+    return previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: [], kind: "general", partner, t: defaultLaborTable(), calc: c });
+  };
+  const line = "앞 번호판 가드 고정핀 부러짐·플라스틱 깨짐 - 교체";
+  it("없으면 부위를 못 찾아 빠진다", () => {
+    const p = go([line], null);
+    expect(p.open).toBe(1);
+    expect(p.reqs[0].why).toBe("부위 이름을 찾지 못했습니다");
+  });
+  it("더하면 앞범퍼의 그 부품 교체로 읽고, 범퍼 통째 교환이 아니라 부품 줄 + 작은 부품 탈부착으로 잡는다", () => {
+    const p = go([line, "뒤 번호판 프레임 - 교체"], rules, calc);
+    expect(p.open).toBe(0);
+    const names = p.reqs.map((r) => r.lines.map((l) => l.name));
+    expect(names[0].some((n) => n.includes("번호판 가드") && n.includes("탈부착"))).toBe(true);
+    expect(names[0].some((n) => n.includes("번호판 가드") && n.includes("부품"))).toBe(true);
+    expect(names[0].some((n) => /도장|범퍼 부품/.test(n))).toBe(false);
+    expect(p.reqs[0].won).toBe(20_000);
+    expect(names[1].join(" ")).toMatch(/뒷범퍼/);
+  });
+});
 
 describe("입고 전 예상 견적", () => {
   it("요청 줄마다 업체 단가 금액을 붙이고 합계에 부가세를 더한다", () => {

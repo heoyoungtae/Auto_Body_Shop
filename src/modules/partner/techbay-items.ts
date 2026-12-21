@@ -136,7 +136,7 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
     // 괄호(예: '뒤펜더(쿼터)')는 걷어 낸다. 부위 없이 작은 부품만 있으면('뒤 스키드플레이트') 그 부품이 붙는 큰 부위로 읽는다
     const sub = subIn(seg, rs);
     let r = partsIn(s.replace(/[()[\]]/g, " "), rs.text);
-    if (!r.parts.length && sub && SUB_HOME[sub]) r = partsIn(`${s.replace(/[()[\]]/g, " ")} ${SUB_HOME[sub]}`, rs.text);
+    if (!r.parts.length && sub && rs.home[sub]) r = partsIn(`${s.replace(/[()[\]]/g, " ")} ${rs.home[sub]}`, rs.text);
     for (const i of r.issues) {
       if (/운전석·조수석|어느 바퀴/.test(i)) ask.side = true;
       if (/앞·뒤|어느 바퀴/.test(i)) ask.fr = true;

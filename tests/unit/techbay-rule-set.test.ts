@@ -37,3 +37,15 @@ describe("기본 규칙 고치기", () => {
     expect(cleanOverrides({ nope: { add: ["x"] }, "kind:D": { add: [" 쭈 그 러 짐 ", ""], remove: "x" } })).toEqual({ "kind:D": { add: ["쭈그러짐"] } });
   });
 });
+
+describe("직접 더한 작은 부품(대표 2026-12-21)", () => {
+  it("붙일 부위가 있으면 낱말 없이도 남고, 모르는 부위는 버린다", async () => {
+    const { cleanOverrides, compileRules, customSubs } = await import("@/modules/partner/techbay-rule-set");
+    const ov = cleanOverrides({ "sub:번호판 가드": { home: "범퍼" }, "sub:이상한것": { home: "달" }, "sub:가니시": { add: ["가니씨"] } });
+    expect(Object.keys(ov).sort()).toEqual(["sub:가니시", "sub:번호판 가드"]);
+    expect(customSubs(ov)).toEqual([{ name: "번호판 가드", words: ["번호판가드"], home: "범퍼" }]);
+    const c = compileRules(ov);
+    expect(c.sub[0]).toEqual(["번호판가드", "번호판 가드"]);
+    expect(c.home["번호판 가드"]).toBe("범퍼");
+  });
+});

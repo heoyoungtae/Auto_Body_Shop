@@ -2,7 +2,7 @@
 // 설정 › 테크베이 › 기본 규칙 고치기·되돌리기(대표 결정 2026-12-03)
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
+import { addSmallPart, resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
 import { changePolicy, loadPolicy } from "@/modules/platform/policy";
 import { rscFollowRestore, rscFollowSettings } from "@/modules/partner/rsc-follow";
 import { rscFillSettings, rscSettings, rscSheetSettings, rscTest } from "@/modules/partner/rsc-service";
@@ -42,6 +42,26 @@ export async function ruleRowAction(form: FormData) {
     redirect(errorUrl(`${BASE}&edit=${encodeURIComponent(key)}#rule-${key}`, userMessage(e)));
   }
   redirect(noticeUrl(`${BASE}#rule-${key}`, msg));
+}
+
+/** 작은 부품 새로 더하기(이름·낱말·붙일 부위, 견적은 몰딩 공임) */
+export async function addSmallPartAction(form: FormData) {
+  const user = await requireUser();
+  const name = str(form, "name");
+  let msg = "";
+  try {
+    const db = await getDb();
+    const r = await addSmallPart(db, user, { name, words: str(form, "words"), home: str(form, "home"), molding: form.get("molding") === "1" });
+    msg =
+      r.molding === "added"
+        ? "작은 부품을 더했습니다. 견적 기준 › 계산 비율 '몰딩 낱말'에도 이름을 더해 견적은 그 부품만(부품 + 탈부착) 잡습니다"
+        : r.molding === "owner"
+          ? "작은 부품을 더했습니다. 견적에서 작은 부품으로 계산하려면 대표가 견적 기준 › 계산 비율 '몰딩 낱말'에 이름을 더해야 합니다(대표에게 알림)"
+          : "작은 부품을 더했습니다. 앞으로 확인하는 테크베이 주문부터 이 부품으로 읽습니다";
+  } catch (e) {
+    redirect(errorUrl(`${BASE}#small-add`, userMessage(e)));
+  }
+  redirect(noticeUrl(`${BASE}#rule-sub:${encodeURIComponent(name)}`, msg));
 }
 
 /** 묶음·전체 원래대로, 이력으로 되돌리기 */

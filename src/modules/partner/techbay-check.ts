@@ -29,7 +29,8 @@ import {
   wordFrom,
   zonesOfCheck,
 } from "./techbay-items";
-import { cleanOverrides, normWord, ruleRow, RULE_ROWS, type RuleOverrides } from "./techbay-rule-set";
+import { cleanOverrides, isCustomSub, normWord, ruleRow, RULE_ROWS, type RuleOverrides, SUB_HOME_CHOICES } from "./techbay-rule-set";
+import { josa } from "@/modules/platform/josa";
 import { notifyRole } from "@/modules/platform/notify";
 import { extraParts, reasonFromMemo, reworkMemo, withMemoBad } from "./rework-memo";
 
@@ -97,15 +98,51 @@ export async function saveRuleRow(db: Db, actor: Actor, key: string, input: { re
   if (!def) throw new TechbayCheckError("없는 규칙 줄입니다");
   const add = wordList(input.add);
   if (add.some((w) => w.length > 20)) throw new TechbayCheckError("더할 낱말은 20자까지입니다");
-  const rows = { ...(await loadRules(db)), [key]: { add, remove: input.remove.map(normWord) } };
-  await putRules(db, actor, rows, `${def.group} 한 줄 고침`, now);
+  const cur = await loadRules(db);
+  // 직접 더한 작은 부품은 붙일 부위를 그대로 둔다
+  const home = isCustomSub(key) ? { home: cur[key]?.home ?? "" } : {};
+  const rows = { ...cur, [key]: { add, remove: input.remove.map(normWord), ...home } };
+  await putRules(db, actor, rows, isCustomSub(key) ? `작은 부품 '${key.slice(4)}' 낱말 고침` : `${def.group} 한 줄 고침`, now);
+}
+
+/**
+ * 작은 부품 새로 더하기(대표 2026-12-21 '번호판 가드 고정핀 - 교체'가 부위를 못 찾아 빠짐):
+ * 이름·알아들을 낱말·부위 없을 때 붙일 큰 부위. molding 이면 견적 기준 › 계산 비율 '몰딩 낱말'에도 이름을 더해
+ * 견적이 큰 판 교환이 아니라 그 부품(부품 줄 + 작은 부품 탈부착)으로 잡히게 한다
+ */
+export async function addSmallPart(db: Db, actor: Actor, input: { name: string; words: string; home: string; molding: boolean }, now = new Date()) {
+  const name = input.name.replace(/\s+/g, " ").trim();
+  if (!name) throw new TechbayCheckError("부품 이름을 적어 주세요");
+  if (name.length > 20) throw new TechbayCheckError("부품 이름은 20자까지입니다");
+  if (/[|()[\]\\]/.test(name)) throw new TechbayCheckError("부품 이름에 | ( ) [ ] 는 쓸 수 없습니다");
+  const key = `sub:${name}`;
+  if (!isCustomSub(key)) throw new TechbayCheckError(`'${name}'${josa(name, "은")} 앱에 이미 있는 작은 부품입니다. 그 줄의 '고치기'로 낱말을 더하세요`);
+  const cur = await loadRules(db);
+  if (cur[key]) throw new TechbayCheckError(`'${name}'${josa(name, "은")} 이미 더한 작은 부품입니다`);
+  const home = input.home === "-" ? "" : input.home;
+  if (home && !SUB_HOME_CHOICES.some(([w]) => w === home)) throw new TechbayCheckError("붙일 부위를 다시 골라 주세요");
+  const add = wordList(input.words).filter((w) => w !== normWord(name));
+  if (add.some((w) => w.length > 20)) throw new TechbayCheckError("낱말은 20자까지입니다");
+  await putRules(db, actor, { ...cur, [key]: { ...(add.length ? { add } : {}), home } }, `작은 부품 '${name}' 더함`, now);
+  if (!input.molding) return { molding: "skip" as const };
+  const { loadBasis, saveCalc } = await import("@/modules/repair/estimate-basis-store");
+  const { smallPartOf } = await import("@/modules/repair/estimate-rules");
+  const b = await loadBasis(db);
+  if (smallPartOf(name, b.calc)) return { molding: "already" as const };
+  // 견적 기준은 '설정 바꾸기' 권한(대표)만 바꾼다. 공장장이 더하면 대표가 계산 비율에서 더하도록 알린다
+  if (!can(actor, "settings.edit")) {
+    await notifyRole(db, "owner", `작은 부품 '${name}'${josa(name, "을")} 더했습니다. 견적에서 작은 부품으로 계산하려면 설정 › 견적 기준 › 계산 비율 '몰딩 낱말'에 '${name}'${josa(name, "을")} 더해 주세요`, `tb-sub:${name}`, "/settings/estimate-basis?tab=calc");
+    return { molding: "owner" as const };
+  }
+  await saveCalc(db, actor, { moldingWords: [...b.calc.moldingWords, name] }, now);
+  return { molding: "added" as const };
 }
 
 /** 원래대로: 한 줄(key), 한 묶음(group), 전부(all) */
 export async function resetRules(db: Db, actor: Actor, target: { key?: string; group?: string }, now = new Date()) {
   const cur = await loadRules(db);
   const keep = Object.fromEntries(Object.entries(cur).filter(([k]) => (target.key ? k !== target.key : target.group ? ruleRow(k)?.group !== target.group : false)));
-  const what = target.key ? `${ruleRow(target.key)?.group ?? ""} 한 줄 원래대로` : target.group ? `${target.group} 묶음 원래대로` : "모든 기본 규칙 원래대로";
+  const what = target.key && isCustomSub(target.key) ? `작은 부품 '${target.key.slice(4)}' 뺌` : target.key ? `${ruleRow(target.key)?.group ?? ""} 한 줄 원래대로` : target.group ? `${target.group} 묶음 원래대로` : "모든 기본 규칙 원래대로";
   await putRules(db, actor, keep, what, now);
 }
 
