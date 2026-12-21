@@ -3,7 +3,7 @@ import { gradeWon, GROUP_LABEL, type LaborCat, laborWon, paintWon, partGroup, ty
 import { partName, type Issue } from "./rules";
 import { baseMethod } from "./method-reg";
 import { wayOfWorks } from "./works";
-import { NO_RATE_NOTE, partnerWon, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
+import { DETACH_CAP, LAMP_WITH_REAR, NO_RATE_NOTE, partnerWon, REAR, REAR_CODES, sheetCode, sheetKindOf, type PartnerRates } from "./partner-rate-rules";
 import { sheetWonOf } from "./sheet-grade-rules";
 import { DEFAULT_CALC, type EstimateCalc } from "./estimate-basis";
 import { type CatRule, codeCat, DEFAULT_CAT_RULES, ruleCatOf } from "./line-cat-rules";
@@ -122,10 +122,12 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     const won = partnerWon(code, p!);
     return { laborMinutes: 0, laborWon: won ?? 0, ...(won == null ? { note: NO_RATE_NOTE } : {}) };
   };
-  const labor = (d: Damage, category: LineCategory, code: string, name: string): LineDraft | null => {
+  // 뒷범퍼 탈부착은 업체 단가표에 '뒷범퍼' 단가가 있으면 그 값(대표 2026-12-21, 처음 테크베이 국산·수입 5만)
+  const rearCode = (code: string, part: string) => (p && part === "r_bumper" && (REAR_CODES as readonly string[]).includes(code) && partnerWon(`${code}${REAR}`, p) != null ? `${code}${REAR}` : code);
+  const labor = (d: Damage, category: LineCategory, code: string, name: string, part = d.part): LineDraft | null => {
     if (t[code] == null) return null;
     if (p) {
-      const c = code.startsWith("SHT-") ? sheetCode(code, sheetKindOf(d)) : code;
+      const c = code.startsWith("SHT-") ? sheetCode(code, sheetKindOf(d)) : rearCode(code, part);
       // 테크베이: 판금은 판금 단계표 금액(처음 경 — 견적 판금 줄에서 경·중·심을 바꾼다)
       // 견적엔 업체 금액만(표준 시간은 공정 칸이 공임 기준표에서 바로 읽음, 대표 2026-12-18)
       if (p.sheet && code.startsWith("SHT-")) return { ...base, damageId: d.id, category, laborCode: c, name, laborMinutes: 0, laborWon: sheetWonOf(p.sheet, d).won };
@@ -245,7 +247,7 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       const g = partGroup(target);
       const code = g === "lamp" ? (target.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp") : t[`RI-${g}`] != null ? `RI-${g}` : `RR-${g}`;
       const ovh = g === "bumper" && host.part === target && host.method === "partial" && host.paintScope !== "part";
-      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈부착`);
+      const line = labor(host, ovh ? "bumper" : "detach", code, `${partName(target, null)} 탈부착`, target);
       if (!line) continue;
       out.push(line);
       detached.add(target);
@@ -275,14 +277,48 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
           continue;
         }
         let line: LineDraft | null = null;
-        if (it.code && p && partnerWon(it.code, p) != null) line = { ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: it.name, ...fixed(it.code) };
+        if (it.code && p && partnerWon(it.code, p) != null) line = { ...base, damageId: d.id, category: it.cat, laborCode: rearCode(it.code, d.part), name: it.name, ...fixed(rearCode(it.code, d.part)) };
         else if (it.code && t[it.code] != null) line = labor(d, it.cat, it.code, it.name);
         line ??= { ...base, damageId: d.id, category: it.cat, laborCode: null, name: it.name, laborWon: Math.max(0, it.won) };
         out.push(line);
+        if (it.code && itemDetachesPart(it, d.part)) detached.add(d.part);
       }
     }
   }
+  if (p) detachMoney(out, p, detached.has("r_bumper") || out.some((l) => REAR_CODES.some((c) => l.laborCode === `${c}${REAR}`)));
   return out;
+}
+
+/** 탈부착 줄인가(공임 코드 RI-·RR-·SET-, 코드 없으면 이름) */
+const isDetachDraft = (l: LineDraft) => l.category !== "part" && (/^(RI|RR|SET)-/.test(l.laborCode ?? "") || (!l.laborCode && /탈부착|탈착|탈거/.test(l.name)));
+
+/**
+ * 업체 단가표의 탈부착 금액 기준(대표 2026-12-21, 설정 › 공임 기준표 › 업체 단가표 › 탈부착 금액 기준):
+ * ① 뒷범퍼를 떼는 견적이면 리어램프 탈부착은 '뒷범퍼 뗄 때' 단가(처음 0원 = 포함)
+ * ② 한 번호(부위)의 탈부착 줄 합계가 상한을 넘으면 넘는 만큼 뒤 줄부터 줄인다(줄은 남겨 공정 칸은 그대로)
+ */
+export function detachMoney(out: LineDraft[], p: PartnerRates, rearOff: boolean) {
+  const lamp = partnerWon(LAMP_WITH_REAR, p);
+  if (rearOff && lamp != null)
+    for (const l of out)
+      if (l.laborCode === "RI-taillamp") {
+        l.laborCode = LAMP_WITH_REAR;
+        l.laborWon = lamp;
+        l.note = lamp ? null : "뒷범퍼 탈부착에 포함";
+      }
+  const cap = partnerWon(DETACH_CAP, p);
+  if (cap == null || cap <= 0) return;
+  const sum = new Map<string, number>();
+  for (const l of out) {
+    if (!l.damageId || !isDetachDraft(l)) continue;
+    const before = sum.get(l.damageId) ?? 0;
+    const room = Math.max(0, cap - before);
+    if (l.laborWon > room) {
+      l.note = room ? `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원(${l.laborWon.toLocaleString("ko-KR")}원에서 줄임)` : `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원에 포함`;
+      l.laborWon = room;
+    }
+    sum.set(l.damageId, before + l.laborWon);
+  }
 }
 
 /** 규칙 항목이 이 부위를 떼는 줄인가(공임 코드가 그 부위 탈부착이거나, 이름이 그 부위 이름으로 시작하고 '탈부착·탈거'이 들어 있음) */

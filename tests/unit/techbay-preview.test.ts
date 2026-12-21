@@ -42,10 +42,11 @@ describe("직접 더한 작은 부품(대표 2026-12-21 '앞 번호판 가드 �
 describe("입고 전 예상 견적", () => {
   it("요청 줄마다 업체 단가 금액을 붙이고 합계에 부가세를 더한다", () => {
     const p = run(["조 앞 범퍼 측면 긁힘 - 부분도색", "운전석 뒤 범퍼 상단(도색) 유격 - 재조립"]);
-    expect(p.reqs.map((r) => r.won)).toEqual([50_000, 160_000]);
-    expect(p.labor).toBe(210_000);
-    expect(p.vat).toBe(21_000);
-    expect(p.total).toBe(231_000);
+    expect(p.reqs.map((r) => r.won)).toEqual([50_000, 150_000]);
+    // 뒷범퍼 탈부착 5만에 리어램프 포함(대표 2026-12-21)
+    expect(p.labor).toBe(200_000);
+    expect(p.vat).toBe(20_000);
+    expect(p.total).toBe(220_000);
     expect(p.open).toBe(0);
   });
   it("방법을 못 읽은 줄은 금액에 넣지 않고 확인 필요로 센다", () => {
