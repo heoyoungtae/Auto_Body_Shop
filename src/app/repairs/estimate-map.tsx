@@ -11,14 +11,14 @@ import type { roDamage } from "@/db/schema";
 import type { CarLook, View } from "@/modules/repair/body-map";
 import { partName } from "@/modules/repair/rules";
 import { CarMap } from "./car-map";
-import { damageFills, damagePins, MethodLegend } from "./damage-map";
+import { damageFills, damagePins, MethodLegend, type PinSubs } from "./damage-map";
 
 type Damage = typeof roDamage.$inferSelect;
 type Face = "all" | View;
 
 const FOLD_KEY = "est.miniMap.folded";
 
-export function EstimateMap({ damages, scope, photos = [], car, sideSlot, topSlot }: { damages: Damage[]; scope: string; photos?: { damageId: string; path: string }[]; car?: CarLook; sideSlot?: string; topSlot?: string }) {
+export function EstimateMap({ damages, scope, photos = [], car, sideSlot, topSlot, subs }: { damages: Damage[]; scope: string; photos?: { damageId: string; path: string }[]; car?: CarLook; sideSlot?: string; topSlot?: string; /** 번호마다 세부 부위에만 하는 작업(작은 점) */ subs?: PinSubs }) {
   const [part, setPart] = useState<string | null>(null);
   const [face, setFace] = useState<Face>("all");
   const [out, setOut] = useState(false);
@@ -28,7 +28,7 @@ export function EstimateMap({ damages, scope, photos = [], car, sideSlot, topSlo
   const ref = useRef<HTMLDivElement>(null);
   const big = useRef<HTMLDialogElement>(null);
   const partOf = (id: string | undefined) => damages.find((d) => d.id === id)?.part ?? null;
-  const pins = damagePins(damages);
+  const pins = damagePins(damages, subs);
   const viewOf = (id: string | undefined) => pins.find((p) => p.key === id)?.view ?? null;
 
   // 줄에 손대면 그 부위를 강조하고, 작은 그림은 그 부위가 보이는 면으로
@@ -133,7 +133,7 @@ export function EstimateMap({ damages, scope, photos = [], car, sideSlot, topSlo
   const picked = damages.filter((d) => d.part === part);
   const shots = photos.filter((p) => picked.some((d) => d.id === p.damageId));
   const status = part ? (picked.length ? `${picked.map((d) => `${d.seq}. ${partName(d.part, d.subPart)}`).join(", ")} — 표에서 강조한 줄입니다` : "이 부위에는 견적 줄이 없습니다") : "부위를 누르거나 표의 줄에 손을 대면 서로 강조됩니다.";
-  const fills = damageFills(damages);
+  const fills = damageFills(damages, false, false, subs);
   const hi = part ? [part] : [];
 
   const mini = (

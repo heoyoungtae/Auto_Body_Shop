@@ -16,6 +16,8 @@ import type { BodyMark } from "@/modules/repair/rules";
 import { paintText } from "@/modules/customer/paint-info";
 import { sideText } from "@/modules/repair/side-words";
 import { WorkMapPanel, SheetNum } from "./work-map-panel";
+import { pinSubsOf } from "./damage-map";
+import { subsByDamage } from "@/modules/repair/detach-subs";
 import { FitPage } from "../_fit-page";
 import { PaperPage } from "../_fit-paper";
 import { workerLines } from "./worker-sheet";
@@ -81,6 +83,8 @@ export function PartsSheet({
   };
   const cells = rawCells.map((c) => ({ ...c, lineIds: fitLineIds(c.process, c.lineIds, kindOf) }));
   const shown = damages.filter((d) => lines.some((l) => l.damageId === d.id));
+  // 세부 부위에만 하는 작업(도어 캐치/트림 탈부착 등)은 번호 옆 작은 점(대표 2026-12-21)
+  const subs = pinSubsOf(subsByDamage(damages, lines, [v.maker, v.model, v.trim]));
   const carName = carText(v);
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
   const answered = e.status === "accepted" || e.status === "partial";
@@ -193,6 +197,7 @@ export function PartsSheet({
               damages={shown}
               marks={marks}
               car={car}
+              subs={subs}
             />
           </div>
         )}
@@ -216,7 +221,7 @@ export function PartsSheet({
                   <span className="flex flex-col items-center gap-0.5 leading-tight">
                     {/* 그림 번호 원과 같은 모양(작업 색 나눠 칠함, 대표 2026-12-15 "스타일을 동일하게") */}
                     {rowOf.get(p.key) && (rowOf.get(p.key)!.body || rowOf.get(p.key)!.seq != null) && (
-                      <SheetNum r={rowOf.get(p.key)!} damages={damages} size={34} />
+                      <SheetNum r={rowOf.get(p.key)!} damages={damages} size={34} subs={subs} />
                     )}
                     <span className="break-keep">{p.name}</span>
                   </span>

@@ -34,15 +34,32 @@ export const damageText = (d: WorkD) => {
   const dec = decisionOf(d);
   return dec ? methodName(dec) : worksText(damageWorks(d), workDefsNow());
 };
-/** 넓은 칠 한 색: 가장 큰 작업 색(교환 > 판금 > 도장 > 부분 도장 > 탈부착), 결정이면 결정 색 */
-export const damageColor = (d: WorkD) => {
+/** 번호마다 세부 부위에만 하는 작업(subsByDamage 줄임, 브라우저로 넘길 수 있게 보통 객체) */
+export type PinSubs = Record<string, Pick<SubInfo, "subOnly" | "onSub">>;
+export const pinSubsOf = (m: Map<string, Pick<SubInfo, "subOnly" | "onSub">> | null | undefined): PinSubs => Object.fromEntries([...(m ?? [])].map(([k, v]) => [k, { subOnly: v.subOnly, onSub: v.onSub }]));
+/**
+ * 그림 번호용 작업 나누기(대표 2026-12-21 '조수석 뒷도어 캐치/트림 탈부착'이 뒷도어 통째 탈부착처럼 보임):
+ * main = 부위 통째 작업(번호 조각·넓은 칠), bit = 세부 부위에만 하는 작업(번호 옆 작은 점).
+ * 부위 통째 작업이 하나도 없으면(세부 부위 줄만 있는 번호) 지금처럼 모두 번호에 칠한다
+ */
+export function pinWorks(d: WorkD, sub?: Pick<SubInfo, "subOnly"> | null): { main: Work[]; bit: Work[] } {
+  const ws = damageWorks(d);
+  if (!sub?.subOnly.length) return { main: ws, bit: [] };
+  const main = ws.filter((w) => !sub.subOnly.includes(w));
+  if (!main.length) return { main: ws, bit: [] };
+  return { main, bit: ws.filter((w) => sub.subOnly.includes(w)) };
+}
+/** 넓은 칠 한 색: 가장 큰 작업 색(교환 > 판금 > 도장 > 부분 도장 > 탈부착), 결정이면 결정 색. 세부 부위에만 하는 작업은 빼고 */
+export const damageColor = (d: WorkD, sub?: Pick<SubInfo, "subOnly"> | null) => {
   const dec = decisionOf(d);
   if (dec) return methodColorOf(dec);
-  const w = mainWork(damageWorks(d));
+  const w = mainWork(pinWorks(d, sub).main);
   return w ? (workDefsNow().find((x) => x.key === w)?.color ?? methodColorOf(d.method)) : methodColorOf(d.method);
 };
-/** 작업 조각 색(나눠 칠함). 결정이면 null */
-export const damagePie = (d: WorkD) => (decisionOf(d) ? null : pieColors(damageWorks(d), workDefsNow()));
+/** 작업 조각 색(나눠 칠함). 결정이면 null. 세부 부위에만 하는 작업은 조각에서 빼고 damageDots 로 */
+export const damagePie = (d: WorkD, sub?: Pick<SubInfo, "subOnly"> | null) => (decisionOf(d) ? null : pieColors(pinWorks(d, sub).main, workDefsNow()));
+/** 세부 부위에만 하는 작업 색(번호 오른쪽 위 작은 점) */
+export const damageDots = (d: WorkD, sub?: Pick<SubInfo, "subOnly"> | null) => (decisionOf(d) ? [] : pieColors(pinWorks(d, sub).bit, workDefsNow()));
 /** 딱지: 작업마다 제 색 글자를 '·'로 잇는다 */
 export function WorksText({ d, className = "", sub }: { d: WorkD; className?: string; /** 세부 부위 작업(subsByDamage): 있으면 수리 방법(견적) 규칙대로 '부위 작업·(세부 부위 작업)' */ sub?: (Pick<SubInfo, "subOnly" | "onSub"> & { perSub?: Work[][] }) | null }) {
   const dec = decisionOf(d);
@@ -121,13 +138,14 @@ export function DetachNo({ seq, size = 28 }: { seq: number | string; size?: numb
   );
 }
 /** 목록 번호(그림 기호와 같은 모양) */
-export function DamageNo({ d, seq, size = 28 }: { d: WorkD; seq: number | string; size?: number }) {
-  const pie = damagePie(d);
+export function DamageNo({ d, seq, size = 28, sub }: { d: WorkD; seq: number | string; size?: number; /** 세부 부위에만 하는 작업(작은 점) */ sub?: Pick<SubInfo, "subOnly"> | null }) {
+  const pie = damagePie(d, sub);
+  const dots = damageDots(d, sub);
   const dec = decisionOf(d);
   return (
     <svg width={size} height={size} viewBox="-14 -14 28 28" aria-hidden className="shrink-0">
       {pie ? (
-        <PinPie id={`dn-${String(seq)}-${pie.join("").replace(/#/g, "")}`} shape={isPartPaint(d) && !damageWorks(d).includes("paint") ? lookNow().shapes.part : lookNow().shapes.full} colors={pie} text={String(seq)} />
+        <PinPie id={`dn-${String(seq)}-${pie.join("").replace(/#/g, "")}`} shape={isPartPaint(d) && !damageWorks(d).includes("paint") ? lookNow().shapes.part : lookNow().shapes.full} colors={pie} text={String(seq)} dots={dots} />
       ) : (
         <PinPie id={`dn-${String(seq)}-dec`} shape={lookNow().shapes.decision} colors={[dec ? methodColorOf(dec) : "#8a949b"]} text={String(seq)} />
       )}
@@ -135,18 +153,21 @@ export function DamageNo({ d, seq, size = 28 }: { d: WorkD; seq: number | string
   );
 }
 /** 진단 줄 → 그림 칠(수리 방법 색, 정도가 셀수록 진하게) */
-export const damageFills = (list: Damage[], faint = false, flat = false): MapFill[] =>
-  list.map((d) => ({ part: d.part, view: viewOf(d), cells: d.cells, color: faint ? "#8a949b" : damageColor(d), strength: faint ? 0.3 : flat ? 0.45 : 0.3 + damageSeverity(d) * 0.15 }));
+export const damageFills = (list: Damage[], faint = false, flat = false, subs?: PinSubs): MapFill[] =>
+  list.map((d) => ({ part: d.part, view: viewOf(d), cells: d.cells, color: faint ? "#8a949b" : damageColor(d, subs?.[d.id]), strength: faint ? 0.3 : flat ? 0.45 : 0.3 + damageSeverity(d) * 0.15 }));
 /** 진단 줄 → 번호 기호(고른 칸 가운데, 칸이 없으면 부위 가운데) */
-export const damagePins = (list: Damage[]): MapPin[] =>
+export const damagePins = (list: Damage[], subs?: PinSubs): MapPin[] =>
   list.flatMap((d) => {
     const view = pinView(d);
     if (!view) return [];
     const cell = d.cells.length ? d.cells[Math.floor(d.cells.length / 2)] : 4;
     const part = isPartPaint(d);
-    const pie = damagePie(d);
-    // 나눠 칠함(대표 2026-12-12): 작업 색 조각, 부분 도장은 마름모, 결정(외주·수리 안 함)은 네모
-    return [{ key: d.id, part: d.part, view, cell, color: damageColor(d), pie: pie ?? [damageColor(d)], shape: !pie ? lookNow().shapes.decision : part ? lookNow().shapes.part : lookNow().shapes.full, text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${damageText(d)}` }];
+    const sub = subs?.[d.id];
+    const pie = damagePie(d, sub);
+    const { main, bit } = pinWorks(d, sub);
+    const text = bit.length && !decisionOf(d) ? `${worksText(main, workDefsNow())}·(${worksText(bit, workDefsNow())})` : damageText(d);
+    // 나눠 칠함(대표 2026-12-12): 작업 색 조각, 부분 도장은 마름모, 결정(외주·수리 안 함)은 네모. 세부 부위에만 하는 작업은 작은 점(2026-12-21)
+    return [{ key: d.id, part: d.part, view, cell, color: damageColor(d, sub), pie: pie ?? [damageColor(d, sub)], dots: damageDots(d, sub), shape: !pie ? lookNow().shapes.decision : part ? lookNow().shapes.part : lookNow().shapes.full, text: String(d.seq), title: `${d.seq}. ${partName(d.part, d.subPart)} · ${cellsLabel(view, d.cells)} · ${text}` }];
   });
 
 /** 입고 때 있던 흠(수리 대상 O 말고 D·S·C·R·W) → 회색 네모 글자. 수리 건 화면에서 차체 도면 패널을 빼면서

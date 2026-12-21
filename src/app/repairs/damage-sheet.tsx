@@ -7,7 +7,7 @@ import { damageSeverity, hasSeverityBasis, isUnchecked, partName, SEVERITY_LABEL
 import { perSubText, type SubInfo } from "@/modules/repair/detach-subs";
 import { CarMap } from "./car-map";
 import { PaperPage } from "../_fit-paper";
-import { damageFills, damagePins, damageText, damageWorks, MethodLegend, viewOf } from "./damage-map";
+import { damageFills, damagePins, damageText, pinSubsOf, damageWorks, MethodLegend, viewOf } from "./damage-map";
 import { decisionOf, tidyWorks, type Work, worksText } from "@/modules/repair/works";
 import { workDefsNow } from "@/modules/repair/method-reg";
 
@@ -68,7 +68,7 @@ export function DamageSheet({ damages, car, docNo, plateNo, carName, kind, hideD
         {kind === "estimate" ? "견적서" : "정비명세서"} {docNo} 붙임 · {plateNo} {carName} · 법정 서식에 덧붙이는 참고 쪽입니다
       </p>
       <div className="mt-2">
-        <CarMap label="손상 부위도" fills={damageFills(damages, false, hideDetail)} pins={damagePins(damages)} car={car} plain />
+        <CarMap label="손상 부위도" fills={damageFills(damages, false, hideDetail, pinSubsOf(detachSubs))} pins={damagePins(damages, pinSubsOf(detachSubs))} car={car} plain />
         <MethodLegend noSeverity={hideDetail} />
       </div>
       <table className="mt-2 w-full border-collapse">

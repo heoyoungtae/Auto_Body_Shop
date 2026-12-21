@@ -27,7 +27,7 @@ import { lookNow } from "@/modules/repair/method-reg";
 
 /** 표시 모양: 색을 못 구분해도 손상 종류를 알 수 있게(상담 그림, 대표 결정 2026-11-19) */
 export type PinShape = "circle" | "square" | "diamond" | "hexagon" | "rounded" | "pill";
-export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void; /** 칸 대신 부위 상자 안 자리(비율 x,y) — 작은 부품 뗀 자리 */ at?: [number, number]; /** 작업 조각 색(수리 방법 나눠 칠함, 대표 2026-12-12): 주면 바탕 대신 조각으로 칠하고 숫자는 가운데 원에 */ pie?: string[] };
+export type MapPin = { key: string; part: string; view: View; cell: number; color: string; text: string; title: string; shape?: PinShape; onClick?: () => void; /** 칸 대신 부위 상자 안 자리(비율 x,y) — 작은 부품 뗀 자리 */ at?: [number, number]; /** 작업 조각 색(수리 방법 나눠 칠함, 대표 2026-12-12): 주면 바탕 대신 조각으로 칠하고 숫자는 가운데 원에 */ pie?: string[]; /** 세부 부위에만 하는 작업 색(도어 캐치/트림 탈부착 등): 번호 오른쪽 위 작은 점(대표 2026-12-21) */ dots?: string[] };
 
 /** 그림 위 번호 원 크기 배율(대표 2026-12-15 "차량 이미지 위 원은 좀 더 커도, 전체적으로") — 모든 차 그림에 함께 */
 const PIN_SCALE = 1.5;
@@ -48,7 +48,7 @@ export function PinBack({ shape = "circle", r = 9, color, className }: { shape?:
   return <circle r={r} fill={color} className={className} />;
 }
 /** 작업 나눠 칠한 번호(대표 2026-12-12 "나눠 칠함"): 바탕색 따라 테두리(글자색), 작업 색 조각, 가운데 원에 숫자 */
-export function PinPie({ id, shape = "circle", colors, text, r: rr }: { id: string; shape?: PinShape; colors: string[]; text?: string; r?: number }) {
+export function PinPie({ id, shape = "circle", colors, text, r: rr, dots = [] }: { id: string; shape?: PinShape; colors: string[]; text?: string; r?: number; /** 세부 부위에만 하는 작업 색: 오른쪽 위 작은 점(대표 2026-12-21 "부위를 탈부착하는 것처럼 보인다") */ dots?: string[] }) {
   const n = Math.max(1, colors.length);
   // 조각이 셋 이상이면 원을 조금 키운다(대표 2026-12-12 "색이 안보이면 원을 조금 키워도")
   const r = rr ?? (shape === "pill" ? 10.5 : n >= 3 ? 12 : 10.5);
@@ -74,6 +74,17 @@ export function PinPie({ id, shape = "circle", colors, text, r: rr }: { id: stri
           {text}
         </text>
       )}
+      {dots.map((c, i) => {
+        // 오른쪽 위(-45°)부터 시계 방향으로 비켜 놓는다
+        const a = ((-45 + i * 40) * Math.PI) / 180;
+        const d = r + 1.2;
+        return (
+          <g key={i} transform={`translate(${(d * Math.cos(a)).toFixed(2)},${(d * Math.sin(a)).toFixed(2)})`}>
+            <circle r={r * 0.42 + 1.2} fill="var(--fg)" />
+            <circle r={r * 0.42} fill={c} />
+          </g>
+        );
+      })}
     </g>
   );
 }
@@ -191,7 +202,7 @@ export function CarMap({
         role="img"
         aria-label={label}
         data-paint={car?.color ? "" : undefined}
-        style={car?.color ? ({ "--paint-body": car.color, "--paint-ink": inkOf(car.color, lookNow().ink), "--paint-tire": tireOf(car.color) } as React.CSSProperties) : undefined}
+        style={{ "--car-hi": `${lookNow().hi}%`, ...(car?.color ? { "--paint-body": car.color, "--paint-ink": inkOf(car.color, lookNow().ink), "--paint-tire": tireOf(car.color) } : {}) } as React.CSSProperties}
       >
         <defs>
           {/* 선화 색 바꾸기: 아이폰 사파리는 SVG 요소에 CSS filter(invert 등)를 적용하지 않아 어두운 화면에서 검은 선이 사라졌다.
@@ -398,7 +409,7 @@ export function CarMap({
                 }}
               >
                 {p.pie ? (
-                  <PinPie id={`${uid}-pie-${p.key}`} shape={p.shape} colors={p.pie} text={p.text} />
+                  <PinPie id={`${uid}-pie-${p.key}`} shape={p.shape} colors={p.pie} text={p.text} dots={p.dots} />
                 ) : (
                   <>
                     <PinBack shape={p.shape} color={p.color} className="cm-pin" />
