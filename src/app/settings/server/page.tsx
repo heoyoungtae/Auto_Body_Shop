@@ -5,13 +5,15 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
 import { loadPolicy } from "@/modules/platform/policy";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
 import { DevKeyIssue } from "./_dev-key";
 import { DEV_MAX_DAYS, devKeysView } from "@/modules/platform/dev-access";
 import { rebootView } from "@/modules/platform/server-reboot";
+import { standbyView } from "@/modules/platform/server-standby";
+import { CopyButton } from "@/app/money/bank/copy-button";
 import { RULES, securityView } from "@/modules/platform/security";
 import { loadSweep } from "@/modules/platform/virus-sweep";
 import { clamHost, clamVersion, lastDown } from "@/modules/platform/virus-scan";
@@ -80,6 +82,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const st = v.status;
   const vault = owner ? await vaultView(db, st?.vault ?? null) : null;
   const reboot = owner ? await rebootView(db) : null;
+  const standby = owner ? await standbyView(db) : null;
   const devKeys = owner ? await devKeysView(db) : null;
   const tr = v.traffic;
   const now = Date.now();
@@ -462,6 +465,71 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                     지금 다시 켜기
                   </SubmitButton>
                 </form>
+              )}
+            </div>
+          </Card>
+        )}
+        {owner && standby && (
+          <Card id="standby" title="사무실 대기 서버" help={{ kind: "panel", id: "server.standby" }}>
+            <div className="space-y-3 text-sm">
+              <AutoRefresh active={standby.waiting || standby.running || standby.health === "setup"} every={15_000} />
+              <p className="flex flex-wrap items-center gap-2">
+                <Badge tone={standby.health === "ok" ? "ok" : standby.health === "warn" || standby.health === "setup" ? "warn" : standby.health === "down" ? "danger" : "neutral"}>{standby.text}</Badge>
+                {standby.agent?.ts.ip && <span className="text-xs text-[var(--muted)]">집 서버 Tailscale {standby.agent.ts.ip}</span>}
+              </p>
+              {!standby.agent && <p className="text-[var(--muted)]">서버 소식을 기다리는 중입니다. 새 버전이 올라간 뒤 몇 분 안에 보입니다.</p>}
+              {(standby.waiting || standby.running) && (
+                <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">
+                  {standby.waiting ? "요청함: 서버가 받아 가는 대로 준비합니다." : "집 서버를 준비하는 중입니다(1~2분)."}
+                </p>
+              )}
+              {standby.result && !standby.running && !(standby.agent?.ready && standby.result.ok) && (
+                <p>
+                  마지막 준비 {fmtTime(standby.result.at)}: {standby.result.ok ? <Badge tone="ok">끝남</Badge> : standby.result.login ? <Badge tone="warn">로그인 필요</Badge> : <Badge tone="danger">실패</Badge>} {standby.result.message}
+                </p>
+              )}
+              {standby.agent?.ts.loginUrl && (
+                <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2">
+                  집 서버 Tailscale 로그인:{" "}
+                  <a href={standby.agent.ts.loginUrl} target="_blank" rel="noreferrer" className="underline">
+                    여기를 눌러 로그인
+                  </a>
+                  한 뒤 &apos;집 서버 준비&apos;를 한 번 더 누르세요.
+                </p>
+              )}
+              {standby.agent && !standby.agent.ready && !standby.waiting && !standby.running && (
+                <form action={requestStandbyAction}>
+                  <SubmitButton disabled={v.silent}>집 서버 준비</SubmitButton>
+                </form>
+              )}
+              {standby.agent?.ready && standby.command && standby.health === "setup" && (
+                <div className="space-y-2">
+                  <p>사무실 가상 PC 터미널에 아래 명령을 붙여 넣으세요.</p>
+                  <code className="block break-all rounded-md bg-[var(--surface-2)] px-3 py-2 font-mono text-xs">{standby.command}</code>
+                  <CopyButton text={standby.command} label="명령 복사" />
+                </div>
+              )}
+              {standby.agent?.ready && (
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                  <dt className="text-[var(--muted)]">데이터베이스</dt>
+                  <dd>
+                    {standby.rep?.connected
+                      ? `${standby.rep.state === "streaming" ? "실시간 복제 중" : standby.rep.state === "catchup" ? "따라잡는 중" : standby.rep.state}${standby.rep.lagSec > 1 ? ` · ${Math.round(standby.rep.lagSec)}초 늦음` : ""}`
+                      : standby.rep?.slot
+                        ? `이어지지 않음${standby.rep.slot.keptBytes > 0 ? ` · 집에 모아 둔 변경 ${fmtBytes(standby.rep.slot.keptBytes)}(10GB 넘으면 통째 다시 복사)` : ""}`
+                        : "아직 시작 안 함"}
+                  </dd>
+                  <dt className="text-[var(--muted)]">사진</dt>
+                  <dd>{standby.agent.sync?.filesAt ? `${fmtTime(standby.agent.sync.filesAt)}까지 보냄${standby.agent.sync.standby?.files ? ` · 대기 서버에 ${standby.agent.sync.standby.files}` : ""}` : "아직 안 보냄"}</dd>
+                  <dt className="text-[var(--muted)]">대기 서버</dt>
+                  <dd>
+                    {standby.agent.sync?.standby
+                      ? [standby.agent.sync.standby.host, standby.agent.sync.ip, standby.agent.sync.standby.disk && `디스크 ${standby.agent.sync.standby.disk}`, standby.agent.sync.standby.memory && `메모리 ${standby.agent.sync.standby.memory}`].filter(Boolean).join(" · ")
+                      : "아직 못 찾음"}
+                  </dd>
+                  <dt className="text-[var(--muted)]">마지막 확인</dt>
+                  <dd>{standby.agent.sync?.at ? `${fmtTime(standby.agent.sync.at)} · ${standby.agent.sync.ok ? "정상" : standby.agent.sync.message}` : "-"}</dd>
+                </dl>
               )}
             </div>
           </Card>
