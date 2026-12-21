@@ -152,6 +152,8 @@ export type PayPolicy = {
   insByCompany?: boolean;
   /** 연장근로 1시간 금액(가산 포함, 대표 2026-12-21 27,000원). 0·없음 = 통상시급 × 1.5 */
   otHourPay?: number;
+  /** 연장 금액이 법정 기준보다 적을 때 알림(대표 2026-12-21 처음 값 끔) */
+  otLegalWarn?: boolean;
   minWage: number;
   /** ÷1000 % 단위(4750 = 4.75%) */
   pensionRate: number;
@@ -443,7 +445,7 @@ export function computeSlip(input: {
   const otRate = pol.otHourPay && pol.otHourPay > 0 ? pol.otHourPay : 0;
   const otLegal = exec ? 0 : otRate ? Math.round(otRate * att.overtime) : Math.round(hourly * att.overtime * mult);
   const otCalc = otRate ? `연장 1시간 ${won(otRate)}(설정) × ${att.overtime}시간` : `통상시급 ${won(hourly)} × ${att.overtime}시간 × ${mult}`;
-  if (!exec && otRate && att.overtime && otRate + 0.5 < hourly * mult)
+  if (pol.otLegalWarn && !exec && otRate && att.overtime && otRate + 0.5 < hourly * mult)
     warnings.push(`연장 1시간 ${won(otRate)}${josa(won(otRate), "이")} 이 직원의 법정 기준(통상시급 ${won(hourly)} × ${mult} = ${won(Math.round(hourly * mult))})보다 적습니다. 설정 › 인사 기준 › 숫자 기준에서 확인하세요`);
   const fixH = t.fixedOtHours ?? 0;
   let fixedOt: FixedOt | undefined;

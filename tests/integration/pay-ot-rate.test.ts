@@ -31,10 +31,12 @@ describe("연장근로수당 시간당 금액", () => {
     expect(slip({ ...pol, otHourPay: 27_000 }).pays.find((x) => x.code === "ot")!.amount).toBe(270_000);
     expect(slip({ ...pol, otHourPay: 0 }).pays.find((x) => x.code === "ot")!.amount).toBe(Math.round(12_918 * 10 * 1.5));
   });
-  it("법정 기준보다 적으면 알림만(계산은 정한 금액)", () => {
+  it("법정 기준보다 적으면 알림(설정, 처음 값 끔)만, 계산은 정한 금액", () => {
+    expect(DEFAULT_POLICY["pay.ot_legal_warn"].value).toBe(0);
     const d = slip({ ...pol, otHourPay: 27_000 }, false, 4_000_000); // 통상시급 20,096 × 1.5 = 30,144
     expect(d.pays.find((x) => x.code === "ot")!.amount).toBe(270_000);
-    expect(d.warnings.some((w) => w.includes("법정 기준"))).toBe(true);
+    expect(d.warnings.some((w) => w.includes("법정 기준"))).toBe(false);
+    expect(slip({ ...pol, otHourPay: 27_000, otLegalWarn: true }, false, 4_000_000).warnings.some((w) => w.includes("법정 기준"))).toBe(true);
   });
   it("임원: 연장·야간 가산 0원, 시간은 남김", () => {
     const d = slip({ ...pol, otHourPay: 27_000 }, true);

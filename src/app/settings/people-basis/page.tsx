@@ -47,6 +47,7 @@ const NUMBER_KEYS: PolicyKey[] = [
   "pay.fixed_ot_as_base",
   "pay.ins_by_company",
   "pay.ot_hour_pay",
+  "pay.ot_legal_warn",
   "leave.overtime_after_days",
   "leave.late_report_days",
   "leave.sick_proof_days",

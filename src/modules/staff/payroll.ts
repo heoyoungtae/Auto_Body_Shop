@@ -78,6 +78,7 @@ export async function payPolicy(db: Db, on: string): Promise<PayPolicy> {
     fixedOtAsBase: p["pay.fixed_ot_as_base"] === 1,
     insByCompany: p["pay.ins_by_company"] === 1,
     otHourPay: p["pay.ot_hour_pay"],
+    otLegalWarn: p["pay.ot_legal_warn"] === 1,
     minWage: p["wage.minimum_hourly"],
     pensionRate: p["ins.pension_rate"],
     healthRate: p["ins.health_rate"],
