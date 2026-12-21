@@ -1128,6 +1128,13 @@
       "when": 1796820300000,
       "tag": "0160_rear_bumper_detach_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1796820360000,
+      "tag": "0161_parts_cell_app_only",
+      "breakpoints": true
     }
   ]
 }

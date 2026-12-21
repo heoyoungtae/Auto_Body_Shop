@@ -242,6 +242,22 @@ describe("파츠×작업", () => {
     expect(drops).toEqual(["c3"]);
   });
 
+  it("관제에 없는 부품 칸(견적 승인 때 시작, 도착 전)은 지우지 않고 앱만으로(대표 2026-12-21 266소4055)", () => {
+    const t0 = new Date("2026-12-21T02:12:00Z");
+    const cells = [
+      { id: "d", process: "detach", part: "기타 부품", startedAt: null, endedAt: null, assignee: null, rscTaskId: 1 },
+      // 관제 기타 부품엔 부품 작업이 없음: 견적 승인 때 시작한 부품 칸
+      { id: "p", process: "parts", part: "기타 부품", startedAt: t0, endedAt: null, assignee: null, rscTaskId: null },
+      // 이미 도착(끝)한 부품 칸·이미 앱만인 칸은 건드리지 않음
+      { id: "q", process: "parts", part: "뒷범퍼", startedAt: t0, endedAt: t0, assignee: null, rscTaskId: null },
+      { id: "r", process: "parts", part: "가니시", startedAt: t0, endedAt: null, assignee: null, rscTaskId: null, rscLocal: true },
+    ];
+    const tasks = [{ id: 1, partName: "기타 부품", name: "탈거", status: "대기", startedAt: null, workStartedAt: null, completedAt: null }];
+    const { drops, parks } = planFollowParts(cells, tasks, []);
+    expect(parks).toEqual(["p"]);
+    expect(drops).not.toContain("p");
+  });
+
   it("관제 대기(아무도 안 잡음)면 작업 중 아님·담당 비움, 잡은 사람이 있으면 그 사람을 따라감(대표 2026-12-11)", () => {
     const t1 = new Date("2026-12-11T02:00:00Z");
     const t2 = new Date("2026-12-11T03:00:00Z");
