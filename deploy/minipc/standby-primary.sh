@@ -149,6 +149,8 @@ sync)
     rm -f "$STATE/standby-rsync.progress"
     if [ "$rc" -eq 0 ]; then
       date -u +%FT%TZ > "$STATE/standby-files-at"
+      # 화면의 '대기 서버에 n'·디스크가 보내기 전 값으로 남지 않게 다시 읽는다
+      v=$(T=60 sshs "bash /opt/abs-standby/standby.sh state" 2>/dev/null | jq -c 'if type == "object" then . else empty end' 2>/dev/null); [ -n "$v" ] && VMST=$v
     else
       out false "사진·첨부 파일을 보내지 못했습니다(다음 차례에 이어서 보냅니다)"; return 0
     fi
