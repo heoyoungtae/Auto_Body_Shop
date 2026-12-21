@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, notification } from "@/db/schema";
-import { agentReport } from "@/modules/platform/server-ops";
-import { requestStandbyHandover, requestStandbyPrepare, setStandbyDownMin, standbyView } from "@/modules/platform/server-standby";
+import { agentReport, requestUpdate } from "@/modules/platform/server-ops";
+import { requestStandbyPrepare, setStandbyDetect, setStandbyManagerSwitch, standbyIsOwner, standbyView, submitStandbyTunnelToken } from "@/modules/platform/server-standby";
+import { sendStandbyPush } from "@/modules/platform/standby-push";
+import { staffPush } from "@/db/schema";
+import { vapidKeys } from "@/modules/carbook/push";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -45,31 +48,55 @@ describe("사무실 대기 서버", () => {
     const n = await db.select().from(notification).where(eq(notification.userId, ids.owner));
     expect(n.filter((x) => /대기 서버/.test(x.title + (x.body ?? "")))).toHaveLength(0);
   });
-  it("넘기기: 대표만·비밀번호 확인·준비 안 됐으면 막고, 요청은 미니 PC 가 한 번만 받아 가며, 못 넘기면 대표에게 알린다", async () => {
-    const owner = { id: ids.owner, roles: ["owner" as const] };
-    await expect(requestStandbyHandover(db, { id: ids.manager, roles: ["plant_manager"] }, ids.password, "abc1234", t(0))).rejects.toThrow(/대표/);
-    await expect(requestStandbyHandover(db, owner, "wrong-password", "abc1234", t(0))).rejects.toThrow();
-    await expect(requestStandbyHandover(db, owner, ids.password, "abc1234", t(0))).rejects.toThrow(/준비하지 않았/);
-
-    // 시험 DB 에는 복제가 없으므로 요청은 직접 넣어 미니 PC 가 받아 가는 것만 본다
-    await db.insert(appConfig).values({ key: "server_standby", data: { handover: { at: t(0).toISOString(), by: ids.owner, taken: null } } });
-    expect((await standbyView(db, t(0).getTime())).handoverWaiting).toBe(true);
-    expect(await agentReport(db, { poll: true }, t(1))).toMatchObject({ handoverGo: true });
-    expect(await agentReport(db, { poll: true }, t(1))).not.toHaveProperty("handoverGo");
-    expect((await standbyView(db, t(1).getTime())).handoverRunning).toBe(true);
-
-    await agentReport(db, { handoverResult: { ok: false, message: "사무실 앱을 아직 만드는 중입니다" } }, t(3));
-    const v = await standbyView(db, t(3).getTime());
-    expect(v).toMatchObject({ handoverRunning: false, handoverResult: { ok: false } });
-    const n = await db.select().from(notification).where(eq(notification.userId, ids.owner));
-    expect(n.some((x) => /넘기지 못해/.test(x.title + (x.body ?? "")))).toBe(true);
+  it("끊김 판단(초)은 대표만, 처음 5초·10초, 판단은 간격의 두 배 이상", async () => {
+    expect(await standbyView(db, t(0).getTime())).toMatchObject({ probeSec: 5, downSec: 10, managerSwitch: false });
+    await expect(setStandbyDetect(db, { id: ids.manager, roles: ["plant_manager"] }, { probeSec: 5, downSec: 30 })).rejects.toThrow(/대표/);
+    await expect(setStandbyDetect(db, { id: ids.owner, roles: ["owner"] }, { probeSec: 1, downSec: 30 })).rejects.toThrow(/2~60/);
+    await expect(setStandbyDetect(db, { id: ids.owner, roles: ["owner"] }, { probeSec: 10, downSec: 15 })).rejects.toThrow(/두 배/);
+    await setStandbyDetect(db, { id: ids.owner, roles: ["owner"] }, { probeSec: 5, downSec: 30 });
+    await setStandbyManagerSwitch(db, { id: ids.owner, roles: ["owner"] }, true);
+    expect(await standbyView(db, t(0).getTime())).toMatchObject({ probeSec: 5, downSec: 30, managerSwitch: true });
   });
 
-  it("집이 멈춘 뒤 안내 화면을 여는 분은 대표가 1~60분으로 정한다(처음 3분)", async () => {
-    expect((await standbyView(db, t(0).getTime())).downMin).toBe(3);
-    await expect(setStandbyDownMin(db, { id: ids.manager, roles: ["plant_manager"] }, 1)).rejects.toThrow(/대표/);
-    await expect(setStandbyDownMin(db, { id: ids.owner, roles: ["owner"] }, 0)).rejects.toThrow(/1~60/);
-    await setStandbyDownMin(db, { id: ids.owner, roles: ["owner"] }, 1);
-    expect((await standbyView(db, t(0).getTime())).downMin).toBe(1);
+  it("standby 주소 터널 토큰: 대표·비밀번호 확인, 설치 명령째 붙여도 토큰만, 미니 PC 가 가져가고 결과를 남긴다", async () => {
+    const owner = { id: ids.owner, roles: ["owner" as const] };
+    const tok = "eyJhIjoiYWJjIiwidCI6IjEyMyIsInMiOiJ4eXoifQ" + "A".repeat(80);
+    await expect(submitStandbyTunnelToken(db, owner, tok, "wrong-password", t(0))).rejects.toThrow();
+    await expect(submitStandbyTunnelToken(db, owner, "abc", ids.password, t(0))).rejects.toThrow(/모양/);
+    await submitStandbyTunnelToken(db, owner, `sudo cloudflared service install ${tok}`, ids.password, t(0));
+    expect((await standbyView(db, t(0).getTime())).tunnelPending?.last4).toBe(tok.slice(-4));
+    expect(await agentReport(db, { status: { host: "abs-server" } }, t(1))).toMatchObject({ standbyTunnelNew: tok });
+    await agentReport(db, { standbyTunnelResult: { ok: true, message: "서버 설정에 저장함", last4: tok.slice(-4) } }, t(1));
+    const v = await standbyView(db, t(1).getTime());
+    expect(v.tunnelPending).toBeNull();
+    expect(v.tunnelResult).toMatchObject({ ok: true });
+    expect(await agentReport(db, { status: { host: "abs-server" } }, t(2))).not.toHaveProperty("standbyTunnelNew");
+  });
+
+  it("사무실이 앱을 맡는 동안 새 버전 올리기를 막는다", async () => {
+    await db.insert(appConfig).values({ key: "server_standby", data: { owner: { who: "office", at: t(0).toISOString(), how: "forced" } } });
+    expect(await standbyIsOwner(db)).toBe(true);
+    await expect(requestUpdate(db, { id: ids.owner, roles: ["owner"] }, t(1))).rejects.toThrow(/대기 서버가 앱을 맡고/);
+  });
+
+  it("대기 서버 휴대폰 알림은 대표 기기에만 깨우기를 보내고 데이터베이스에 쓰지 않는다", async () => {
+    expect((await sendStandbyPush(db, "owner", t(0), (async () => new Response(null, { status: 201 })) as typeof fetch)).error).toMatch(/열쇠/);
+    await vapidKeys(db);
+    await db.insert(staffPush).values([
+      { userId: ids.owner, endpoint: "https://push.example.com/a" },
+      { userId: ids.manager, endpoint: "https://push.example.com/b" },
+    ]);
+    const hit: string[] = [];
+    const f = (async (u: string) => {
+      hit.push(u);
+      return new Response(null, { status: 201 });
+    }) as unknown as typeof fetch;
+    const r = await sendStandbyPush(db, "owner", t(0), f);
+    expect(r).toMatchObject({ sent: 1, devices: 1 });
+    expect(hit).toEqual(["https://push.example.com/a"]);
+    expect((await db.select().from(staffPush).where(eq(staffPush.userId, ids.owner)))[0].lastOkAt).toBeNull();
+    hit.length = 0;
+    await sendStandbyPush(db, "manager", t(0), f);
+    expect(hit).toEqual(["https://push.example.com/b"]);
   });
 });

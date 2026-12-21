@@ -1,8 +1,8 @@
-# 사무실 대기 서버(대표 2026-12-21, standby/standby.sh 가 씀). 평소에는 데이터베이스 복제본 하나만 돈다(받기만 함, 고치기 불가).
-# 사진은 집 미니 PC 가 files 볼륨으로 보내 준다. 앱·밤 작업·터널은 평소에 돌리지 않는다(두 곳이 같은 일을 두 번 하지 않게).
-# 넘겨받을 때(standby.sh takeover)만 'takeover' 묶음으로 앱(미리 만들어 둔 이미지)·밤 작업·클라우드플레어 터널을 켠다.
-# 볼륨 이름(deploy_db·deploy_files)은 집 미니 PC(compose.minipc.yml)와 같다. 넘겨받을 때 같은 볼륨으로 앱을 띄운다.
-# 값은 넘겨받을 때 집 서버 설정(primary.env)으로 만든 .env 에서 읽는다.
+# 사무실 대기 서버(대표 2026-12-21, standby/standby.sh 가 씀). 평소에는 데이터베이스 복제본(받기만 함)과 사무실 전용 터널(standby 주소)만 돈다.
+# 사진은 집 미니 PC 가 files 볼륨으로 보내 준다. 앱·밤 작업·바이러스 검사는 평소에 돌리지 않는다(두 곳이 같은 일을 두 번 하지 않게).
+# 대기 서버로 전환할 때(standby.sh takeover)만 'takeover' 묶음으로 앱(미리 만들어 둔 이미지)·밤 작업·바이러스 검사·앱 주소 터널을 켠다.
+# 볼륨 이름(deploy_db·deploy_files)은 집 미니 PC(compose.minipc.yml)와 같다.
+# 값은 standby.sh 가 집 서버 설정(primary.env)으로 만든 .env 에서 읽는다.
 x-logging: &log
   driver: json-file
   options:
@@ -14,10 +14,15 @@ services:
     image: postgres:17
     restart: unless-stopped
     logging: *log
+    # 본래 서버로 전환할 때·사무실이 갑자기 꺼졌다 켜질 때, 갈라진 몇 초만 맞추고 다시 따라 받게(대표 2026-12-22)
+    command: ["postgres", "-c", "wal_log_hints=on"]
     environment:
       POSTGRES_USER: shop
       POSTGRES_PASSWORD: ${DB_PASSWORD:-standby}
       POSTGRES_DB: shop
+    # 사무실이 앱을 맡는 동안 집 데이터베이스가 여기서 따라 받는다. 이 가상 PC 안에만 열고, Tailscale 안의 기기에게만 넘긴다(standby.sh setup)
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - db:/var/lib/postgresql/data
       # 사진 볼륨을 만들어 두기 위해서만 붙인다(데이터베이스는 쓰지 않음)
@@ -27,12 +32,24 @@ services:
       interval: 5s
       retries: 20
 
-  # 넘겨받은 뒤에만 켠다. 값은 집 미니 PC(compose.minipc.yml)와 같고, 다른 것만:
+  # standby 주소(standby.<도메인>) 전용 클라우드플레어 터널. 늘 붙어 있다(집 서버가 끊겨도 대표가 전환 화면을 열 수 있게).
+  # 토큰은 대표가 설정 › 서버 › 대기 서버에 넣는다(집 서버 설정 STANDBY_TUNNEL_TOKEN 으로 옴). 클라우드플레어 화면에서 이 터널의 공개 주소는
+  # standby.<도메인> → http://localhost:8088(대기 서버 화면) 하나만 둔다. 집 터널과 토큰을 같이 쓰지 않는다
+  otunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    logging: *log
+    network_mode: host
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${STANDBY_TUNNEL_TOKEN:-}
+
+  # 전환한 뒤에만 켠다. 값은 집 미니 PC(compose.minipc.yml)와 같고, 다른 것만:
   #  - 밖에서는 클라우드플레어 터널로만 들어온다(TRUST_CF_IP=1, 실제 접속 주소는 클라우드플레어가 넣어 줌)
-  #  - 바이러스 검사 칸은 두지 않는다(메모리가 모자람). 그동안 올라온 파일은 집으로 돌아간 뒤 밤 검사가 본다
   #  - 집 내부망 값(SERVER_LAN_CIDR)은 쓰지 않는다
+  #  - 이미지: 보통 최신. 새 버전을 만드는 중에 전환하면 standby.sh 가 바로 앞 버전(ABS_APP_IMAGE)으로 열고, 다 만들면 바꾼다
   app:
-    image: auto-body-shop-app:latest
+    image: ${ABS_APP_IMAGE:-auto-body-shop-app:latest}
     profiles: ["takeover"]
     restart: unless-stopped
     logging: *log
@@ -50,7 +67,7 @@ services:
       INIT_OWNER_LOGIN: ""
       INIT_OWNER_PASSWORD: ""
       INIT_OWNER_NAME: ""
-      CLAMAV_HOST: ""
+      CLAMAV_HOST: clamav
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -59,30 +76,35 @@ services:
       db:
         condition: service_healthy
 
-  # 집 미니 PC 와 같은 터널 토큰(TUNNEL_TOKEN)을 쓴다. 클라우드플레어 화면의 터널 공개 주소가 app:3000 으로 되어 있어 그대로 이 앱에 닿는다
-  # 집이 멈췄을 때(standby.sh tick, 넘겨받기 전)는 'notice' 묶음으로 안내 화면(아래 notice)을 같은 이름 app 으로 내보낸다
+  # 바이러스 검사(집과 같음). 정의는 평소에 하루 한 번 미리 받아 둔다(standby.sh tick) — 전환 뒤 1~2분 안에 검사를 시작한다.
+  # 그 사이 올라온 파일은 밤 03:00 검사가 다시 본다
+  clamav:
+    image: clamav/clamav:1.4
+    profiles: ["takeover"]
+    restart: unless-stopped
+    logging: *log
+    mem_limit: 2560m
+    environment:
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+      CLAMD_CONF_StreamMaxLength: 40M
+      CLAMD_CONF_MaxFileSize: 40M
+      CLAMD_CONF_MaxScanSize: 120M
+      FRESHCLAM_CHECKS: "4"
+    volumes:
+      - clamdb:/var/lib/clamav
+
+  # 앱 주소 터널: 집 미니 PC 의 비상 터널과 같은 토큰(TUNNEL_TOKEN). 클라우드플레어 화면의 그 터널 공개 주소가 app:3000 으로 되어 있어 그대로 이 앱에 닿는다.
+  # 집은 사무실이 맡는 동안 이 터널을 켜지 않는다
   tunnel:
     image: cloudflare/cloudflared:latest
-    profiles: ["takeover", "notice"]
+    profiles: ["takeover"]
     restart: unless-stopped
     logging: *log
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
-
-  # 안내 화면: 터널이 찾는 이름(app:3000)으로 대기 서버 화면(console.py, 이 가상 PC 의 8088)을 그대로 넘긴다.
-  # 직원에게는 '서버 점검 중', 대표는 여기서 대표 아이디·비밀번호로 넘겨받기를 누른다. 넘겨받으면 진짜 앱으로 바뀐다
-  notice:
-    image: caddy:2
-    profiles: ["notice"]
-    restart: unless-stopped
-    logging: *log
-    command: caddy reverse-proxy --from :3000 --to host.docker.internal:8088
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      default:
-        aliases: [app]
+    depends_on:
+      - app
 
   jobs:
     image: curlimages/curl:8.10.1
@@ -101,3 +123,4 @@ services:
 volumes:
   db:
   files:
+  clamdb:

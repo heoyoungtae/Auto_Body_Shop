@@ -3,8 +3,8 @@
 //  - '집 서버 준비' 단추 → 미니 PC(agent.sh)가 standby-primary.sh prepare 를 돌린다(Tailscale·복제 계정·복제 슬롯·보낼 열쇠)
 //  - 미니 PC 가 1분마다 알려 오는 대기 서버 상태(standby)와, 데이터베이스가 직접 아는 복제 상태(pg_stat_replication)를 함께 보인다
 //  - 잘 되다가 30분 넘게 끊기면 대표에게 한 번 알린다(다시 이어지면 다음 끊김에 또 알림)
-//  - 2단계(대표 2026-12-21 '2단계 진행'): '사무실로 넘기기' 단추(집이 살아 있을 때, 잃는 것 없이). 집이 죽었을 때는 사무실 대기 서버 화면(8088)에서 넘겨받는다.
-//    넘겨받으면 사무실 서버가 이 표(owner)에 적는다 → 그 뒤 이 화면은 사무실 앱이 보여 주며 '지금 주인: 사무실'을 띄운다
+//  - 2단계(대표 2026-12-22): 전환은 사무실 대기 서버 화면(standby 주소) 한 곳에서만 한다. 이 화면에는 그 링크·끊김 판단 설정·standby 주소 터널 토큰.
+//    사무실이 앱을 맡으면 사무실 서버가 이 표(owner)에 적는다 → 그동안 새 버전 올리기·되돌리기·접속 방식 바꾸기를 막는다
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig } from "@/db/schema";
@@ -12,6 +12,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { notifyRole } from "./notify";
+import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { checkPassword } from "./server-vault";
 
 const KEY = "server_standby";
@@ -25,7 +26,10 @@ export const STANDBY_ALERT_AFTER = 30 * 60_000;
 export const FILES_LATE = 10 * 60_000;
 
 export type StandbyDb = "none" | "starting" | "connecting" | "streaming" | "stopped" | "primary" | "";
-export type StandbyTakeover = { at: string; end: string; running: boolean; ok: boolean; how: string; message: string };
+/** 전환 진행(대기 서버 화면의 단추). dir: office = 대기 서버로, home = 본래 서버로 */
+export type StandbySwitch = { dir: "office" | "home"; at: string; end: string; running: boolean; ok: boolean; message: string };
+/** 대기 서버가 본 본래 서버 상태(5초마다). state: ok 정상 · down 끊김 · broken 고장 · checking 확인 중 · unknown 모름 */
+export type StandbyLive = { state: "ok" | "down" | "broken" | "checking" | "unknown"; since: string };
 export type StandbyVm = {
   db: StandbyDb;
   host: string;
@@ -34,10 +38,15 @@ export type StandbyVm = {
   version: string;
   uptime: string;
   files: string;
-  owner: "" | "office"; // 넘겨받았으면 office
-  app: string; // 미리 만들어 둔 앱 이미지 버전(넘겨받을 때 씀). 집 버전과 같아야 넘길 수 있다
+  owner: "" | "office"; // 사무실이 앱을 맡았으면 office
+  app: string; // 미리 만들어 둔 앱 이미지 버전
+  appReady: boolean; // 집과 같은 버전이 준비됨
+  appPrev: boolean; // 새 버전을 만드는 중이지만 바로 앞 버전으로 열 수 있음
   building: boolean; // 앱 이미지를 만드는 중
-  takeover: StandbyTakeover | null; // 마지막 넘겨받기
+  otunnel: "none" | "off" | "on"; // standby 주소 터널: 토큰 없음 · 안 붙음 · 붙음
+  blips7: number; // 지난 7일 짧은 끊김(5분 안에 저절로 돌아온 끊김·고장)
+  switch: StandbySwitch | null; // 마지막 전환
+  live: StandbyLive | null;
 };
 export type StandbySync = { at: string; ok: boolean; message: string; ip: string; filesAt: string; standby: StandbyVm | null };
 export type StandbyAgent = {
@@ -61,14 +70,20 @@ type Data = {
   downSince?: string | null;
   alerted?: boolean;
   everOk?: boolean;
-  handover?: StandbyRequest | null;
-  handoverResult?: StandbyResult | null;
   owner?: StandbyOwner | null;
-  downMin?: number; // 끊김 판단(분): 집이 이만큼 응답 없으면 앱 주소를 대기 서버 안내 화면으로(사무실 서버가 읽음)
+  probeSec?: number; // 확인 간격(초): 대기 서버가 본래 서버에 이만큼마다 묻는다(복제본에서 읽음)
+  downSec?: number; // 끊김 판단(초): 이만큼 넘게 안 되면 끊김·고장으로 보고 확인 창·휴대폰 알림
+  managerSwitch?: boolean; // 공장장 전환: 대표가 30분 안에 전환하지 않으면 공장장도 전환할 수 있음(처음 끔)
+  tunnelPending?: { enc: string; at: string; by: string; last4: string } | null; // 대표가 넣은 standby 주소 터널 토큰(서버가 가져갈 때까지, 30분)
+  tunnelResult?: { at: string; ok: boolean; message: string; last4: string } | null;
 };
-/** 끊김 판단 처음 값·범위(분). 처음 값 3분: 미니 PC 를 다시 켜는 2~3분은 넘기지 않게(대표가 1분까지 줄일 수 있음, 2026-12-21) */
-export const DOWN_MIN_DEFAULT = 3;
-export const DOWN_MIN_RANGE = [1, 60] as const;
+/** 끊김 알아채기 처음 값·범위(초, 대표 2026-12-22): 5초마다 묻고 10초 넘게 안 되면 끊김. 잠깐 끊김이 잦으면 끊김 판단을 늘린다 */
+export const PROBE_SEC_DEFAULT = 5;
+export const DOWN_SEC_DEFAULT = 10;
+export const PROBE_SEC_RANGE = [2, 60] as const;
+export const DOWN_SEC_RANGE = [5, 600] as const;
+/** 공장장 전환: 끊긴 뒤 이만큼 대표가 전환하지 않았을 때(대기 서버 화면이 따름) */
+export const MANAGER_AFTER_MIN = 30;
 
 /** 데이터베이스가 아는 복제 상태. 모르면(시험 DB 등) null */
 export type Replication = { connected: boolean; state: string; lagSec: number; behindBytes: number; slot: { active: boolean; walStatus: string; keptBytes: number } | null };
@@ -120,10 +135,18 @@ export function cleanStandby(x: unknown): StandbyAgent | null {
             files: s(v.files, 20),
             owner: v.owner === "office" ? "office" : "",
             app: /^[0-9a-f]{7}$/.test(String(v.app ?? "")) ? String(v.app) : "",
+            appReady: b(v.appReady),
+            appPrev: b(v.appPrev),
             building: b(v.building),
-            takeover:
-              v.takeover && typeof v.takeover === "object"
-                ? (({ at, end, running, ok, how, message }: Record<string, unknown>) => ({ at: iso(at), end: iso(end), running: b(running), ok: b(ok), how: how === "home" ? "home" : "console", message: s(message, 300) }))(v.takeover as Record<string, unknown>)
+            otunnel: v.otunnel === "on" || v.otunnel === "off" ? v.otunnel : "none",
+            blips7: n(v.blips7, 10000),
+            switch:
+              v.switch && typeof v.switch === "object"
+                ? (({ dir, at, end, running, ok, message }: Record<string, unknown>) => ({ dir: dir === "home" ? ("home" as const) : ("office" as const), at: iso(at), end: iso(end), running: b(running), ok: b(ok), message: s(message, 400) }))(v.switch as Record<string, unknown>)
+                : null,
+            live:
+              v.live && typeof v.live === "object"
+                ? (({ state, since }: Record<string, unknown>) => ({ state: (["ok", "down", "broken", "checking"].includes(String(state)) ? state : "unknown") as StandbyLive["state"], since: iso(since) }))(v.live as Record<string, unknown>)
                 : null,
           }
         : null,
@@ -193,31 +216,25 @@ export function standbyHealth(d: Pick<Data, "agent" | "everOk">, rep: Replicatio
   return { health: "down", text: a.sync && !a.sync.ok ? `끊김 · ${a.sync.message}` : "끊김 · 데이터베이스 복제가 멈춤" };
 }
 
-/** 넘기기를 받아 간 뒤 이만큼 소식이 없으면 '진행 중' 표시를 그만둔다(넘겼으면 이 화면은 사무실 앱이 보여 줌) */
-export const HANDOVER_RUN = 30 * 60_000;
-
-/** 넘기기 단추를 쓸 수 있는가: 실시간 복제 중이고, 사무실 앱이 집과 같은 버전으로 준비됨. 아니면 까닭 */
-export function handoverBlock(d: Pick<Data, "agent" | "owner">, rep: Replication | null, homeVersion: string): string {
-  if (d.owner?.who === "office") return "이미 사무실 대기 서버가 주인입니다";
-  const a = d.agent;
-  if (!a?.ready) return "대기 서버를 아직 준비하지 않았습니다";
-  if (!(rep?.connected && rep.state === "streaming")) return "데이터베이스가 실시간으로 복제되고 있을 때만 넘길 수 있습니다";
-  const vm = a.sync?.standby;
-  if (!vm) return "사무실 대기 서버를 아직 찾지 못했습니다";
-  if (!vm.app || (homeVersion && vm.app !== homeVersion)) return vm.building ? "사무실 앱을 만드는 중입니다(새 버전 뒤 10~20분)" : "사무실 앱이 아직 준비되지 않았습니다";
-  return "";
+/** standby 주소(대기 서버 화면, 사무실 전용 터널): 앱 주소의 첫 마디를 standby 로. app.jmotors.co.kr → standby.jmotors.co.kr */
+export function standbyHost(siteHost: string) {
+  const h = siteHost.trim().toLowerCase();
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+){2,}$/.test(h)) return "";
+  return `standby.${h.slice(h.indexOf(".") + 1)}`;
 }
 
-export async function standbyView(db: Db, now = Date.now(), homeVersion = "") {
+/** 지금 사무실 대기 서버가 앱을 맡고 있는가(사무실 서버가 적음) */
+export async function standbyIsOwner(db: Db) {
+  return (await load(db)).owner?.who === "office";
+}
+
+export async function standbyView(db: Db, now = Date.now()) {
   const d = await load(db);
   const rep = await replicationNow(db);
   const req = d.req ?? null;
   const waiting = !!req && !req.taken && now - Date.parse(req.at) < STANDBY_WAIT;
   const running = !!req?.taken && (!d.result || Date.parse(d.result.at) < Date.parse(req.taken)) && now - Date.parse(req.taken) < STANDBY_WAIT;
   const agent = d.agent ?? null;
-  const h = d.handover ?? null;
-  const handoverWaiting = !!h && !h.taken && now - Date.parse(h.at) < STANDBY_WAIT;
-  const handoverRunning = !!h?.taken && (!d.handoverResult || Date.parse(d.handoverResult.at) < Date.parse(h.taken)) && now - Date.parse(h.taken) < HANDOVER_RUN;
   return {
     agent,
     rep,
@@ -228,38 +245,51 @@ export async function standbyView(db: Db, now = Date.now(), homeVersion = "") {
     ...standbyHealth(d, rep, now),
     command: agent?.pubKey ? installCommand(agent.pubKey) : "",
     owner: d.owner?.who === "office" ? d.owner : null,
-    handover: h,
-    handoverWaiting,
-    handoverRunning,
-    handoverResult: d.handoverResult ?? null,
-    handoverBlock: handoverBlock(d, rep, homeVersion),
-    downMin: d.downMin ?? DOWN_MIN_DEFAULT,
+    probeSec: d.probeSec ?? PROBE_SEC_DEFAULT,
+    downSec: d.downSec ?? DOWN_SEC_DEFAULT,
+    managerSwitch: d.managerSwitch === true,
+    tunnelPending: d.tunnelPending ? { at: d.tunnelPending.at, last4: d.tunnelPending.last4 } : null,
+    tunnelResult: d.tunnelResult ?? null,
   };
 }
 
-/** 대표만. 끊김 판단 시간(분). 사무실 서버가 1분마다 복제본에서 읽는다 */
-export async function setStandbyDownMin(db: Db, actor: Actor, minutes: number) {
-  if (!actor.roles.includes("owner")) throw new UserError("대표만 바꿉니다");
-  const m = Math.round(Number(minutes));
-  if (!Number.isFinite(m) || m < DOWN_MIN_RANGE[0] || m > DOWN_MIN_RANGE[1]) throw new UserError(`${DOWN_MIN_RANGE[0]}~${DOWN_MIN_RANGE[1]}분 사이로 넣어 주세요`);
+const ownerOnly = (actor: Actor, what: string) => {
+  if (!actor.roles.includes("owner")) throw new UserError(`${what}는 대표만 바꿉니다`);
+};
+
+/** 대표만. 끊김 알아채기: 확인 간격·끊김 판단(초). 대기 서버가 1분 안에 복제본에서 읽는다 */
+export async function setStandbyDetect(db: Db, actor: Actor, input: { probeSec: number; downSec: number }) {
+  ownerOnly(actor, "끊김 판단");
+  const p = Math.round(Number(input.probeSec));
+  const w = Math.round(Number(input.downSec));
+  if (!Number.isFinite(p) || p < PROBE_SEC_RANGE[0] || p > PROBE_SEC_RANGE[1]) throw new UserError(`확인 간격은 ${PROBE_SEC_RANGE[0]}~${PROBE_SEC_RANGE[1]}초 사이로 넣어 주세요`);
+  if (!Number.isFinite(w) || w < DOWN_SEC_RANGE[0] || w > DOWN_SEC_RANGE[1]) throw new UserError(`끊김 판단은 ${DOWN_SEC_RANGE[0]}~${DOWN_SEC_RANGE[1]}초 사이로 넣어 주세요`);
+  if (w < p * 2) throw new UserError("끊김 판단은 확인 간격의 두 배 이상이어야 합니다(한 번 놓친 것으로 끊김이라 하지 않게)");
   const d = await load(db);
-  await save(db, { ...d, downMin: m }, actor.id);
-  await writeAudit(db, { actorId: actor.id, action: "server.standby_downmin", entityType: "app_config", entityId: KEY, before: { downMin: d.downMin ?? DOWN_MIN_DEFAULT }, after: { downMin: m } });
-  return m;
+  await save(db, { ...d, probeSec: p, downSec: w }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.standby_detect", entityType: "app_config", entityId: KEY, before: { probeSec: d.probeSec ?? PROBE_SEC_DEFAULT, downSec: d.downSec ?? DOWN_SEC_DEFAULT }, after: { probeSec: p, downSec: w } });
+  return { probeSec: p, downSec: w };
 }
 
-/** 대표만. '사무실로 넘기기'(집이 살아 있을 때): 집 앱을 멈추고 마지막 기록까지 보낸 뒤 사무실이 넘겨받는다. 앱 비밀번호를 다시 넣는다 */
-export async function requestStandbyHandover(db: Db, actor: Actor, password: string, homeVersion: string, now = new Date()) {
-  if (!actor.roles.includes("owner")) throw new UserError("사무실로 넘기기는 대표만 합니다");
-  await checkPassword(db, actor, password, "server.standby_handover", KEY);
+/** 대표만. 공장장 전환(처음 끔): 켜면 본래 서버가 30분 넘게 끊기고 대표가 전환하지 않았을 때 공장장도 대기 서버 화면에서 전환할 수 있다 */
+export async function setStandbyManagerSwitch(db: Db, actor: Actor, on: boolean) {
+  ownerOnly(actor, "공장장 전환");
   const d = await load(db);
-  const why = handoverBlock(d, await replicationNow(db), homeVersion);
-  if (why) throw new UserError(why);
-  if (d.handover && !d.handover.taken && now.getTime() - Date.parse(d.handover.at) < STANDBY_WAIT) throw new UserError("이미 요청했습니다. 서버가 받아 갈 때까지 기다려 주세요");
-  const handover: StandbyRequest = { at: now.toISOString(), by: actor.id, taken: null };
-  await save(db, { ...d, handover }, actor.id);
-  await writeAudit(db, { actorId: actor.id, action: "server.standby_handover", entityType: "app_config", entityId: KEY, after: handover });
-  return handover;
+  await save(db, { ...d, managerSwitch: on }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.standby_manager", entityType: "app_config", entityId: KEY, before: { managerSwitch: d.managerSwitch === true }, after: { managerSwitch: on } });
+  return on;
+}
+
+/** 대표만. standby 주소 터널 토큰(클라우드플레어 화면에서 만든 사무실 전용 터널). 미니 PC 가 1분 안에 가져가 서버 설정에 적고 대기 서버로 보낸다 */
+export async function submitStandbyTunnelToken(db: Db, actor: Actor, token: string, password: string, now = new Date()) {
+  ownerOnly(actor, "standby 주소 터널 토큰");
+  await checkPassword(db, actor, password, "server.standby_tunnel", KEY);
+  // 클라우드플레어 화면은 'cloudflared service install eyJ…' 처럼 명령째 보여 준다: 토큰 부분만 고른다
+  const t = (/eyJ[A-Za-z0-9+/=_-]{60,}/.exec(token.replace(/\s+/g, " "))?.[0] ?? "").trim();
+  if (!t || t.length > 400) throw new UserError("토큰 모양이 아닙니다. 클라우드플레어 터널 화면의 설치 명령(eyJ… 로 시작하는 긴 글이 든 것)을 통째로 붙여 넣으세요");
+  const d = await load(db);
+  await save(db, { ...d, tunnelPending: { enc: encrypt(t, "sensitive"), at: now.toISOString(), by: actor.id, last4: t.slice(-4) }, tunnelResult: null }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.standby_tunnel", entityType: "app_config", entityId: KEY, after: { last4: t.slice(-4) } });
 }
 
 /** 대표만. '집 서버 준비': 데이터베이스를 멈추지 않으므로 영업 중에 눌러도 된다 */
@@ -277,11 +307,11 @@ export async function requestStandbyPrepare(db: Db, actor: Actor, now = new Date
 export async function standbyDue(db: Db, now = new Date()) {
   const d = await load(db);
   const due = (r: StandbyRequest | null | undefined) => !!r && !r.taken && now.getTime() - Date.parse(r.at) < STANDBY_WAIT;
-  return due(d.req) || due(d.handover);
+  return due(d.req);
 }
 
 /** agent 보고 처리: 상태·준비 결과를 받고, 준비 요청이 있으면 standbyGo 를 준다. busy = 다른 서버 작업을 넘기는 차례 */
-export async function standbyAgent(db: Db, body: { standby?: unknown; standbyResult?: unknown; handoverResult?: unknown }, busy: boolean, now = new Date()) {
+export async function standbyAgent(db: Db, body: { standby?: unknown; standbyResult?: unknown; standbyTunnelResult?: unknown }, busy: boolean, now = new Date()) {
   const d = await load(db);
   const next: Data = { ...d };
   let changed = false;
@@ -296,6 +326,12 @@ export async function standbyAgent(db: Db, body: { standby?: unknown; standbyRes
     next.result = result;
     changed = true;
     await writeAudit(db, { actorId: null, action: result.ok ? "server.standby_ready" : "server.standby_failed", entityType: "app_config", entityId: KEY, after: result });
+  }
+  if (body.standbyTunnelResult && typeof body.standbyTunnelResult === "object") {
+    const o = body.standbyTunnelResult as Record<string, unknown>;
+    next.tunnelResult = { at: now.toISOString(), ok: o.ok === true, message: s(o.message, 200), last4: s(o.last4, 4) };
+    next.tunnelPending = null;
+    changed = true;
   }
   // 끊김 알림: 한 번이라도 정상이었던 뒤 30분 넘게 끊기면 한 번
   if (a && a.ready) {
@@ -312,23 +348,28 @@ export async function standbyAgent(db: Db, body: { standby?: unknown; standbyRes
       }
     }
   }
-  // 넘기기가 안 됐을 때만 집 앱이 다시 열려 결과를 알려 온다(넘겼으면 이 앱은 멈춤)
-  if (body.handoverResult && typeof body.handoverResult === "object") {
-    const o = body.handoverResult as Record<string, unknown>;
-    next.handoverResult = { at: now.toISOString(), ok: o.ok === true, login: false, message: s(o.message, 300) };
-    changed = true;
-    await writeAudit(db, { actorId: null, action: "server.standby_handover_failed", entityType: "app_config", entityId: KEY, after: next.handoverResult });
-    await notifyRole(db, "owner", `사무실로 넘기지 못해 집 서버를 그대로 다시 열었습니다: ${next.handoverResult.message}`, `standby-handover:${next.handoverResult.at}`, "/settings/server#standby");
-  }
   let standbyGo = false;
-  let handoverGo = false;
   if (d.req && !d.req.taken && now.getTime() - Date.parse(d.req.at) < STANDBY_WAIT && !busy) {
     next.req = { ...d.req, taken: now.toISOString() };
     changed = standbyGo = true;
-  } else if (d.handover && !d.handover.taken && now.getTime() - Date.parse(d.handover.at) < STANDBY_WAIT && !busy) {
-    next.handover = { ...d.handover, taken: now.toISOString() };
-    changed = handoverGo = true;
+  }
+  // 대표가 넣은 standby 주소 터널 토큰(이 PC 안에서만 오가는 응답). 30분 안에 가져가지 않으면 버린다
+  let standbyTunnelNew: string | null = null;
+  const tp = next.tunnelPending;
+  if (tp && !body.standbyTunnelResult) {
+    if (now.getTime() - Date.parse(tp.at) > 30 * 60_000) {
+      next.tunnelPending = null;
+      next.tunnelResult = { at: now.toISOString(), ok: false, message: "서버가 30분 안에 가져가지 않아 버렸습니다. 다시 넣어 주세요", last4: tp.last4 };
+      changed = true;
+    } else {
+      try {
+        standbyTunnelNew = decrypt(tp.enc);
+      } catch {
+        next.tunnelPending = null;
+        changed = true;
+      }
+    }
   }
   if (changed || next.downSince !== d.downSince || next.alerted !== d.alerted || next.everOk !== d.everOk) await save(db, next);
-  return standbyGo ? { standbyGo } : handoverGo ? { handoverGo } : {};
+  return { ...(standbyGo ? { standbyGo } : {}), ...(standbyTunnelNew ? { standbyTunnelNew } : {}) };
 }

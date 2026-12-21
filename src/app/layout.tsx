@@ -40,6 +40,8 @@ import { MethodsInit } from "./_methods";
 import { loadMethods } from "@/modules/repair/method-store";
 import { loadPolicy } from "@/modules/platform/policy";
 import { DEFAULT_METHODS } from "@/modules/repair/method-reg";
+import { standbyHost } from "@/modules/platform/server-standby";
+import { ServerDown } from "./_server-down";
 import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -76,6 +78,14 @@ const Icon = ({ d }: { d: string }) => (
     <path d={d} />
   </svg>
 );
+
+const hostOf = (u: string | undefined) => {
+  try {
+    return new URL(u ?? "").hostname;
+  } catch {
+    return "";
+  }
+};
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // 홈페이지 화면(jmotors.co.kr, /site)은 자기 머리줄·바닥줄을 쓴다(app/site/layout.tsx). 직원 머리줄·메뉴는 그리지 않는다
@@ -222,6 +232,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
             {/* 새 알림: 홈 화면 앱 첫 실행 때 알림 받기 묻기, 열려 있을 때 클랙슨 소리(대표 지시 2026-11-21) */}
             {user && <AppAlerts unread={unread} hornDefault={look.install.horn} askPush={look.install.askPush} />}
+            {/* 서버 연결이 끊기면 안내·기다린 시간(대표 2026-12-22). 대표에게만 대기 서버 화면 단추 */}
+            <ServerDown standby={user?.roles.includes("owner") && standbyHost(hostOf(process.env.APP_URL)) ? `https://${standbyHost(hostOf(process.env.APP_URL))}` : ""} />
             {user && <Shortcuts />}
             {user && <KeepAwake />}
             {user && !tabletOnly && (

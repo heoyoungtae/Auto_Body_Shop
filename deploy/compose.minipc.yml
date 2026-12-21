@@ -19,6 +19,8 @@ services:
       POSTGRES_USER: shop
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: shop
+    # 사무실 대기 서버(대표 2026-12-22): 사무실이 맡았다가 돌려줄 때·집이 갑자기 꺼졌다 다시 켜질 때, 갈라진 몇 초만 맞추고(통째 복사 없이) 다시 따라 받게 한다
+    command: ["postgres", "-c", "wal_log_hints=on"]
     # 사무실 대기 서버 복제(대표 2026-12-21): 이 PC 안(127.0.0.1)에만 연다. 바깥에는 Tailscale 안의 기기에게만 넘긴다(minipc/standby-primary.sh)
     ports:
       - "127.0.0.1:5432:5432"
