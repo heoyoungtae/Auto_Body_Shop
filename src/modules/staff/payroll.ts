@@ -27,6 +27,7 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { bankAccountIssue } from "@/modules/purchase/rules";
 import { LEAVE_FORM } from "./attendance";
 import { isBusinessDay, weeklyOffOnly } from "@/modules/platform/business-days";
+import { loadPeopleBasis } from "./people-basis-store";
 import { actualDays, breaksForTerms, DEFAULT_SCHEDULE, scheduleFor } from "./punch";
 import { scheduledDay } from "@/modules/repair/parts-task";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
@@ -76,6 +77,8 @@ export async function payPolicy(db: Db, on: string): Promise<PayPolicy> {
     fixedOtReviewMonths: p["pay.fixed_ot_review_months"],
     fixedOtAsBase: p["pay.fixed_ot_as_base"] === 1,
     insByCompany: p["pay.ins_by_company"] === 1,
+    otHourPay: p["pay.ot_hour_pay"],
+    otLegalWarn: p["pay.ot_legal_warn"] === 1,
     minWage: p["wage.minimum_hourly"],
     pensionRate: p["ins.pension_rate"],
     healthRate: p["ins.health_rate"],
@@ -240,6 +243,7 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
   const { done, pending } = await monthLeaves(db, ym);
   const actual = await actualDays(db, m.from, m.to);
   const pt = await loadPartsTask(db);
+  const pb = await loadPeopleBasis(db);
   const last = await lastSlips(db, ym);
   const used = await taxfreeUsed(db, ym);
   const targets = await payrollTargets(db, ym);
@@ -328,6 +332,7 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       prevYearGross: used.prevGross.get(u.id) ?? null,
       prevFixedOt: prev?.fixedOt ?? null,
       leavePay: await leavePayFor(db, u.id, m, u.leftOn),
+      noOtPay: pb.noOtPay.includes(u.id),
     });
     if (noshow.length)
       data.warnings.unshift(

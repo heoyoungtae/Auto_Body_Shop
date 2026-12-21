@@ -53,6 +53,8 @@ export type PeopleBasis = {
   depts: DeptDef[];
   /** 직원 → 부서 키. 없으면 근로자 명부 '종사 업무'에 부서 이름이 들어 있는 부서 */
   staffDept: Record<string, string>;
+  /** 연장수당 없는 직원(임원, 대표 2026-12-21 "허준수와 정민섭은 임원으로 연장근무수당이 없으며 기본급에 포함"). 사람 id */
+  noOtPay: string[];
 };
 
 export type DeptDef = { key: string; label: string };
@@ -84,6 +86,7 @@ export function defaultPeopleBasis(): PeopleBasis {
     exit: Object.fromEntries(Object.entries(EXIT_ITEMS).map(([k, v]) => [k, { label: v.label }])) as PeopleBasis["exit"],
     depts: DEFAULT_DEPTS.map((x) => ({ ...x })),
     staffDept: {},
+    noOtPay: [],
   };
 }
 
@@ -143,7 +146,8 @@ export function normPeopleBasis(d: Record<string, unknown>): PeopleBasis {
   }
   const sd = (d.staffDept ?? {}) as Record<string, unknown>;
   const staffDept = Object.fromEntries(Object.entries(sd).filter(([u, k]) => /^[0-9a-f-]{36}$/.test(u) && typeof k === "string" && (k === "" || depts.some((x) => x.key === k)))) as Record<string, string>;
-  return { skills, levels, boardFilter, rscAlertMin, processSkill, assignPool, assignOrder, onboard, review, exit, depts: depts.slice(0, 30), staffDept };
+  const noOtPay = Array.isArray(d.noOtPay) ? [...new Set((d.noOtPay as unknown[]).filter((u): u is string => typeof u === "string" && /^[0-9a-f-]{36}$/.test(u)))].slice(0, 100) : [];
+  return { skills, levels, boardFilter, rscAlertMin, processSkill, assignPool, assignOrder, onboard, review, exit, depts: depts.slice(0, 30), staffDept, noOtPay };
 }
 
 /** 공정 → 필요한 역량(없거나 끈 직무면 null) */

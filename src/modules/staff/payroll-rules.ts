@@ -150,6 +150,10 @@ export type PayPolicy = {
   fixedOtAsBase?: boolean;
   /** 4대 보험 근로자 몫 회사 부담(같은 금액 지급 줄, 대표 2026-12-20) */
   insByCompany?: boolean;
+  /** 연장근로 1시간 금액(가산 포함, 대표 2026-12-21 27,000원). 0·없음 = 통상시급 × 1.5 */
+  otHourPay?: number;
+  /** 연장 금액이 법정 기준보다 적을 때 알림(대표 2026-12-21 처음 값 끔) */
+  otLegalWarn?: boolean;
   minWage: number;
   /** ÷1000 % 단위(4750 = 4.75%) */
   pensionRate: number;
@@ -370,8 +374,11 @@ export function computeSlip(input: {
   prevFixedOt?: FixedOt | null;
   /** 연차 연도가 끝났거나 퇴직한 달의 남은 연차(paid=false 면 촉진을 다 해 보상 없음) */
   leavePay?: { days: number; reason: string; paid: boolean } | null;
+  /** 연장수당 없는 직원(임원, 대표 2026-12-21): 연장·야간 가산 없음(기본급에 포함). 시간은 명세서에 남긴다 */
+  noOtPay?: boolean;
 }): SlipData {
   const { terms: t, pol, att } = input;
+  const exec = !!input.noOtPay;
   const otAsBase = !!pol.fixedOtAsBase;
   const n = contractNumbers(t, { otAsBase });
   const m = monthRange(input.ym);
@@ -434,7 +441,12 @@ export function computeSlip(input: {
       `${[...unconfirmed].map((k) => ALLOWANCE_TF[k].label).join("·")}${josa([...unconfirmed].map((k) => ALLOWANCE_TF[k].label).join("·"), "을")} 이름만 보고 비과세로 계산했습니다. 이 직원 칸의 '비과세 조건 확인'을 체크해 저장하세요(조건이 안 맞으면 체크하지 않으면 과세)`,
     );
   const mult = pol.legal5 ? 1.5 : 1;
-  const otLegal = Math.round(hourly * att.overtime * mult);
+  // 연장근로수당(대표 2026-12-21 "시간당 27000원으로 동일하게"): 정한 금액 × 시간. 법정(통상시급 × 1.5)보다 적으면 알림만
+  const otRate = pol.otHourPay && pol.otHourPay > 0 ? pol.otHourPay : 0;
+  const otLegal = exec ? 0 : otRate ? Math.round(otRate * att.overtime) : Math.round(hourly * att.overtime * mult);
+  const otCalc = otRate ? `연장 1시간 ${won(otRate)}(설정) × ${att.overtime}시간` : `통상시급 ${won(hourly)} × ${att.overtime}시간 × ${mult}`;
+  if (pol.otLegalWarn && !exec && otRate && att.overtime && otRate + 0.5 < hourly * mult)
+    warnings.push(`연장 1시간 ${won(otRate)}${josa(won(otRate), "이")} 이 직원의 법정 기준(통상시급 ${won(hourly)} × ${mult} = ${won(Math.round(hourly * mult))})보다 적습니다. 설정 › 인사 기준 › 숫자 기준에서 확인하세요`);
   const fixH = t.fixedOtHours ?? 0;
   let fixedOt: FixedOt | undefined;
   /** 고정 연장 금액을 기본급으로 볼 때 그 금액(일할 전). 월정액급여·최저임금 점검에 넣는다 */
@@ -464,7 +476,7 @@ export function computeSlip(input: {
         code: "ot",
         name: "연장수당 차액",
         amount: diff,
-        calc: `통상시급 ${won(hourly)} × ${att.overtime}시간 × ${mult} = ${won(otLegal)} − 고정 ${won(fixAmt)}`,
+        calc: `${otCalc} = ${won(otLegal)} − 고정 ${won(fixAmt)}`,
       });
     const prev = input.prevFixedOt;
     const under = att.overtime < (fixH * ratio) / 2;
@@ -484,12 +496,19 @@ export function computeSlip(input: {
       warnings.push(`${fixedOt.underStreak}달 연속 실제 연장이 약정 ${fixH}시간의 절반에 못 미칩니다(이달 ${att.overtime}시간). 약정을 줄이려면 직원 동의를 받아 새 계약서를 씁니다`);
     if (pol.legal5 && t.fixedOtAmount + 10 < Math.floor(hourly * fixH * 1.5))
       warnings.push(`계약서의 고정 연장근로수당 ${won(t.fixedOtAmount)}${josa(won(t.fixedOtAmount), "이")} 지금 기준(통상시급 × ${fixH}시간 × 1.5 = ${won(Math.floor(hourly * fixH * 1.5))})보다 적습니다. 차액은 실제 시간으로 계산해 손해는 없지만, 새 계약서로 고치세요`);
-  } else if (att.overtime)
+  } else if (att.overtime && exec)
+    pays.push({
+      code: "ot",
+      name: "연장근로수당",
+      amount: 0,
+      calc: `임원: 연장 ${att.overtime}시간은 기본급에 포함(설정 › 인사 기준 › 숫자 기준 '연장수당 없는 직원')`,
+    });
+  else if (att.overtime)
     pays.push({
       code: "ot",
       name: "연장근로수당",
       amount: otLegal,
-      calc: `통상시급 ${won(hourly)} × ${att.overtime}시간 × ${mult}`,
+      calc: otCalc,
     });
   if (att.holiday || att.holidayOver8) {
     const h = att.holiday * mult + att.holidayOver8 * (pol.legal5 ? 2 : 1);
@@ -500,7 +519,7 @@ export function computeSlip(input: {
       calc: `통상시급 ${won(hourly)} × (${att.holiday}시간 × ${mult}${att.holidayOver8 ? ` + 8시간 넘은 ${att.holidayOver8}시간 × ${pol.legal5 ? 2 : 1}` : ""})`,
     });
   }
-  if (att.night && pol.legal5)
+  if (att.night && pol.legal5 && !exec)
     pays.push({
       code: "night",
       name: "야간근로 가산",
