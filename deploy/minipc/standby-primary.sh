@@ -4,6 +4,8 @@
 #             데이터베이스 문(Tailscale 안에서만), 대기 서버에 보낼 열쇠를 만든다. 몇 번 돌려도 같다
 #   sync    : 5분마다(agent.sh 가 따로 띄움). 사무실 대기 서버(Tailscale 이름 abs-standby)를 찾아 서버 설정(.env)과 사진을 보내고,
 #             데이터베이스 첫 복사가 안 됐거나 끊겨 못 따라잡으면 통째 다시 복사를 시킨다
+#   watch   : 바로 보내기(agent.sh 가 첫 사진 복사 뒤 띄워 둠). 파일 보관함·서버 설정을 지켜보다 새로 생기거나 바뀐 것만
+#             몇 초 안에 보낸다. 놓친 것은 5분마다 하는 sync 가 채운다
 #   status  : 앱에 알릴 상태 한 줄(JSON)
 # 원칙: 집이 주인이다. 대기 서버는 받기만 한다. 사진은 보내기만 하고 대기 서버에서 지우지 않는다(집에서 실수로 지워도 남게).
 set -uo pipefail
@@ -27,6 +29,18 @@ ts_json() { command -v tailscale >/dev/null && timeout 15 tailscale status --jso
 ts_state() { ts_json | jq -r '.BackendState // ""' 2>/dev/null; }
 my_ts_ip() { timeout 10 tailscale ip -4 2>/dev/null | head -n 1; }
 peer() { ts_json | jq -c --arg n "$NAME" '[.Peer // {} | .[] | select((.HostName | ascii_downcase) == $n or ((.DNSName // "") | ascii_downcase | startswith($n + ".")))] | sort_by(.Online | not) | .[0] // empty' 2>/dev/null; }
+files_src() { local v; v=$(docker volume ls -q | grep -E '_files$' | head -1); [ -n "$v" ] && docker volume inspect -f '{{.Mountpoint}}' "$v" 2>/dev/null; }
+rsh() { echo "ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$KNOWN"; }
+# 서버 설정(.env + 집 Tailscale 주소)을 대기 서버에 보낸다. 두 번째 값이 지금 대기 서버에 있는 것과 같으면 보내지 않는다
+push_env() {
+  local t h; t=$(mktemp /run/abs-standby-env.XXXXXX)
+  { cat ./.env; printf '\nSTANDBY_PRIMARY_HOST=%s\n' "$(my_ts_ip)"; } > "$t"
+  h=$(md5sum < "$t" | cut -c1-32)
+  if [ "$h" != "${1:-}" ]; then
+    T=60 sshs "umask 077; mkdir -p /opt/abs-standby && cat > /opt/abs-standby/primary.env.new && mv -f /opt/abs-standby/primary.env.new /opt/abs-standby/primary.env" < "$t" || { rm -f "$t"; return 1; }
+  fi
+  rm -f "$t"
+}
 sshs() { timeout "${T:-60}" ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN" -o ServerAliveInterval=15 "root@$SIP" "$@"; }
 
 case "${1:-status}" in
@@ -95,13 +109,7 @@ sync)
     log "복제 암호를 새로 만들어 적음"
   fi
   # 1) 서버 설정: 집 .env + 집 Tailscale 주소. 바뀐 때만 보낸다(대기 서버가 넘겨받을 때 같은 열쇠로 데이터를 읽어야 함)
-  envtmp=$(mktemp /run/abs-standby-env.XXXXXX)
-  { cat ./.env; printf '\nSTANDBY_PRIMARY_HOST=%s\n' "$(my_ts_ip)"; } > "$envtmp"
-  h=$(md5sum < "$envtmp" | cut -c1-32)
-  if [ "$h" != "$(jq -r '.envHash // ""' <<<"$VMST")" ]; then
-    T=60 sshs "umask 077; mkdir -p /opt/abs-standby && cat > /opt/abs-standby/primary.env.new && mv -f /opt/abs-standby/primary.env.new /opt/abs-standby/primary.env" < "$envtmp" || { rm -f "$envtmp"; out false "서버 설정을 보내지 못했습니다"; return 0; }
-  fi
-  rm -f "$envtmp"
+  push_env "$(jq -r '.envHash // ""' <<<"$VMST")" || { out false "서버 설정을 보내지 못했습니다"; return 0; }
   # 2) 데이터베이스: 첫 복사가 안 됐거나, 집 쪽 슬롯이 못 따라잡아 잃은 상태면 통째 다시 복사(대기 서버 쪽 몇 분~수십 분)
   ws=$(psqlc "SELECT coalesce(wal_status, '') FROM pg_replication_slots WHERE slot_name='$SLOT'")
   db=$(jq -r '.db // ""' <<<"$VMST")
@@ -127,13 +135,18 @@ sync)
     VMST=$(T=30 sshs "bash /opt/abs-standby/standby.sh state" 2>/dev/null | jq -c 'if type == "object" then . else empty end' 2>/dev/null); [ -n "$VMST" ] || VMST=null
   fi
   # 3) 사진·서명 파일: 바뀐 것만 더한다(지우지 않음). 처음에는 양이 많아 오래 걸린다(그동안 이 차례가 이어서 돈다)
-  vol=$(docker volume ls -q | grep -E '_files$' | head -1)
-  src=""; [ -n "$vol" ] && src=$(docker volume inspect -f '{{.Mountpoint}}' "$vol" 2>/dev/null)
+  src=$(files_src)
   dst=$(jq -r '.filesPath // ""' <<<"$VMST")
   if [ -n "$src" ] && [ -d "$src" ] && [ -n "$dst" ]; then
     # 사진 보내기는 처음에 몇 시간 걸린다. 그동안 화면의 '마지막 확인'이 지난 결과로 남지 않게 지금 상태를 먼저 적어 둔다
     out true "데이터베이스 확인 끝, 사진·첨부 파일 보내는 중"
-    if timeout 6h rsync -a --numeric-ids --partial --bwlimit="${STANDBY_BWLIMIT:-0}" -e "ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$KNOWN" "$src/" "root@$SIP:$dst/" 2>> "$STATE/standby-init.log"; then
+    # 진행률(화면의 첫 복사 n%)을 위해 집 쪽 전체 크기와 rsync 진행 줄을 남긴다
+    du -sb "$src" 2>/dev/null | cut -f1 > "$STATE/standby-files-total"
+    timeout 6h rsync -a --numeric-ids --partial --no-inc-recursive --info=progress2 --bwlimit="${STANDBY_BWLIMIT:-0}" -e "$(rsh)" "$src/" "root@$SIP:$dst/" 2>> "$STATE/standby-init.log" \
+      | stdbuf -oL tr '\r' '\n' | grep --line-buffered -E '[0-9]+%' > "$STATE/standby-rsync.progress"
+    rc=${PIPESTATUS[0]}
+    rm -f "$STATE/standby-rsync.progress"
+    if [ "$rc" -eq 0 ]; then
       date -u +%FT%TZ > "$STATE/standby-files-at"
     else
       out false "사진·첨부 파일을 보내지 못했습니다(다음 차례에 이어서 보냅니다)"; return 0
@@ -142,7 +155,75 @@ sync)
   out true "보냄"
   ;;
 
+watch)
+  # 바로 보내기: 첫 사진 복사가 끝난 뒤에만(그 전에는 5분 차례가 통째로 보낸다). 한 개만 돈다
+  [ -f "$STATE/standby-ready" ] && [ -f "$STATE/standby-files-at" ] || return 0
+  exec 7>/run/abs-standby-watch.lock
+  flock -n 7 || return 0
+  if ! command -v inotifywait >/dev/null; then
+    [ -n "$(find "$STATE/standby-inotify-tried" -mmin -60 2>/dev/null)" ] && return 0
+    touch "$STATE/standby-inotify-tried"
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq inotify-tools >/dev/null 2>&1 || return 0
+  fi
+  src=$(files_src); [ -n "$src" ] && [ -d "$src" ] || return 0
+  envf=$(readlink -f .env); envd=$(dirname "$envf")
+  Q="$STATE/standby-watch.queue"; W="$STATE/standby-watch.json"
+  : > "$Q"
+  sent=0; sentAt=""; err=""
+  wout() { jq -nc --arg at "$(date -u +%FT%TZ)" --arg sentAt "$sentAt" --argjson sent "$sent" --argjson pending "$(sort -u "$Q" 2>/dev/null | grep -c .)" --arg err "$err" \
+    '{at:$at, sentAt:$sentAt, sent:$sent, pending:$pending, err:$err}' > "$W"; }
+  inotifywait -m -r -q -e close_write,moved_to --format '%w%f' "$src" "$envd" >> "$Q" 2>/dev/null &
+  ipid=$!
+  trap 'kill $ipid 2>/dev/null' EXIT
+  wout
+  log "바로 보내기 시작($src)"
+  last=$SECONDS
+  while kill -0 "$ipid" 2>/dev/null; do
+    sleep 3
+    # 1분마다 살아 있음을 적는다(앱이 '바로 보내기 켜짐'을 안다)
+    if [ ! -s "$Q" ]; then [ $((SECONDS - last)) -ge 60 ] && { wout; last=$SECONDS; }; continue; fi
+    sleep 2   # 한꺼번에 올라오는 파일을 묶는다
+    # 5분 차례(sync)가 도는 중이면 기다린다(같은 곳에 동시에 쓰지 않게). 큐는 그대로 둔다
+    exec 8>/run/abs-standby-sync.lock
+    flock -n 8 || { wout; continue; }
+    batch=$(mktemp /run/abs-standby-batch.XXXXXX)
+    mv -f "$Q" "$batch"; : >> "$Q"
+    p=$(peer); SIP=$(jq -r '.TailscaleIPs[0] // ""' <<<"${p:-null}" 2>/dev/null)
+    err=""
+    if [ -z "$SIP" ] || [ "$(jq -r '.Online' <<<"$p")" != true ]; then
+      err="사무실 대기 서버가 꺼져 있거나 인터넷이 끊김"; sort -u "$batch" >> "$Q"
+    else
+      ok=1
+      if grep -qxF "$envf" "$batch"; then push_env "" || { ok=0; err="서버 설정을 보내지 못함"; }; fi
+      list=$(mktemp /run/abs-standby-list.XXXXXX)
+      sort -u "$batch" | grep -F "$src/" | sed "s#^$src/##" | while IFS= read -r f; do [ -f "$src/$f" ] && printf '%s\n' "$f"; done > "$list"
+      if [ -s "$list" ]; then
+        dst=$(T=20 sshs "docker volume inspect -f '{{.Mountpoint}}' deploy_files" 2>/dev/null)
+        if [ -n "$dst" ] && timeout 30m rsync -a --numeric-ids --partial --files-from="$list" -e "$(rsh)" "$src/" "root@$SIP:$dst/" 2>> "$STATE/standby-init.log"; then
+          sent=$((sent + $(grep -c . "$list")))
+        else ok=0; err="사진·첨부 파일을 보내지 못함(5분 점검이 다시 보냄)"; grep -F "$src/" "$batch" | sort -u >> "$Q"
+        fi
+      fi
+      rm -f "$list"
+      [ "$ok" = 1 ] && sentAt=$(date -u +%FT%TZ)
+    fi
+    rm -f "$batch"
+    flock -u 8
+    wout; last=$SECONDS
+    [ -f "$STATE/standby-ready" ] || break
+  done
+  log "바로 보내기 멈춤(5분 점검은 그대로, 1분 안에 다시 시작)"
+  ;;
+
 status)
+  # 첫 사진 복사 진행: rsync 진행 줄 끝(보낸 바이트·n%)과 집 쪽 전체 크기
+  prog() {
+    local l pct tot
+    l=$(tail -n 1 "$STATE/standby-rsync.progress" 2>/dev/null); [ -n "$l" ] || { echo null; return; }
+    pct=$(grep -oE '[0-9]+%' <<<"$l" | head -1 | tr -d %)
+    tot=$(cat "$STATE/standby-files-total" 2>/dev/null)
+    jq -nc --argjson p "${pct:-0}" --argjson t "${tot:-0}" '{pct:$p, total:$t}'
+  }
   ready=false; [ -f "$STATE/standby-ready" ] && ready=true
   inst=false; command -v tailscale >/dev/null && inst=true
   url=""; tst=$(ts_state)
@@ -150,9 +231,11 @@ status)
   pub=""; [ -f "$KEY.pub" ] && pub=$(cat "$KEY.pub")
   jq -nc --argjson ready "$ready" --argjson inst "$inst" --arg st "$tst" --arg url "$url" --arg ip "$( [ "$tst" = Running ] && my_ts_ip)" --arg pub "$pub" \
     --argjson sync "$(cat "$STATE/standby-sync.json" 2>/dev/null || echo null)" \
-    '{ready:$ready, ts:{installed:$inst, state:$st, loginUrl:$url, ip:$ip}, pubKey:$pub, sync:$sync}'
+    --argjson watch "$( [ -n "$(pgrep -f 'standby-primary\.sh watch')" ] && cat "$STATE/standby-watch.json" 2>/dev/null || echo null)" \
+    --argjson progress "$(prog)" \
+    '{ready:$ready, ts:{installed:$inst, state:$st, loginUrl:$url, ip:$ip}, pubKey:$pub, sync:$sync, watch:$watch, progress:$progress}'
   ;;
-*) echo "사용: standby-primary.sh prepare|sync|status"; return 1 ;;
+*) echo "사용: standby-primary.sh prepare|sync|watch|status"; return 1 ;;
 esac
 }
 main "$@"; exit $?

@@ -472,7 +472,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
         {owner && standby && (
           <Card id="standby" title="사무실 대기 서버" help={{ kind: "panel", id: "server.standby" }}>
             <div className="space-y-3 text-sm">
-              <AutoRefresh active={standby.waiting || standby.running || standby.health === "setup"} every={15_000} />
+              <AutoRefresh active={standby.waiting || standby.running || !!standby.agent?.ready} every={standby.waiting || standby.running || standby.health === "setup" ? 15_000 : 60_000} />
               <p className="flex flex-wrap items-center gap-2">
                 <Badge tone={standby.health === "ok" ? "ok" : standby.health === "warn" || standby.health === "setup" ? "warn" : standby.health === "down" ? "danger" : "neutral"}>{standby.text}</Badge>
                 {standby.agent?.ts.ip && <span className="text-xs text-[var(--muted)]">집 서버 Tailscale {standby.agent.ts.ip}</span>}
@@ -514,13 +514,13 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   <dt className="text-[var(--muted)]">데이터베이스</dt>
                   <dd>
                     {standby.rep?.connected
-                      ? `${standby.rep.state === "streaming" ? "실시간 복제 중" : standby.rep.state === "catchup" ? "따라잡는 중" : standby.rep.state}${standby.rep.lagSec > 1 ? ` · ${Math.round(standby.rep.lagSec)}초 늦음` : ""}`
+                      ? `${standby.rep.state === "streaming" ? "실시간 복제 중" : standby.rep.state === "catchup" ? "따라잡는 중" : standby.rep.state} · ${standby.rep.lagSec > 1 ? `${Math.round(standby.rep.lagSec)}초 늦음` : "1초 안에 따라옴"}`
                       : standby.rep?.slot
                         ? `이어지지 않음${standby.rep.slot.keptBytes > 0 ? ` · 집에 모아 둔 변경 ${fmtBytes(standby.rep.slot.keptBytes)}(10GB 넘으면 통째 다시 복사)` : ""}`
                         : "아직 시작 안 함"}
                   </dd>
                   <dt className="text-[var(--muted)]">사진·첨부 파일</dt>
-                  <dd>{standby.agent.sync?.filesAt ? `${fmtTime(standby.agent.sync.filesAt)}까지 보냄${standby.agent.sync.standby?.files ? ` · 대기 서버에 ${standby.agent.sync.standby.files}` : ""}` : standby.agent.sync?.ok ? `첫 복사 중${standby.agent.sync.standby?.files ? ` · 지금까지 ${standby.agent.sync.standby.files}` : ""}(처음에는 몇 시간)` : "아직 안 보냄"}</dd>
+                  <dd>{standbyFilesText(standby.agent)}</dd>
                   <dt className="text-[var(--muted)]">대기 서버</dt>
                   <dd>
                     {standby.agent.sync?.standby
@@ -882,3 +882,24 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   );
 }
 
+/** 사무실 대기 서버 '사진·첨부 파일' 줄: 첫 복사 진행률, 또는 바로 보내기·5분 점검 */
+function standbyFilesText(a: NonNullable<Awaited<ReturnType<typeof standbyView>>["agent"]>) {
+  const sy = a.sync;
+  const vm = sy?.standby?.files ? ` · 대기 서버에 ${sy.standby.files}` : "";
+  if (!sy?.filesAt) {
+    if (a.progress && a.progress.total > 0) return `첫 복사 중 ${a.progress.pct}% (${fmtBytes((a.progress.total * a.progress.pct) / 100)} / ${fmtBytes(a.progress.total)})`;
+    return sy?.ok ? `첫 복사 중${vm}(처음에는 몇 시간)` : "아직 안 보냄";
+  }
+  const w = a.watch;
+  const check = `5분 점검 ${fmtTime(sy.filesAt)}`;
+  if (!w) return `5분마다 보냄 · ${check}${vm}`;
+  return [
+    "바로 보냄 켜짐",
+    w.sentAt ? `마지막으로 보낸 것 ${fmtTime(w.sentAt)}(${w.sent}개)` : "켜진 뒤 새 파일 없음",
+    w.pending > 0 ? `보낼 것 ${w.pending}개 남음` : "남은 것 없음",
+    w.err,
+    check,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

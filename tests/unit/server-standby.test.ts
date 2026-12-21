@@ -38,6 +38,18 @@ describe("한눈 상태", () => {
     expect(standbyHealth({ agent: agent(90) }, rep(), now).health).toBe("warn");
     expect(standbyHealth({ agent: agent(5, false), everOk: true }, null, now).health).toBe("down");
   });
+  it("첫 복사 진행률·바로 보내기 상태를 모양대로만 읽고, 10분 넘게 밀리면 노랑", () => {
+    const x = cleanStandby({ ready: true, ts: {}, pubKey: KEY, sync: null, progress: { pct: 39, total: 5_400_000_000 }, watch: { at: ago(0), sentAt: ago(1), sent: 3, pending: -2, err: "x".repeat(300) } })!;
+    expect(x.progress).toEqual({ pct: 39, total: 5_400_000_000 });
+    expect(x.watch?.pending).toBe(0);
+    expect(x.watch?.err.length).toBe(120);
+    expect(cleanStandby({ ready: true, ts: {}, progress: { pct: 900 } })?.progress?.pct).toBe(100);
+    expect(cleanStandby({ ready: true, ts: {} })?.watch).toBeNull();
+    const first = { ...cleanStandby({ ready: true, ts: {}, pubKey: KEY, sync: { at: ago(1), ok: true, filesAt: "" }, progress: { pct: 39, total: 1 } })!, at: ago(0) };
+    expect(standbyHealth({ agent: first }, rep(), now).text).toMatch(/첫 복사 중 39%/);
+    expect(standbyHealth({ agent: agent(9) }, rep(), now).health).toBe("ok");
+    expect(standbyHealth({ agent: agent(11) }, rep(), now).text).toMatch(/10분 넘게 밀림/);
+  });
 });
 
 describe("스크립트 안전장치", () => {
@@ -79,6 +91,14 @@ describe("스크립트 안전장치", () => {
           for (const m of line.matchAll(/(?:printf '|\\n)([A-Z][A-Z0-9_]+)=/g)) names.add(m[1]);
     expect(names.has("STANDBY_REPL_PASSWORD")).toBe(true);
     for (const n of names) expect(allowed, n).toContain(n);
+  });
+  it("바로 보내기는 새로 생기거나 바뀐 파일만 보내고 지우지 않으며, 5분 차례와 같은 잠금을 쓴다", () => {
+    const w = home.slice(home.indexOf("\nwatch)"), home.indexOf("\nstatus)"));
+    expect(w).toMatch(/inotifywait -m -r -q -e close_write,moved_to/);
+    expect(w).toMatch(/--files-from=/);
+    expect(w).not.toMatch(/--delete/);
+    expect(w).toMatch(/abs-standby-sync\.lock/);
+    expect(readFileSync("deploy/minipc/agent.sh", "utf8")).toMatch(/standby-files-at" \] && ! pgrep -f 'standby-primary\\\.sh watch'/);
   });
   it("두 스크립트 모두 도는 중 바뀌어도 엉키지 않게 main 으로 감싼다", () => {
     for (const t of [home, vm]) expect(t).toMatch(/\nmain "\$@"; exit \$\?\n$/);
