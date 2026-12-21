@@ -198,6 +198,8 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                   <th className={th}>구분</th>
                   <th className={th}>번호</th>
                   <th className={th}>적요</th>
+                  <th className={`${th} text-right`}>부품비</th>
+                  <th className={`${th} text-right`}>공임</th>
                   <th className={`${th} text-right`}>공급가액</th>
                   <th className={`${th} text-right`}>부가세</th>
                   <th className={`${th} text-right`}>합계</th>
@@ -220,6 +222,8 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                       )}
                     </td>
                     <td className="pr-2">{e.memo}</td>
+                    <td className={num}>{e.kind === "sale" ? won(e.parts) : ""}</td>
+                    <td className={num}>{e.kind === "sale" ? won(e.labor) : ""}</td>
                     <td className={num}>{e.supply ? won(e.supply) : ""}</td>
                     <td className={num}>{e.vat ? won(e.vat) : ""}</td>
                     <td className={num}>{e.sale ? won(e.sale) : ""}</td>
@@ -232,6 +236,8 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
                     기간 합계
                   </td>
                   <td className="pr-2">{ledgerCarText(b)}</td>
+                  <td className={num}>{won(b.parts)}</td>
+                  <td className={num}>{won(b.labor)}</td>
                   <td className={num}>{won(b.supply)}</td>
                   <td className={num}>{won(b.vat)}</td>
                   <td className={num}>{won(b.sale)}</td>
@@ -245,7 +251,7 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
       ))}
       {all && r.blocks.length > 1 && (
         <p className="text-right text-sm font-semibold tabular-nums">
-          전체 · 이월 {won(r.total.carry)} · 공급가액 {won(r.total.supply)} · 부가세 {won(r.total.vat)} · 합계 {won(r.total.sale)} · 입금 {won(r.total.pay)} · 잔액 {won(r.total.balance)}원
+          전체 · 이월 {won(r.total.carry)} · 부품비 {won(r.total.parts)} · 공임 {won(r.total.labor)} · 공급가액 {won(r.total.supply)} · 부가세 {won(r.total.vat)} · 합계 {won(r.total.sale)} · 입금 {won(r.total.pay)} · 잔액 {won(r.total.balance)}원
         </p>
       )}
     </div>
@@ -254,7 +260,7 @@ function LedgerTables({ r, all, asc, sortHref }: { r: R; all: boolean; asc: bool
 
 function CarsTable({ r, all }: { r: R; all: boolean }) {
   if (!r.cars.length) return <Empty>조건에 맞는 차가 없습니다.</Empty>;
-  const sum = (k: "supplyWon" | "vatWon" | "totalWon" | "paid" | "remain") => r.cars.reduce((s, l) => s + l[k], 0);
+  const sum = (k: "partsWon" | "laborWon" | "supplyWon" | "vatWon" | "totalWon" | "paid" | "remain") => r.cars.reduce((s, l) => s + l[k], 0);
   // 열(대표 2026-12-09 "출고일시. 차량번호 옆에 차종. 공급가액, 부가세, 합계금액")
   return (
     <Card title={`차량별 ${r.cars.length}대`} help={{ kind: "panel", id: "ledger.cars" }}>
@@ -267,6 +273,8 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
               <th className={th}>차량번호</th>
               <th className={th}>차종</th>
               <th className={th}>거래명세서</th>
+              <th className={`${th} text-right`}>부품비</th>
+              <th className={`${th} text-right`}>공임</th>
               <th className={`${th} text-right`}>공급가액</th>
               <th className={`${th} text-right`}>부가세</th>
               <th className={`${th} text-right`}>합계금액</th>
@@ -298,6 +306,8 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
                     "-"
                   )}
                 </td>
+                <td className={num}>{won(l.partsWon)}</td>
+                <td className={num}>{won(l.laborWon)}</td>
                 <td className={num}>{won(l.supplyWon)}</td>
                 <td className={num}>{won(l.vatWon)}</td>
                 <td className={`${num} font-medium`}>{won(l.totalWon)}</td>
@@ -319,6 +329,8 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
               <td colSpan={all ? 5 : 4} className="py-1.5 pr-2">
                 합계
               </td>
+              <td className={num}>{won(sum("partsWon"))}</td>
+              <td className={num}>{won(sum("laborWon"))}</td>
               <td className={num}>{won(sum("supplyWon"))}</td>
               <td className={num}>{won(sum("vatWon"))}</td>
               <td className={num}>{won(sum("totalWon"))}</td>
@@ -335,7 +347,7 @@ function CarsTable({ r, all }: { r: R; all: boolean }) {
 
 function DocsTable({ r, all }: { r: R; all: boolean }) {
   if (!r.docs.length) return <Empty>이 기간에 거래명세서가 없습니다. 외상으로 출고하면 출고일마다 저절로 생깁니다.</Empty>;
-  const sum = (k: "count" | "supplyWon" | "vatWon" | "totalWon") => r.docs.reduce((s, d) => s + d[k], 0);
+  const sum = (k: "count" | "partsWon" | "laborWon" | "supplyWon" | "vatWon" | "totalWon") => r.docs.reduce((s, d) => s + d[k], 0);
   return (
     <Card title={`거래명세서별 ${r.docs.length}장`} help={{ kind: "panel", id: "credit.tradeDocs" }}>
       <div className="overflow-x-auto">
@@ -346,6 +358,8 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
               {all && <th className={th}>업체</th>}
               <th className={th}>번호</th>
               <th className={`${th} text-right`}>대수</th>
+              <th className={`${th} text-right`}>부품비</th>
+              <th className={`${th} text-right`}>공임</th>
               <th className={`${th} text-right`}>공급가액</th>
               <th className={`${th} text-right`}>부가세</th>
               <th className={`${th} text-right`}>합계</th>
@@ -366,6 +380,8 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
                   {d.resend && <Badge tone="warn">다시 줄 것</Badge>}
                 </td>
                 <td className={num}>{d.count}</td>
+                <td className={num}>{won(d.partsWon)}</td>
+                <td className={num}>{won(d.laborWon)}</td>
                 <td className={num}>{won(d.supplyWon)}</td>
                 <td className={num}>{won(d.vatWon)}</td>
                 <td className={num}>{won(d.totalWon)}</td>
@@ -387,6 +403,8 @@ function DocsTable({ r, all }: { r: R; all: boolean }) {
                 합계
               </td>
               <td className={num}>{sum("count")}</td>
+              <td className={num}>{won(sum("partsWon"))}</td>
+              <td className={num}>{won(sum("laborWon"))}</td>
               <td className={num}>{won(sum("supplyWon"))}</td>
               <td className={num}>{won(sum("vatWon"))}</td>
               <td className={num}>{won(sum("totalWon"))}</td>
@@ -413,6 +431,8 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
               <th className={th}>번호</th>
               <th className={th}>청구 기간</th>
               <th className={`${th} text-right`}>대수</th>
+              <th className={`${th} text-right`}>부품비</th>
+              <th className={`${th} text-right`}>공임</th>
               <th className={`${th} text-right`}>공급가액</th>
               <th className={`${th} text-right`}>부가세</th>
               <th className={`${th} text-right`}>청구금액</th>
@@ -443,6 +463,8 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                   {d.from} ~ {d.to.slice(5)}
                 </td>
                 <td className={num}>{d.count}</td>
+                <td className={num}>{won(d.partsWon)}</td>
+                <td className={num}>{won(d.laborWon)}</td>
                 <td className={num}>{won(d.supplyWon)}</td>
                 <td className={num}>{won(d.vatWon)}</td>
                 <td className={`${num} font-medium`}>{won(d.totalWon)}</td>
@@ -464,6 +486,8 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
                 </td>
                 <td className="whitespace-nowrap pr-2 text-xs">{b.periodFrom && b.periodTo ? `${b.periodFrom} ~ ${b.periodTo.slice(5)}` : `${b.ym} 출고분`}</td>
                 <td className={num}>{b.count}</td>
+                <td className={num}>{b.cancelledAt ? "" : won(b.partsWon)}</td>
+                <td className={num}>{b.cancelledAt ? "" : won(b.laborWon)}</td>
                 <td className={num}>{won(b.supplyWon)}</td>
                 <td className={num}>{won(b.vatWon)}</td>
                 <td className={`${num} font-medium`}>{won(b.totalWon)}</td>
@@ -474,7 +498,7 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
               </tr>
             ))}
             {/* 합계(대표 2026-12-10 '진행'): 발행 전은 확정 금액이 아니라 따로, 기간 합계는 발행한 것만·취소 뺌 */}
-            {r.drafts.length > 0 && <SumRow label={`발행 전 합계 ${r.drafts.length}장`} all={all} xs={r.drafts.map((d) => ({ count: d.count, supplyWon: d.supplyWon, vatWon: d.vatWon, totalWon: d.totalWon, paid: 0, remain: d.totalWon }))} muted />}
+            {r.drafts.length > 0 && <SumRow label={`발행 전 합계 ${r.drafts.length}장`} all={all} xs={r.drafts.map((d) => ({ count: d.count, partsWon: d.partsWon, laborWon: d.laborWon, supplyWon: d.supplyWon, vatWon: d.vatWon, totalWon: d.totalWon, paid: 0, remain: d.totalWon }))} muted />}
             <SumRow label={`기간 합계 ${r.bills.filter((b) => !b.cancelledAt).length}장`} all={all} xs={r.bills.filter((b) => !b.cancelledAt)} />
           </tbody>
         </table>
@@ -483,14 +507,16 @@ function BillsTable({ r, all, draftHref }: { r: R; all: boolean; /** 임시 청�
   );
 }
 
-function SumRow({ label, all, xs, muted }: { label: string; all: boolean; xs: { count: number; supplyWon: number; vatWon: number; totalWon: number; paid: number; remain: number }[]; muted?: boolean }) {
-  const t = (k: "count" | "supplyWon" | "vatWon" | "totalWon" | "paid" | "remain") => xs.reduce((s, x) => s + x[k], 0);
+function SumRow({ label, all, xs, muted }: { label: string; all: boolean; xs: { count: number; partsWon: number; laborWon: number; supplyWon: number; vatWon: number; totalWon: number; paid: number; remain: number }[]; muted?: boolean }) {
+  const t = (k: "count" | "partsWon" | "laborWon" | "supplyWon" | "vatWon" | "totalWon" | "paid" | "remain") => xs.reduce((s, x) => s + x[k], 0);
   return (
     <tr className={`font-semibold ${muted ? "text-[var(--muted)]" : ""}`}>
       <td colSpan={all ? 4 : 3} className="py-1.5 pr-2">
         {label}
       </td>
       <td className={num}>{t("count")}</td>
+      <td className={num}>{won(t("partsWon"))}</td>
+      <td className={num}>{won(t("laborWon"))}</td>
       <td className={num}>{won(t("supplyWon"))}</td>
       <td className={num}>{won(t("vatWon"))}</td>
       <td className={num}>{won(t("totalWon"))}</td>

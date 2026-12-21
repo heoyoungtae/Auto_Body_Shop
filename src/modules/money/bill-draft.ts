@@ -34,6 +34,8 @@ export type BillDraft = {
   lines: (CreditLine & { tradeDocNo: string | null })[];
   docs: { id: string | null; docNo: string | null; tradeOn: string; count: number; totalWon: number }[];
   supplyWon: number;
+  partsWon: number;
+  laborWon: number;
   vatWon: number;
   totalWon: number;
   /** 지금 발행하면 받을 날(결제 조건, 은행 쉬는 날 미루기 전) */
@@ -61,11 +63,13 @@ export async function billDrafts(db: Db, customerId: string, now = new Date()) {
     let g = groups.get(k);
     if (!g) {
       const issueOn = addBusinessDays(p.to, 1, cal);
-      g = { from: p.from, to: p.to, state: issueOn <= today ? "ready" : "open", issueOn, lines: [], docs: [], supplyWon: 0, vatWon: 0, totalWon: 0, dueOn: billDueDate(p.to.slice(0, 7), today, c.payTerm, c.payDay), waitDays: issueOn <= today ? daysBetween(issueOn, today) : 0 };
+      g = { from: p.from, to: p.to, state: issueOn <= today ? "ready" : "open", issueOn, lines: [], docs: [], supplyWon: 0, partsWon: 0, laborWon: 0, vatWon: 0, totalWon: 0, dueOn: billDueDate(p.to.slice(0, 7), today, c.payTerm, c.payDay), waitDays: issueOn <= today ? daysBetween(issueOn, today) : 0 };
       groups.set(k, g);
     }
     g.lines.push({ ...l, tradeDocNo: d ? tradeDocNoText(d) : null });
     g.supplyWon += l.supplyWon;
+    g.partsWon += l.partsWon;
+    g.laborWon += l.laborWon;
     g.vatWon += l.vatWon;
     g.totalWon += l.totalWon;
     const doc = g.docs.find((x) => x.id === (d?.id ?? null) && x.tradeOn === (d?.tradeOn ?? l.deliveredOn));

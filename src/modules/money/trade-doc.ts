@@ -59,6 +59,9 @@ export type TradeDocRow = {
   tradeOn: string;
   count: number;
   supplyWon: number;
+  /** 부품비·공임(공임 = 공급가액 - 부품비) */
+  partsWon: number;
+  laborWon: number;
   vatWon: number;
   totalWon: number;
   /** 묶인 청구서(발행된 것). 여러 장이면 처음 것 */
@@ -82,7 +85,7 @@ export async function tradeDocList(db: Db, customerId: string, range: { from?: s
   const docs = (await db.select().from(tradeDoc).where(eq(tradeDoc.customerId, customerId)).orderBy(desc(tradeDoc.tradeOn))).filter((d) => (!range.from || d.tradeOn >= range.from) && (!range.to || d.tradeOn <= range.to));
   if (!docs.length) return [];
   const sts = await db
-    .select({ doc: repairStatement.tradeDocId, total: repairStatement.totalWon, vat: repairStatement.vatWon, billId: repairStatement.billId, billNo: arBill.docNo, cancelled: arBill.cancelledAt, status: repairOrder.status })
+    .select({ doc: repairStatement.tradeDocId, total: repairStatement.totalWon, vat: repairStatement.vatWon, parts: repairStatement.partsWon, billId: repairStatement.billId, billNo: arBill.docNo, cancelled: arBill.cancelledAt, status: repairOrder.status })
     .from(repairStatement)
     .innerJoin(repairOrder, eq(repairOrder.id, repairStatement.repairOrderId))
     .leftJoin(arBill, eq(arBill.id, repairStatement.billId))
@@ -92,7 +95,8 @@ export async function tradeDocList(db: Db, customerId: string, range: { from?: s
     const billed = mine.find((s) => s.billId && !s.cancelled);
     const total = mine.reduce((a, s) => a + s.total, 0);
     const vat = mine.reduce((a, s) => a + s.vat, 0);
-    return { id: d.id, docNo: d.docNo, tradeOn: d.tradeOn, count: mine.length, supplyWon: total - vat, vatWon: vat, totalWon: total, billId: billed?.billId ?? null, billNo: billed?.billNo ?? null, locked: !!billed, ...docMeta(d, !!billed, today) };
+    const parts = mine.reduce((a, s) => a + s.parts, 0);
+    return { id: d.id, docNo: d.docNo, tradeOn: d.tradeOn, count: mine.length, supplyWon: total - vat, partsWon: parts, laborWon: total - vat - parts, vatWon: vat, totalWon: total, billId: billed?.billId ?? null, billNo: billed?.billNo ?? null, locked: !!billed, ...docMeta(d, !!billed, today) };
   });
 }
 
