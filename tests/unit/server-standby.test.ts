@@ -1,5 +1,5 @@
 // 사무실 대기 서버(대표 2026-12-21): 서버가 알려 온 상태 읽기·한눈 상태·스크립트 안전장치
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cleanStandby, installCommand, standbyHealth, type Replication } from "@/modules/platform/server-standby";
 
@@ -68,6 +68,17 @@ describe("스크립트 안전장치", () => {
     expect(ps).toMatch(/New-NetNat/);
     expect(ps).not.toMatch(/SwitchType External|802\.3/);
     expect(readFileSync("deploy/minipc/README.md", "utf8")).toMatch(/ssh abs@192\.168\.77\.10/);
+  });
+  it("스크립트가 set-env.sh 로 적는 이름은 모두 허용 목록에 있다(없으면 값이 소리 없이 버려짐)", () => {
+    const allowed = (readFileSync("deploy/set-env.sh", "utf8").match(/^ALLOWED="([^"]*)"/m)?.[1] ?? "").split(/\s+/);
+    const dir = "deploy/minipc";
+    const names = new Set<string>();
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".sh")))
+      for (const line of readFileSync(`${dir}/${f}`, "utf8").split("\n"))
+        if (/printf '[A-Z_]+=/.test(line) && /set-env\.sh/.test(line))
+          for (const m of line.matchAll(/(?:printf '|\\n)([A-Z][A-Z0-9_]+)=/g)) names.add(m[1]);
+    expect(names.has("STANDBY_REPL_PASSWORD")).toBe(true);
+    for (const n of names) expect(allowed, n).toContain(n);
   });
   it("두 스크립트 모두 도는 중 바뀌어도 엉키지 않게 main 으로 감싼다", () => {
     for (const t of [home, vm]) expect(t).toMatch(/\nmain "\$@"; exit \$\?\n$/);

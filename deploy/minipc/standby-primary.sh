@@ -55,6 +55,7 @@ prepare)
     STANDBY_REPL_PASSWORD=$(openssl rand -hex 24)
     printf 'STANDBY_REPL_PASSWORD=%s\n' "$STANDBY_REPL_PASSWORD" | bash ./set-env.sh >/dev/null
   fi
+  grep -q '^STANDBY_REPL_PASSWORD=.' "$(readlink -f .env)" || { log "✘ 복제 암호를 서버 설정(.env)에 적지 못했습니다"; return 1; }
   psqlc "DO \$\$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='$ROLE') THEN CREATE ROLE $ROLE WITH REPLICATION LOGIN; END IF; END\$\$; ALTER ROLE $ROLE WITH REPLICATION LOGIN PASSWORD '$STANDBY_REPL_PASSWORD';" >/dev/null || { log "✘ 복제 계정을 만들지 못했습니다(데이터베이스가 켜져 있는지 확인)"; return 1; }
   docker compose exec -T db bash -c "grep -q '^host replication $ROLE ' \"\$PGDATA/pg_hba.conf\" || echo 'host replication $ROLE all scram-sha-256' >> \"\$PGDATA/pg_hba.conf\"" || { log "✘ 접속 허용 목록을 고치지 못했습니다"; return 1; }
   psqlc "ALTER SYSTEM SET max_slot_wal_keep_size = '10GB'" >/dev/null
@@ -84,6 +85,14 @@ sync)
   vm_mark="$STATE/standby-vm-upd-$(git rev-parse --short=7 HEAD 2>/dev/null)"
   if [ ! -f "$vm_mark" ] && T=120 sshs "git -C /opt/abs-standby/repo pull -q --ff-only && install -m 700 /opt/abs-standby/repo/deploy/standby/standby.sh /opt/abs-standby/standby.sh" >/dev/null 2>&1; then
     rm -f "$STATE"/standby-vm-upd-*; touch "$vm_mark"
+  fi
+  # 복제 암호가 서버 설정에 없으면(처음 준비 때 적히지 않은 경우) 새로 만들어 적고 복제 계정 암호도 맞춘다
+  if [ -z "${STANDBY_REPL_PASSWORD:-}" ]; then
+    STANDBY_REPL_PASSWORD=$(openssl rand -hex 24)
+    printf 'STANDBY_REPL_PASSWORD=%s\n' "$STANDBY_REPL_PASSWORD" | bash ./set-env.sh >/dev/null
+    grep -q "^STANDBY_REPL_PASSWORD=$STANDBY_REPL_PASSWORD\$" "$(readlink -f .env)" || { out false "복제 암호를 서버 설정(.env)에 적지 못했습니다"; return 0; }
+    psqlc "ALTER ROLE $ROLE WITH REPLICATION LOGIN PASSWORD '$STANDBY_REPL_PASSWORD'" >/dev/null || { out false "복제 계정 암호를 맞추지 못했습니다(데이터베이스가 켜져 있는지 확인)"; return 0; }
+    log "복제 암호를 새로 만들어 적음"
   fi
   # 1) 서버 설정: 집 .env + 집 Tailscale 주소. 바뀐 때만 보낸다(대기 서버가 넘겨받을 때 같은 열쇠로 데이터를 읽어야 함)
   envtmp=$(mktemp /run/abs-standby-env.XXXXXX)
