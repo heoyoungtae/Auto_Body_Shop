@@ -1435,6 +1435,11 @@ export async function techbayHasOpen(db: Db, now = new Date()) {
   });
 }
 
+/** 관제 출고를 본 즉시 상품화 주문 상태를 바로 읽는다(대표 2026-12-21 "관제 출고를 10초 안에"): 간격 건너뜀 */
+export async function techbayStateNow(db: Db, now = new Date(), f?: typeof fetch) {
+  await techbayStateTick(db, now, f, true);
+}
+
 /** 입고한 주문 상태 백그라운드 읽기(설정 › 테크베이 › 동기화 시간, 대표 2026-12-11): 로그인돼 있고, 근무 시간·쉬는 시간 간격이 지났고,
  *  아직 끝나지 않은 주문이 있을 때만. 연달아 실패하면 간격을 늘리고(설정) 그날 한 번 대표에게 알린다 */
 async function techbayStateTick(db: Db, now: Date, f?: typeof fetch, force = false) {

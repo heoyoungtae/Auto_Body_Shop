@@ -3,7 +3,7 @@
 // 최종 검사 합격 → 정비명세서 발급(주행거리는 입고 때 값) → 외상 출고를 이어 적고 공장장에게 알린다.
 // 설정 › 간소화 '상품화 완료된 테크베이 차 합격·출고 자동'(simple.techbay_auto_out, 처음 값 켬)으로 켜고 끈다.
 // 그 앞에 상품화 완료됐는데 남은 칸을 닫는다(대표 2026-12-21, closeSpDoneCells): 관제 칸은 관제가 닫은 시각, 그 밖엔 상품화 완료 시각.
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { repairOrder, rscLog, userRole, vehicle, workOrder, workStep } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
@@ -68,7 +68,47 @@ export function spDonePlan(cells: { id: string; rscTaskId: number | null; starte
     });
 }
 
-/** 상품화 완료됐는데 우리 앱 칸이 남은 테크베이 차: 남은 칸을 상품화 완료 시각으로 닫는다. 닫은 칸 수 */
+/**
+ * 관제 출고 시각(대표 2026-12-21 "관제는 출고인데 우리 앱은 진행 중인 것을 10초 안에"): 관제가 출고하면 남은 관제 작업을
+ * 작업자 없이 한꺼번에 '출고 자동 완료'로 끝낸다(지난 기록: 상품화 완료 20~40초 뒤, 한 차에 같은 때). 그 기록이 since 뒤에 있으면 그 시각
+ */
+export async function rscOutTime(db: Db, roId: string, since: Date) {
+  const [r] = await db
+    .select({ at: rscLog.at })
+    .from(rscLog)
+    .where(and(eq(rscLog.repairOrderId, roId), eq(rscLog.kind, "task"), eq(rscLog.event, "completed"), eq(rscLog.auto, true), gt(rscLog.at, since)))
+    .orderBy(rscLog.at)
+    .limit(1);
+  return r?.at ?? null;
+}
+
+/** 끝난 때: 상품화 완료와 관제 출고 중 먼저 본 것(지시서보다 뒤의 것만) */
+export function outDoneTime(sp: Date | null, rscOut: Date | null, woCreated: Date) {
+  const xs = [sp, rscOut].filter((d): d is Date => !!d && d.getTime() >= woCreated.getTime());
+  return xs.length ? new Date(Math.min(...xs.map((d) => d.getTime()))) : null;
+}
+
+/**
+ * 관제 빠른 확인(10초)에서 읽은 차 중 관제 출고된 차: 남은 칸을 바로 닫고, 상품화 상태를 바로 읽어 검사·출고까지 곧바로.
+ * 상품화 상태가 이미 완료면 다시 읽지 않는다. 출고한 차 수
+ */
+export async function rscOutSeen(db: Db, roIds: string[], now = new Date(), f?: typeof fetch) {
+  let seen = false;
+  let read = false;
+  for (const roId of roIds) {
+    const [w] = await db.select({ createdAt: workOrder.createdAt }).from(workOrder).where(and(eq(workOrder.repairOrderId, roId), inArray(workOrder.status, ["planned", "working"])));
+    if (!w || !(await rscOutTime(db, roId, w.createdAt))) continue;
+    seen = true;
+    const o = await techbayOrderOfRo(db, roId);
+    if (o && !read && !spDoneTime(o.payload)) {
+      read = true;
+      await (await import("@/modules/partner/service")).techbayStateNow(db, now, f).catch(() => {});
+    }
+  }
+  return seen ? techbayAutoOutTick(db, now) : 0;
+}
+
+/** 상품화 완료(또는 관제 출고)됐는데 우리 앱 칸이 남은 테크베이 차: 남은 칸을 그 시각으로 닫는다. 닫은 칸 수 */
 export async function closeSpDoneCells(db: Db, now = new Date()) {
   const wos = await db
     .select({ id: workOrder.id, docNo: workOrder.docNo, repairOrderId: workOrder.repairOrderId, plate: vehicle.plateNo, createdAt: workOrder.createdAt })
@@ -79,9 +119,10 @@ export async function closeSpDoneCells(db: Db, now = new Date()) {
   let n = 0;
   for (const w of wos) {
     const o = await techbayOrderOfRo(db, w.repairOrderId);
-    const doneAt = o ? spDoneTime(o.payload) : null;
-    // 상품화 완료 뒤에 만든 지시서(재입고 등)는 그 완료와 상관없는 새 일이라 건드리지 않는다
-    if (!doneAt || w.createdAt.getTime() > doneAt.getTime()) continue;
+    if (!o) continue;
+    // 상품화 완료·관제 출고 중 먼저 본 것. 그 뒤에 만든 지시서(재입고 등)는 그 완료와 상관없는 새 일이라 건드리지 않는다
+    const doneAt = outDoneTime(spDoneTime(o.payload), await rscOutTime(db, w.repairOrderId, w.createdAt), w.createdAt);
+    if (!doneAt) continue;
     const cells = await db.select().from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt)));
     // 관제가 닫은 작업(완료 기록): 작업 번호 → 마지막 완료 시각
     const ids = [...new Set(cells.map((c) => c.rscTaskId).filter((x): x is number => x != null))];

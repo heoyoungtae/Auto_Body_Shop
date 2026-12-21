@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spDonePlan, spDoneTime } from "@/modules/repair/techbay-auto-out";
+import { outDoneTime, spDonePlan, spDoneTime } from "@/modules/repair/techbay-auto-out";
 
 describe("상품화 완료 차 남은 칸 닫기(대표 2026-12-21 266소4055)", () => {
   it("완료 시각: 상품화 앱 완료 시각 → 밖 완료 시각 → 처음 본 시각", () => {
@@ -52,5 +52,17 @@ describe("상품화 완료 차 남은 칸 닫기(대표 2026-12-21 266소4055)",
     expect(plan[1]).toMatchObject({ startedAt: out, endedAt: out, how: "company", worker: null });
     // 관제가 작업자 이름으로 끝냄: 관제 값
     expect(plan[2]).toMatchObject({ startedAt: t0, endedAt: out, how: "rsc", worker: "u-kim" });
+  });
+
+  it("끝난 때: 상품화 완료·관제 출고 중 먼저 본 것, 지시서보다 앞선 것은 안 씀(대표 2026-12-21 관제 출고 10초)", () => {
+    const wo = new Date("2026-12-21T01:00:00Z");
+    const sp = new Date("2026-12-21T10:52:48Z");
+    const out = new Date("2026-12-21T10:53:20Z");
+    expect(outDoneTime(null, out, wo)).toEqual(out);
+    expect(outDoneTime(sp, out, wo)).toEqual(sp);
+    expect(outDoneTime(null, null, wo)).toBeNull();
+    // 재입고: 앞 수리의 상품화 완료는 새 지시서와 상관없음
+    expect(outDoneTime(new Date("2026-12-20T00:00:00Z"), null, wo)).toBeNull();
+    expect(outDoneTime(new Date("2026-12-20T00:00:00Z"), out, wo)).toEqual(out);
   });
 });
