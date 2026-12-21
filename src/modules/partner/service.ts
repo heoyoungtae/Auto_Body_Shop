@@ -577,6 +577,7 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
           at,
           readAt: at,
           ...(d.state.status === "completed" ? { doneRead: true } : {}),
+          ...(d.state.doneAt ? { doneAt: d.state.doneAt } : old?.doneAt ? { doneAt: old.doneAt } : {}),
           ...(markOf.get(r.extId) ? { mark: markOf.get(r.extId) } : {}),
           ...(d.state.at ? { inAt: d.state.at } : old?.inAt ? { inAt: old.inAt } : {}),
           report: {
@@ -599,6 +600,8 @@ async function refreshCore(db: Db, actorId: string | null, f: typeof fetch | und
     // 입고완료를 처음 확인한 시각(대표 2026-12-10 "입고완료 시각 없는 이유"): 상품화 앱 시각을 못 찾을 때 대신 보인다
     if (live.status === "requested") delete live.inSeen;
     else if (live.status === "reception_completed" || live.status === "completed") live.inSeen = old?.inSeen ?? at;
+    // 상품화 완료를 처음 확인한 시각(완료 시각을 못 읽을 때 대신)
+    if (live.status === "completed") live.doneSeen = old?.status === "completed" ? (old.doneSeen ?? old.readAt ?? at) : (old?.doneSeen ?? at);
     const differs = old?.status !== live.status || JSON.stringify(old?.report ?? null) !== JSON.stringify(live.report ?? null);
     if (differs) changed++;
     // 취소·되돌림 알림(대표 2026-12-07 점검 7번): 모르는 상태(취소 등)로 바뀌었거나 입고완료가 상품화접수로 돌아감
@@ -692,7 +695,7 @@ export async function techbayDoneOutside(db: Db, c: { doneOutside: ReturnType<ty
       const made = await importOne(db, actor, cust.id, o, false, "reception_completed", reqAt);
       const [po] = await db.select({ id: portalOrder.id }).from(portalOrder).where(and(eq(portalOrder.platform, "techbay"), eq(portalOrder.extId, o.hashId)));
       await db.update(portalOrder).set({ checked: { at, by: sysId, lines: [] } }).where(eq(portalOrder.id, po.id));
-      await mergePayload(db, po.id, { outside: { at, reason, completedAt }, live: { status: "completed", label: "상품화 완료", at, readAt: at, doneRead: true } });
+      await mergePayload(db, po.id, { outside: { at, reason, completedAt }, live: { status: "completed", label: "상품화 완료", at, readAt: at, doneRead: true, doneSeen: at, ...(doneAt ? { doneAt: doneAt.toISOString() } : {}) } });
       const { startRepair } = await import("@/modules/repair/service");
       const ro = await startRepair(db, sysId, made.consultId, reqAt);
       // 통계·목록이 접수한 날로 세도록 만든 시각도 그 주문 날짜로
@@ -885,6 +888,10 @@ export type PortalLive = {
   inAt?: string;
   /** 우리 앱이 입고완료(또는 상품화 완료)를 처음 확인한 시각 */
   inSeen?: string;
+  /** 상품화 앱의 상품화 완료 시각(주문 상세 completed_at, 대표 2026-12-21) */
+  doneAt?: string;
+  /** 우리 앱이 상품화 완료를 처음 확인한 시각 */
+  doneSeen?: string;
   report?: {
     pending: number;
     fail: number;
@@ -1426,6 +1433,11 @@ export async function techbayHasOpen(db: Db, now = new Date()) {
     const l = (r.payload as { live?: PortalLive } | null)?.live;
     return !liveClosed(l, now);
   });
+}
+
+/** 관제 출고를 본 즉시 상품화 주문 상태를 바로 읽는다(대표 2026-12-21 "관제 출고를 10초 안에"): 간격 건너뜀 */
+export async function techbayStateNow(db: Db, now = new Date(), f?: typeof fetch) {
+  await techbayStateTick(db, now, f, true);
 }
 
 /** 입고한 주문 상태 백그라운드 읽기(설정 › 테크베이 › 동기화 시간, 대표 2026-12-11): 로그인돼 있고, 근무 시간·쉬는 시간 간격이 지났고,

@@ -201,7 +201,7 @@ export async function spComplete(db: Db, actor: Actor, roId: string, f?: typeof 
     // 그사이 상태 읽기가 고친 값 위에 얹는다(방금 읽은 것)
     const [cur] = await db.select({ payload: portalOrder.payload }).from(portalOrder).where(eq(portalOrder.id, o.id));
     const live = ((cur?.payload ?? {}) as { live?: Record<string, unknown> }).live ?? {};
-    await mergePayload(db, o.id, { live: { ...live, status: "completed", label: r.state.label || "상품화완료", at: now.toISOString(), readAt: now.toISOString() } });
+    await mergePayload(db, o.id, { live: { ...live, status: "completed", label: r.state.label || "상품화완료", at: now.toISOString(), readAt: now.toISOString(), doneAt: now.toISOString() } });
     await writeAudit(db, { actorId: actor.id, action: "portal.complete", entityType: "repair_order", entityId: roId, after: { order: o.extId, sent: r.sent, plate: chk.plate, warns: chk.warns, ...(finished.length ? { finishedFor: finished } : {}) } });
     return { sent: r.sent, finished };
   } finally {

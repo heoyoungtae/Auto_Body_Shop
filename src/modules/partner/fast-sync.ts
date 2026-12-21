@@ -150,6 +150,8 @@ async function rscSide(db: Db, t: SyncTiming, work: boolean, now: Date, f?: type
         s.hits++;
         s.lastHit = now.toISOString();
       }
+      // 관제 출고된 차(대표 2026-12-21): 남은 칸 닫고 상품화 상태 바로 읽어 검사·출고까지 곧바로
+      if (r.ro?.length) await (await import("@/modules/repair/techbay-auto-out")).rscOutSeen(db, r.ro, now, f).catch(() => 0);
       // 공정·작업 기록이 바뀌면 DB 쪽 알림(작업 보드 실시간 반영)이 화면에 밀어 준다
     }
   } catch (e) {
