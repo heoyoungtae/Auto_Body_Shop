@@ -22,11 +22,11 @@ describe("상품화 완료 차 남은 칸 닫기(대표 2026-12-21 266소4055)",
       done,
     );
     expect(plan.map((x) => x.id)).toEqual(["parts", "asm", "mine"]);
-    expect(plan.find((x) => x.id === "parts")).toMatchObject({ startedAt: t0, endedAt: done, byPerson: false });
-    expect(plan.find((x) => x.id === "asm")).toMatchObject({ startedAt: done, endedAt: done, byPerson: false });
-    expect(plan.find((x) => x.id === "mine")).toMatchObject({ endedAt: done, byPerson: true });
+    expect(plan.find((x) => x.id === "parts")).toMatchObject({ startedAt: t0, endedAt: done, how: "company" });
+    expect(plan.find((x) => x.id === "asm")).toMatchObject({ startedAt: done, endedAt: done, how: "company" });
+    expect(plan.find((x) => x.id === "mine")).toMatchObject({ endedAt: done, how: "ours" });
   });
-  it("관제 칸은 관제가 닫았을 때만 그 시각으로(출고 자동 완료 포함), 아직이면 기다림", () => {
+  it("관제 칸: 관제 값(작업자 있으면 그 사람), 관제 작업자 없으면 회사 처리, 아직 안 닫았으면 기다림", () => {
     const done = new Date("2026-12-21T10:52:00Z");
     const out = new Date("2026-12-21T10:50:00Z");
     const t0 = new Date("2026-12-21T09:00:00Z");
@@ -35,12 +35,22 @@ describe("상품화 완료 차 남은 칸 닫기(대표 2026-12-21 266소4055)",
         { id: "a", rscTaskId: 1, startedAt: t0, endedAt: null, assignee: "u1" },
         { id: "b", rscTaskId: 2, startedAt: null, endedAt: null, assignee: null },
         { id: "c", rscTaskId: 3, startedAt: null, endedAt: null, assignee: null },
+        { id: "d", rscTaskId: 4, startedAt: null, endedAt: null, assignee: null },
       ],
       done,
-      new Map([[1, out], [2, out]]),
+      new Map([
+        [1, { at: out, start: null, worker: "김은주" }],
+        [2, { at: out, start: null, worker: null }],
+        [4, { at: out, start: t0, worker: "김은주" }],
+      ]),
+      (n) => (n === "김은주" ? "u-kim" : null),
     );
-    expect(plan.map((x) => x.id)).toEqual(["a", "b"]);
-    expect(plan[0]).toMatchObject({ startedAt: t0, endedAt: out, byPerson: true });
-    expect(plan[1]).toMatchObject({ startedAt: out, endedAt: out, byPerson: false });
+    expect(plan.map((x) => x.id)).toEqual(["a", "b", "d"]);
+    // 우리 앱에서 시작한 칸: 대신 끝냄(우리 작업자 그대로), 끝 = 관제 완료 시각
+    expect(plan[0]).toMatchObject({ startedAt: t0, endedAt: out, how: "ours", worker: "u1" });
+    // 관제 출고 자동 완료(작업자 없음): 회사 처리
+    expect(plan[1]).toMatchObject({ startedAt: out, endedAt: out, how: "company", worker: null });
+    // 관제가 작업자 이름으로 끝냄: 관제 값
+    expect(plan[2]).toMatchObject({ startedAt: t0, endedAt: out, how: "rsc", worker: "u-kim" });
   });
 });

@@ -44,15 +44,27 @@ export function spDoneTime(payload: unknown): Date | null {
  * 사람이 시작한 칸 = 대신 끝냄(작업자 그대로, 끝 = 상품화 완료 시각),
  * 사람이 시작하지 않은 칸(부품 칸은 견적 승인 때 저절로 시작) = 회사 처리(작업자 없음, 시작 그대로·없으면 완료 시각, 평가 제외)
  */
-export function spDonePlan(cells: { id: string; rscTaskId: number | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null }[], doneAt: Date, rscDone: Map<number, Date> = new Map()) {
+/** 관제가 닫은 작업: 완료 시각·시작 시각·완료한 관제 작업자(출고 자동 완료면 null) */
+export type RscDone = { at: Date; start: Date | null; worker: string | null };
+export type SpDoneStep = { id: string; startedAt: Date; endedAt: Date; how: "ours" | "rsc" | "company"; worker: string | null };
+/**
+ * 칸마다(대표 2026-12-21 "관제 값으로 정리하고 관제가 값이 없으면 회사계정으로"):
+ * - ours: 우리 앱에서 사람이 시작한 칸 = 대신 끝냄(작업자·시작 그대로), 끝 = 관제 완료 시각(관제 칸) 또는 상품화 완료 시각
+ * - rsc: 우리 앱에서 시작 안 한 관제 칸을 관제가 작업자 이름으로 끝냄 = 관제 값(관제 시작·끝·작업자)
+ * - company: 그 밖(앱에만 칸·관제 출고 자동 완료 등 관제에 작업자 없음) = 회사 처리(작업자 없음·0분·평가 제외)
+ * 관제 칸인데 관제가 아직 안 닫았으면 기다린다
+ */
+export function spDonePlan(cells: { id: string; rscTaskId: number | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null }[], doneAt: Date, rscDone: Map<number, RscDone> = new Map(), userOf: (n: string | null) => string | null = () => null): SpDoneStep[] {
   return cells
     .filter((c) => !c.endedAt && (c.rscTaskId == null || rscDone.has(c.rscTaskId)))
     .map((c) => {
-      // 관제 칸은 관제가 닫은 시각(출고 자동 완료 등), 그 밖엔 상품화 완료 시각
-      const at = c.rscTaskId != null ? rscDone.get(c.rscTaskId)! : doneAt;
-      const start = c.startedAt ?? at;
+      const r = c.rscTaskId != null ? rscDone.get(c.rscTaskId) : undefined;
+      const at = r?.at ?? doneAt;
+      const who = r ? userOf(r.worker) : null;
+      const how: SpDoneStep["how"] = c.assignee ? "ours" : who ? "rsc" : "company";
+      const start = c.startedAt ?? (how === "rsc" ? (r?.start ?? at) : at);
       const end = new Date(Math.max(at.getTime(), start.getTime()));
-      return { id: c.id, startedAt: start, endedAt: end, byPerson: !!c.assignee };
+      return { id: c.id, startedAt: start, endedAt: end, how, worker: how === "ours" ? c.assignee : who };
     });
 }
 
@@ -73,27 +85,40 @@ export async function closeSpDoneCells(db: Db, now = new Date()) {
     const cells = await db.select().from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt)));
     // 관제가 닫은 작업(완료 기록): 작업 번호 → 마지막 완료 시각
     const ids = [...new Set(cells.map((c) => c.rscTaskId).filter((x): x is number => x != null))];
-    const logs = ids.length ? await db.select({ t: rscLog.rscTaskId, at: rscLog.at }).from(rscLog).where(and(eq(rscLog.kind, "task"), eq(rscLog.event, "completed"), inArray(rscLog.rscTaskId, ids))) : [];
-    const rscDone = new Map<number, Date>();
-    for (const l of logs) if (l.t != null && (!rscDone.has(l.t) || rscDone.get(l.t)!.getTime() < l.at.getTime())) rscDone.set(l.t, l.at);
-    const plan = spDonePlan(cells, doneAt, rscDone);
+    const logs = ids.length ? await db.select({ t: rscLog.rscTaskId, ev: rscLog.event, at: rscLog.at, worker: rscLog.worker, auto: rscLog.auto }).from(rscLog).where(and(eq(rscLog.kind, "task"), inArray(rscLog.rscTaskId, ids))) : [];
+    const rscDone = new Map<number, RscDone>();
+    for (const l of logs.filter((x) => x.ev === "completed").sort((a, b) => a.at.getTime() - b.at.getTime())) {
+      const st = logs.filter((x) => x.t === l.t && x.ev === "started" && x.at.getTime() <= l.at.getTime()).sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+      rscDone.set(l.t!, { at: l.at, start: st?.at ?? null, worker: l.auto ? null : l.worker });
+    }
+    const { nameMap } = await import("@/modules/partner/rsc-follow");
+    const { followOpts } = await import("@/modules/partner/rsc-follow-state");
+    const userOf = await nameMap(db, await followOpts(db));
+    const plan = spDonePlan(cells, doneAt, rscDone, userOf);
     if (!plan.length) continue;
     const { recalcSteps } = await import("./cell-recalc");
     for (const x of plan) {
       const c = cells.find((y) => y.id === x.id)!;
-      const note = [c.note, x.byPerson ? `${SP_DONE_NOTE}(대신 끝냄, 작업자 그대로)` : SP_DONE_NOTE].filter(Boolean).join(" / ");
+      const tag = x.how === "ours" ? `${SP_DONE_NOTE}(대신 끝냄, 작업자 그대로)` : x.how === "rsc" ? "상품화 완료로 관제 값 받음" : SP_DONE_NOTE;
+      const note = [c.note, tag].filter(Boolean).join(" / ");
       await db
         .update(workStep)
-        .set(x.byPerson ? { endedAt: x.endedAt, endedBy: null, note } : { startedAt: x.startedAt, endedAt: x.endedAt, endedBy: null, rscAuto: true, actualMinutes: 0, note })
+        .set(
+          x.how === "ours"
+            ? { endedAt: x.endedAt, endedBy: null, note }
+            : x.how === "rsc"
+              ? { startedAt: x.startedAt, endedAt: x.endedAt, assignee: x.worker, startedBy: x.worker, endedBy: x.worker, note }
+              : { startedAt: x.startedAt, endedAt: x.endedAt, endedBy: null, rscAuto: true, actualMinutes: 0, note },
+        )
         .where(and(eq(workStep.id, x.id), isNull(workStep.endedAt)));
     }
-    const people = plan.filter((x) => x.byPerson).map((x) => x.id);
-    if (people.length) await recalcSteps(db, people, now);
+    const timed = plan.filter((x) => x.how !== "company").map((x) => x.id);
+    if (timed.length) await recalcSteps(db, timed, now);
     const label = (id: string) => {
       const c = cells.find((y) => y.id === id)!;
       return `${c.part ?? ""} ${c.process}`.trim();
     };
-    await writeAudit(db, { actorId: null, action: "work.sp_done_close", entityType: "work_order", entityId: w.docNo, after: { doneAt: doneAt.toISOString(), rsc: plan.filter((x) => cells.find((y) => y.id === x.id)?.rscTaskId != null).map((x) => label(x.id)), company: plan.filter((x) => !x.byPerson).map((x) => label(x.id)), finishFor: people.map(label) } });
+    await writeAudit(db, { actorId: null, action: "work.sp_done_close", entityType: "work_order", entityId: w.docNo, after: { doneAt: doneAt.toISOString(), rsc: plan.filter((x) => x.how === "rsc").map((x) => label(x.id)), company: plan.filter((x) => x.how === "company").map((x) => label(x.id)), finishFor: plan.filter((x) => x.how === "ours").map((x) => label(x.id)) } });
     const { completeWorkIfDone } = await import("./work");
     await completeWorkIfDone(db, w, now);
     n += plan.length;
