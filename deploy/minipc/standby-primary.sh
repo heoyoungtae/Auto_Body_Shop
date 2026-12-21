@@ -10,6 +10,7 @@
 # 원칙: 집이 주인이다. 대기 서버는 받기만 한다. 사진은 보내기만 하고 대기 서버에서 지우지 않는다(집에서 실수로 지워도 남게).
 set -uo pipefail
 main() {
+exec 9>&-   # agent.sh 의 잠금을 물려받았으면 놓는다(긴 첫 복사 동안 agent 가 멈추지 않게)
 export LC_ALL=C.UTF-8 LANG=C.UTF-8
 DEPLOY="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$DEPLOY" || return 1

@@ -241,18 +241,18 @@ status=$(jq -nc \
 rnow=$(date +%s); rlast=$(cat "$STATE/restore_at" 2>/dev/null); [[ "$rlast" =~ ^[0-9]+$ ]] || rlast=0
 if [ "$(TZ=Asia/Seoul date +%H)" = 04 ] && [ $((rnow - rlast)) -gt $((30 * 86400)) ] && [ -n "${BACKUP_PASSPHRASE:-}" ]; then
   echo "$rnow" > "$STATE/restore_at"
-  setsid nohup bash "$DEPLOY/restore-check.sh" >> "$HOME/restore-check.log" 2>&1 < /dev/null &
+  setsid nohup bash "$DEPLOY/restore-check.sh" >> "$HOME/restore-check.log" 2>&1 < /dev/null 9>&- &
 fi
 # 바깥 백업 보관 곳: 오라클 Object Storage(일본 오사카)로 올리면 개인정보 처리방침과 맞춰야 한다(대표 2026-12-08 점검)
 offsite=""; [ -n "${BACKUP_PAR_URL:-}" ] && offsite=oracle
 # 사무실 대기 서버(대표 2026-12-21): 상태를 함께 알리고, 준비됐으면 5분마다 서버 설정·사진을 보낸다(오래 걸려도 이 차례를 막지 않게 따로 띄움)
 sb=$(bash "$DEPLOY/minipc/standby-primary.sh" status 2>/dev/null); jq -e 'type == "object"' <<<"$sb" >/dev/null 2>&1 || sb='{}'
 if [ -f "$STATE/standby-ready" ] && { [ ! -f "$STATE/standby-sync.json" ] || [ -n "$(find "$STATE/standby-sync.json" -mmin +4 2>/dev/null)" ]; } && ! pgrep -f 'standby-primary\.sh sync' >/dev/null; then
-  setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" sync >> "$HOME/standby.log" 2>&1 < /dev/null &
+  setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" sync >> "$HOME/standby.log" 2>&1 < /dev/null 9>&- &
 fi
 # 바로 보내기(새 파일·서버 설정이 바뀌면 몇 초 안에): 첫 사진 복사가 끝난 뒤 늘 하나 띄워 둔다
 if [ -f "$STATE/standby-ready" ] && [ -f "$STATE/standby-files-at" ] && ! pgrep -f 'standby-primary\.sh watch' >/dev/null; then
-  setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" watch >> "$HOME/standby.log" 2>&1 < /dev/null &
+  setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" watch >> "$HOME/standby.log" 2>&1 < /dev/null 9>&- &
 fi
 status=$(jq -c --argjson p "$(cat "$STATE/pending.json" 2>/dev/null || echo '[]')" --argjson w "$web" \
   --arg lastRestore "$(grep -v '^\s*$' "$HOME/restore-check.log" 2>/dev/null | tail -n 1)" --arg offsite "$offsite" \
