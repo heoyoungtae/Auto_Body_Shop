@@ -42,11 +42,24 @@ const SKIP = (code: string) => code === "RATE" || code.startsWith("COEF-") || co
 
 /** 업체 전용 항목(예: 번호판 브래킷 탈부착) */
 export type PartnerItem = { code: string; section: string; name: string; cat: LaborCat };
-export type PartnerDef = { code: string; section: string; name: string; lineName: string; cat: LaborCat; spot?: boolean; custom?: boolean; hidden?: boolean };
+/** rule: 견적 줄로 고르는 항목이 아니라 금액 기준(예: 한 번호 탈부착 상한) */
+export type PartnerDef = { code: string; section: string; name: string; lineName: string; cat: LaborCat; spot?: boolean; custom?: boolean; hidden?: boolean; rule?: boolean };
 
 export const PARTNER_SHEET_SECTION = "판금(부위 × 손상 종류)";
 export const PARTNER_SPOT_SECTION = "부분 도장(판 단가의 비율)";
 export const PARTNER_OWN_SECTION = "업체 전용 항목";
+export const PARTNER_DETACH_RULE_SECTION = "탈부착 금액 기준";
+
+/**
+ * 뒷범퍼 탈부착 따로 단가(대표 2026-12-21 "뒷범퍼 탈부착 국산/수입 상관없이 5만원 테일램프 포함"): 범퍼 탈부착 코드 뒤에 ':rear'.
+ * 값이 없으면 범퍼 탈부착(앞·뒤 같은) 단가를 쓴다. 공정·관제 칸은 코드 앞부분(RI-bumper)으로 읽어 그대로다
+ */
+export const REAR = ":rear";
+export const REAR_CODES = ["RI-bumper", "RR-bumper"] as const;
+/** 뒷범퍼를 뗄 때 리어램프 탈부착 단가(0원 = 뒷범퍼 탈부착에 포함) */
+export const LAMP_WITH_REAR = "RI-taillamp:rear";
+/** 한 번호(부위) 탈부착 합계 상한(대표 2026-12-21 "한 부위 탈부착 비용 5만원 상한"). 값이 없으면 상한 없음 */
+export const DETACH_CAP = "CAP-detach";
 
 /** 패널 도장(PNT-부위 묶음) 코드 → 부위 묶음. 패널 도장이 아니면 null */
 export function panelGroup(code: string): PartGroup | null {
@@ -70,10 +83,13 @@ export function partnerCatalog(base: (LaborDef & { hidden?: boolean })[], own: P
       continue;
     }
     out.push({ code: d.code, section: d.section.replace("(패널당, 솔리드 기준)", "(판당, 재료비 포함)"), name: d.name, lineName: lineNameOfDef(d), cat: d.cat, custom: d.custom, hidden: d.hidden });
+    if ((REAR_CODES as readonly string[]).includes(d.code)) out.push({ code: `${d.code}${REAR}`, section: d.section, name: "뒷범퍼(비우면 범퍼 단가)", lineName: d.code.startsWith("RR-") ? "뒷범퍼 탈부착(교환)" : "뒷범퍼 탈부착", cat: d.cat, hidden: d.hidden });
+    if (d.code === "RI-taillamp") out.push({ code: LAMP_WITH_REAR, section: d.section, name: "리어램프(뒷범퍼 뗄 때, 0원 = 포함)", lineName: "리어램프 탈부착", cat: d.cat, hidden: d.hidden });
     const g = panelGroup(d.code);
     if (g && d.section.startsWith("도장(패널당")) out.push({ code: spotCode(g), section: PARTNER_SPOT_SECTION, name: d.name, lineName: `${d.name} 부분 도장`, cat: "spot", spot: true, hidden: d.hidden });
   }
   for (const it of own) out.push({ code: it.code, section: it.section || PARTNER_OWN_SECTION, name: it.name, lineName: it.name, cat: normLaborCat(it.cat), custom: true });
+  out.push({ code: DETACH_CAP, section: PARTNER_DETACH_RULE_SECTION, name: "한 번호(부위) 탈부착 합계 상한(비우면 상한 없음)", lineName: "", cat: "detach", rule: true });
   return out;
 }
 
@@ -118,6 +134,11 @@ export function techbaySeed(): Record<string, RatePair> {
   set("RR-mirror", 30_000, 30_000);
   set("RI-handle", 20_000, 30_000);
   set("RI-taillamp", 30_000, 30_000);
+  // 뒷범퍼 탈부착은 국산·수입 같은 5만, 리어램프 포함(대표 2026-12-21). 한 번호 탈부착 합계는 5만까지
+  set("RI-bumper:rear", 50_000, 50_000);
+  set("RR-bumper:rear", 50_000, 50_000);
+  set(LAMP_WITH_REAR, 0, 0);
+  set(DETACH_CAP, 50_000, 50_000);
   // 그릴 탈부착 3만(대표 2026-12-04). 전면 하단 그릴은 앞범퍼로 읽어 앞범퍼 탈부착
   set("RR-grille", 30_000, 30_000);
   // 헤드램프 탈부착: 한쪽이든 양쪽이든 3만(대표 2026-12-04)

@@ -740,7 +740,7 @@ async function pickList(
     const p = rc.partner;
     const defs = await partnerDefs(db, p.customerId);
     // 견적엔 업체 금액만(표준 시간은 공정 칸이 공임 기준표에서 바로 읽음, 대표 2026-12-18)
-    const items = defs.map((d) => {
+    const items = defs.filter((d) => !d.rule).map((d) => {
       const w = partnerWon(d.code, p);
       return {
         code: d.code,

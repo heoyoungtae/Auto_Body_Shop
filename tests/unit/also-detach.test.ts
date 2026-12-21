@@ -4,7 +4,7 @@ import { defaultLaborTable } from "@/modules/repair/labor";
 import { alsoDetach, buildLines, DEFAULT_BUILTIN, DEFAULT_DETACH_RULES } from "@/modules/repair/estimate-rules";
 import { cleanRules, checkRule, checkWhen, defaultState, resetPreview, ruleText } from "@/modules/repair/detach-rules";
 import { lineDamageNotices, lineDamageIssues } from "@/modules/repair/line-damage";
-import { NO_RATE_NOTE, techbaySeed } from "@/modules/repair/partner-rate-rules";
+import { NO_RATE_NOTE, techbaySeed, type PartnerRates } from "@/modules/repair/partner-rate-rules";
 
 type Dm = { id: string; part: string; method: string; subPart?: string | null; paintScope?: string; withDetach?: boolean };
 const dm = (id: string, part: string, method = "paint", x: Partial<Dm> = {}) => ({ id, part, method, sizeCm: null, calibrate: false, paintScope: "full", ...x });
@@ -57,7 +57,8 @@ describe("도장할 때 함께 떼는 부품", () => {
     const values = Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]])));
     const p = { customerId: "c", name: "테크베이", onDate: "2026-12-04", origin: "dom" as const, values, spotPct: 50 };
     const ls = buildLines([dm("1", "l_f_fender"), dm("2", "l_quarter")], t, "solid", "general", null, p).filter((l) => /^RI-/.test(l.laborCode ?? ""));
-    expect(ls.map((l) => `${l.laborCode}:${l.laborWon}`)).toEqual(["RI-headlamp:30000", "RI-bumper:30000", "RI-taillamp:30000", "RI-bumper:30000"]);
+    // 앞펜더 번호: 헤드램프 3만+앞범퍼 3만 → 한 부위 상한 5만(대표 2026-12-21). 뒤펜더 번호: 뒷범퍼 5만에 리어램프 포함(0원)
+    expect(ls.map((l) => `${l.laborCode}:${l.laborWon}`)).toEqual(["RI-headlamp:30000", "RI-bumper:20000", "RI-taillamp:rear:0", "RI-bumper:rear:50000"]);
     const noHead = { ...p, values: Object.fromEntries(Object.entries(values).filter(([k]) => k !== "RI-headlamp")) };
     const h = buildLines([dm("1", "l_f_fender")], t, "solid", "general", null, noHead).find((l) => l.laborCode === "RI-headlamp")!;
     expect([h.laborWon, h.note]).toEqual([0, NO_RATE_NOTE]);
@@ -172,5 +173,36 @@ describe("처음 값과 견주기(대표 2026-12-16)", () => {
       ["앱 기본: 재료비", "changed"],
     ]);
     expect(resetPreview(rules, DEFAULT_BUILTIN, "d4", names)).toHaveLength(1);
+  });
+});
+
+describe("업체 단가표 탈부착 금액 기준(대표 2026-12-21)", () => {
+  const values = Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]])));
+  const imp = Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.imp ?? v.dom]])));
+  const dom = { customerId: "c", name: "테크베이", onDate: "2026-12-21", origin: "dom" as const, values, spotPct: 50 };
+  const impP = { ...dom, origin: "imp" as const, values: imp };
+  const det = (ds: ReturnType<typeof dm>[], p: PartnerRates) => buildLines(ds, t, "solid", "general", null, p).filter((l) => /^(RI|RR|SET)-/.test(l.laborCode ?? "")).map((l) => `${l.damageId}:${l.laborCode}:${l.laborWon}`);
+  it("뒷범퍼 도장: 뒷범퍼 탈부착 국산·수입 모두 5만, 리어램프는 포함(0원)", () => {
+    expect(det([dm("1", "r_bumper")], dom)).toEqual(["1:RI-taillamp:rear:0", "1:RI-bumper:rear:50000"]);
+    expect(det([dm("1", "r_bumper")], impP)).toEqual(["1:RI-taillamp:rear:0", "1:RI-bumper:rear:50000"]);
+  });
+  it("뒤펜더와 뒷범퍼가 따로 번호여도 리어램프는 포함", () => {
+    expect(det([dm("1", "l_quarter"), dm("2", "r_bumper")], dom)).toEqual(["1:RI-taillamp:rear:0", "2:RI-bumper:rear:50000"]);
+  });
+  it("앞범퍼는 그대로 국산 3만·수입 5만", () => {
+    expect(det([dm("1", "f_bumper", "paint", { withDetach: true })], dom)).toEqual(["1:RI-bumper:30000"]);
+    expect(det([dm("1", "f_bumper", "paint", { withDetach: true })], impP)).toEqual(["1:RI-bumper:50000"]);
+  });
+  it("한 번호 탈부착 합계 상한 5만: 수입 앞펜더 = 헤드램프 3만 + 앞범퍼 2만", () => {
+    expect(det([dm("1", "l_f_fender")], impP)).toEqual(["1:RI-headlamp:30000", "1:RI-bumper:20000"]);
+    const capped = buildLines([dm("1", "l_f_fender")], t, "solid", "general", null, impP).find((l) => l.laborCode === "RI-bumper")!;
+    expect(capped.note).toContain("상한");
+  });
+  it("단가표에 기준이 없으면(지난 입고) 예전 그대로", () => {
+    const old = { ...dom, onDate: "2026-12-04", values: Object.fromEntries(Object.entries(values).filter(([k]) => !k.includes(":rear") && k !== "CAP-detach")) };
+    expect(det([dm("1", "r_bumper")], old)).toEqual(["1:RI-taillamp:30000", "1:RI-bumper:30000"]);
+  });
+  it("일반 견적(업체 단가표 없음)은 바뀌지 않는다", () => {
+    expect(buildLines([dm("1", "r_bumper")], t, "solid", "general").some((l) => (l.laborCode ?? "").includes(":rear"))).toBe(false);
   });
 });
