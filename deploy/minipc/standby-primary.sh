@@ -80,6 +80,11 @@ sync)
   [ "$(jq -r '.Online' <<<"$p")" = true ] || { out false "사무실 대기 서버가 꺼져 있거나 인터넷이 끊겼습니다"; return 0; }
   VMST=$(T=30 sshs "bash /opt/abs-standby/standby.sh state" 2>/dev/null | jq -c 'if type == "object" then . else empty end' 2>/dev/null)
   [ -n "$VMST" ] || { VMST=null; out false "사무실 대기 서버에 들어가지 못했습니다(설치 명령의 열쇠가 맞는지 확인)"; return 0; }
+  # 0) 대기 서버 스크립트를 집 버전에 맞춰 새로 받기(집 버전이 바뀐 뒤 한 번). 고친 내용이 사무실 쪽에도 저절로 들어가게
+  vm_mark="$STATE/standby-vm-upd-$(git rev-parse --short=7 HEAD 2>/dev/null)"
+  if [ ! -f "$vm_mark" ] && T=120 sshs "git -C /opt/abs-standby/repo pull -q --ff-only && install -m 700 /opt/abs-standby/repo/deploy/standby/standby.sh /opt/abs-standby/standby.sh" >/dev/null 2>&1; then
+    rm -f "$STATE"/standby-vm-upd-*; touch "$vm_mark"
+  fi
   # 1) 서버 설정: 집 .env + 집 Tailscale 주소. 바뀐 때만 보낸다(대기 서버가 넘겨받을 때 같은 열쇠로 데이터를 읽어야 함)
   envtmp=$(mktemp /run/abs-standby-env.XXXXXX)
   { cat ./.env; printf '\nSTANDBY_PRIMARY_HOST=%s\n' "$(my_ts_ip)"; } > "$envtmp"
@@ -98,9 +103,17 @@ sync)
     db=none
   fi
   if [ "$db" = none ]; then
+    # 대기 서버가 집 데이터베이스에 들어오는 문(Tailscale 안 5432)이 열려 있는지 먼저 본다. 닫혀 있으면 다시 열고, 못 열면 까닭을 보인다
+    if ! tailscale serve status --json 2>/dev/null | jq -e '.TCP["5432"]' >/dev/null 2>&1; then
+      so=$(timeout 30 tailscale serve --bg --tcp=5432 tcp://127.0.0.1:5432 2>&1 | tr -s '[:space:]' ' ' | cut -c1-200 | iconv -c -f UTF-8 -t UTF-8)
+      tailscale serve status --json 2>/dev/null | jq -e '.TCP["5432"]' >/dev/null 2>&1 || { out false "집 서버가 Tailscale 에 데이터베이스 문을 열지 못했습니다: ${so:-까닭 모름}"; return 0; }
+    fi
     log "대기 서버 데이터베이스 첫 복사 시작"
-    if ! T=7200 sshs "bash /opt/abs-standby/standby.sh init-db" >> "$STATE/standby-init.log" 2>&1; then
-      out false "데이터베이스 첫 복사에 실패했습니다(다음 차례에 다시 합니다)"; return 0
+    io=$(T=7200 sshs "bash /opt/abs-standby/standby.sh init-db" 2>&1); rc=$?
+    printf '%s\n' "$io" >> "$STATE/standby-init.log"
+    if [ "$rc" -ne 0 ]; then
+      why=$(printf '%s\n' "$io" | sed 's/\x1b\[[0-9;]*m//g; s/^[[:space:]✘]*//' | grep -v -e '^$' -e '첫 복사 실패(위 줄이 까닭)' | tail -n 1 | cut -c1-240 | iconv -c -f UTF-8 -t UTF-8)
+      out false "데이터베이스 첫 복사에 실패했습니다(5분 뒤 다시 합니다): ${why:-까닭 모름}"; return 0
     fi
     VMST=$(T=30 sshs "bash /opt/abs-standby/standby.sh state" 2>/dev/null | jq -c 'if type == "object" then . else empty end' 2>/dev/null); [ -n "$VMST" ] || VMST=null
   fi
