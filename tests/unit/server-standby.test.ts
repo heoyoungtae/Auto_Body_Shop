@@ -100,6 +100,13 @@ describe("스크립트 안전장치", () => {
     expect(w).toMatch(/abs-standby-sync\.lock/);
     expect(readFileSync("deploy/minipc/agent.sh", "utf8")).toMatch(/standby-files-at" \] && ! pgrep -f 'standby-primary\\\.sh watch'/);
   });
+  it("agent.sh 가 뒤로 띄우는 일은 agent 잠금(fd 9)을 물려받지 않는다(긴 첫 복사 동안 agent 가 멈추던 문제)", () => {
+    const a = readFileSync("deploy/minipc/agent.sh", "utf8");
+    const bg = a.split("\n").filter((l) => /setsid nohup .*&\s*$/.test(l));
+    expect(bg.length).toBeGreaterThanOrEqual(3);
+    for (const l of bg) expect(l).toMatch(/9>&- &\s*$/);
+    expect(home).toMatch(/main\(\) \{\nexec 9>&-/);
+  });
   it("두 스크립트 모두 도는 중 바뀌어도 엉키지 않게 main 으로 감싼다", () => {
     for (const t of [home, vm]) expect(t).toMatch(/\nmain "\$@"; exit \$\?\n$/);
   });
