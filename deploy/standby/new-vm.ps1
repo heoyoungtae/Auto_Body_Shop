@@ -2,7 +2,7 @@
 # 사무실 대기 서버(대표 2026-12-21): 사무실 Windows PC(Windows 11 Pro)에 Hyper-V 가상 PC(우분투)를 만든다. 설명서: deploy/minipc/README.md 12단계.
 # 관리자 PowerShell 에서(시작 단추 오른쪽 클릭 › 터미널(관리자)):
 #   irm https://raw.githubusercontent.com/heoyoungtae/Auto_Body_Shop/claude/project-thread-asspnw/deploy/standby/new-vm.ps1 -OutFile $env:TEMP\new-vm.ps1; powershell -ExecutionPolicy Bypass -File $env:TEMP\new-vm.ps1
-# 하는 일: Hyper-V 켜기 확인 → 공유기에 바로 붙는 가상 스위치 → 우분투 설치 파일 받기(확인값 검사) → 가상 PC 만들기
+# 하는 일: Hyper-V 켜기 확인 → 이 PC 안쪽 가상 스위치(NAT, 와이파이여도 됨) → 우분투 설치 파일 받기(확인값 검사) → 가상 PC 만들기
 #          (메모리 고정, Windows 가 켜지면 로그인 없이 저절로 켜짐, Windows 를 끌 때 가상 PC 도 정상 종료) → 켜고 화면 열기
 # 여러 번 돌려도 된다(이미 된 것은 건너뜀).
 param([int]$MemoryGB = 6, [int]$Cpu = 4, [int]$DiskGB = 250, [string]$Iso = "")
@@ -39,15 +39,24 @@ if ($vm) {
   exit 0
 }
 
-Say '2/5 가상 스위치(가상 PC 가 사무실 공유기에서 제 주소를 받음)'
-$sw = Get-VMSwitch -SwitchType External -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $sw) {
-  $nic = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.MediaType -eq '802.3' } | Select-Object -First 1
-  if (-not $nic) { Fail '랜선으로 연결된 네트워크를 찾지 못했습니다. 이 PC 를 랜선으로 공유기에 연결한 뒤 다시 실행하세요(와이파이로는 안 됩니다)' }
-  Write-Host '  몇 초 동안 인터넷이 끊겼다 다시 이어집니다.'
-  $sw = New-VMSwitch -Name 'ABS-External' -NetAdapterName $nic.Name -AllowManagementOS $true
+Say '2/5 가상 스위치(이 PC 안쪽 고정 주소 192.168.77.10, 인터넷은 이 PC 를 거쳐 나감)'
+# 사무실 PC 가 와이파이뿐이라(대표 2026-12-21) 공유기에 바로 붙이지 않고 이 PC 안쪽 망(NAT)을 만든다.
+# 집 서버와는 Tailscale 로 잇고(밖으로 나가는 연결만), 넘겨받을 때는 클라우드플레어 터널로 열므로 사무실 공유기 설정이 필요 없다.
+$SwName = 'ABS-NAT'; $HostIp = '192.168.77.1'; $Prefix = '192.168.77.0/24'
+$sw = Get-VMSwitch -Name $SwName -ErrorAction SilentlyContinue
+if (-not $sw) { $sw = New-VMSwitch -Name $SwName -SwitchType Internal; Start-Sleep -Seconds 3 }
+$ifc = Get-NetAdapter | Where-Object { $_.Name -eq "vEthernet ($SwName)" } | Select-Object -First 1
+if (-not $ifc) { Fail "가상 스위치 연결(vEthernet ($SwName))을 찾지 못했습니다. PC 를 다시 시작한 뒤 다시 실행하세요" }
+if (-not (Get-NetIPAddress -InterfaceIndex $ifc.ifIndex -IPAddress $HostIp -ErrorAction SilentlyContinue)) {
+  Get-NetIPAddress -InterfaceIndex $ifc.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Remove-NetIPAddress -Confirm:$false -ErrorAction SilentlyContinue
+  New-NetIPAddress -InterfaceIndex $ifc.ifIndex -IPAddress $HostIp -PrefixLength 24 | Out-Null
 }
-Ok "$($sw.Name)"
+$nat = Get-NetNat -ErrorAction SilentlyContinue
+if (-not ($nat | Where-Object { $_.InternalIPInterfaceAddressPrefix -eq $Prefix })) {
+  if ($nat) { Fail "이 PC 에 다른 NAT($($nat[0].Name))가 이미 있습니다. 그 화면을 찍어 보내 주세요" }
+  New-NetNat -Name $SwName -InternalIPInterfaceAddressPrefix $Prefix | Out-Null
+}
+Ok "$SwName · 이 PC 192.168.77.1 · 가상 PC 192.168.77.10"
 
 Say '3/5 우분투 설치 파일 받기(약 3GB, 몇 분)'
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
@@ -75,12 +84,9 @@ Set-VMFirmware -VMName $Name -EnableSecureBoot On -SecureBootTemplate 'Microsoft
 Add-VMDvdDrive -VMName $Name -Path $Iso
 # 디스크가 비어 있는 처음에는 DVD(우분투 설치)로, 설치가 끝나면 디스크로 켜진다
 Set-VMFirmware -VMName $Name -BootOrder (Get-VMHardDiskDrive -VMName $Name), (Get-VMDvdDrive -VMName $Name)
-# 공유기에서 주소를 고정할 수 있게 MAC 주소를 고정한다
-$mac = '00155D' + (-join (1..6 | ForEach-Object { '{0:X}' -f (Get-Random -Maximum 16) }))
-Set-VMNetworkAdapter -VMName $Name -StaticMacAddress $mac
 # Windows 가 켜지면(로그인 없이) 30초 뒤 저절로 켜고, Windows 를 끌 때 정상 종료한다. 검사점(스냅숏)은 쓰지 않는다(복제와 엉킴)
 Set-VM -Name $Name -AutomaticStartAction Start -AutomaticStartDelay 30 -AutomaticStopAction ShutDown -CheckpointType Disabled
-Ok "메모리 ${MemoryGB}GB 고정 · CPU $Cpu 개 · 디스크 최대 ${DiskGB}GB(쓰는 만큼만 차지) · MAC $($mac -replace '(..)(?!$)', '$1-')"
+Ok "메모리 ${MemoryGB}GB 고정 · CPU $Cpu 개 · 디스크 최대 ${DiskGB}GB(쓰는 만큼만 차지)"
 
 Say '5/5 켜기'
 vmconnect.exe localhost $Name
@@ -90,5 +96,5 @@ Write-Host ''
 Write-Host '  열린 창에 "Press any key to boot from CD or DVD" 가 나오면 바로 아무 키나 누르세요.' -ForegroundColor Yellow
 Write-Host '  놓쳤으면 창 위 메뉴 [작업] > [다시 설정] 을 누르고 다시 기다리면 됩니다.' -ForegroundColor Yellow
 Write-Host '  그다음은 서버 설명서 12단계의 "우분투 설치" 순서대로 하세요.' -ForegroundColor Yellow
-Write-Host "  공유기 고정 주소에 쓸 MAC 주소: $($mac -replace '(..)(?!$)', '$1-')"
+Write-Host '  네트워크 화면에서는 주소를 직접 넣습니다: 192.168.77.10/24, 게이트웨이 192.168.77.1, DNS 1.1.1.1,8.8.8.8' -ForegroundColor Yellow
 Read-Host 'Enter 를 누르면 이 창을 닫습니다' | Out-Null

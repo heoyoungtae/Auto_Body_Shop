@@ -62,6 +62,13 @@ describe("스크립트 안전장치", () => {
     expect(sb).toMatch(/^ {2}db:$/m);
     expect(sb).not.toMatch(/^ {2}(app|caddy|jobs|tunnel|clamav):$/m);
   });
+  it("사무실 PC 가 와이파이뿐이어도 되게 가상 PC 는 이 PC 안쪽 NAT 고정 주소를 쓴다(공유기에 바로 붙이지 않음)", () => {
+    const ps = readFileSync("deploy/standby/new-vm.ps1", "utf8");
+    expect(ps).toMatch(/-SwitchType Internal/);
+    expect(ps).toMatch(/New-NetNat/);
+    expect(ps).not.toMatch(/SwitchType External|802\.3/);
+    expect(readFileSync("deploy/minipc/README.md", "utf8")).toMatch(/ssh abs@192\.168\.77\.10/);
+  });
   it("두 스크립트 모두 도는 중 바뀌어도 엉키지 않게 main 으로 감싼다", () => {
     for (const t of [home, vm]) expect(t).toMatch(/\nmain "\$@"; exit \$\?\n$/);
   });
