@@ -3,7 +3,7 @@
 // 표는 실제로 읽는 낱말표(techbay-rule-set RULE_ROWS)와 고친 것(RuleOverrides)에서 만든다(어긋나지 않게).
 import { plainWords, ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
 import { NOT_OURS, REQ_METHOD_LABEL } from "./techbay-items";
-import { METHOD_WORDS, RULE_ROWS, rowWords, type RuleOverrides, SUB_HOME } from "./techbay-rule-set";
+import { customSubs, METHOD_WORDS, RULE_ROWS, rowWords, type RuleOverrides, SUB_HOME, SUB_HOME_CHOICES } from "./techbay-rule-set";
 import { josa } from "@/modules/platform/josa";
 
 export type RuleRow = {
@@ -16,6 +16,8 @@ export type RuleRow = {
   defaults?: string[];
   added?: string[];
   removed?: string[];
+  /** 설정에서 직접 더한 작은 부품(빼기 = 이 줄 지우기) */
+  custom?: boolean;
 };
 export type RuleGroup = { title: string; note?: string; rows: RuleRow[] };
 
@@ -103,6 +105,12 @@ export function techbayBaseRules(ov: RuleOverrides = {}): RuleGroup[] {
     }
     const r = rowWords(def.defaults, ov[def.key]);
     g.rows.push({ key: def.key, words: [...r.keptPlain, ...r.added], means: meansOf(def.key), defaults: def.defaults ? def.defaults.split("|").map((p) => plainWords(p)[0] ?? p) : [], added: r.added, removed: r.removed });
+  }
+  // 직접 더한 작은 부품(대표 2026-12-21 '번호판 가드 고정핀'): 기본 작은 부품보다 먼저 읽는다
+  const sub = groups.find((x) => x.title === "작은 부품");
+  for (const c of customSubs(ov).reverse()) {
+    const home = SUB_HOME_CHOICES.find(([w]) => w === c.home)?.[1];
+    sub?.rows.unshift({ key: `sub:${c.name}`, words: c.words, means: `${c.name} (직접 더함${home ? `, 부위 없으면 ${home}` : ""})`, defaults: [], added: c.words.slice(1), custom: true });
   }
   const scope = groups.find((x) => x.title === "도장 범위·함께 하는 일");
   scope?.rows.push(

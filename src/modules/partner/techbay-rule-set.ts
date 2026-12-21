@@ -34,7 +34,8 @@ export const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼
 export const SCOPE_PART_WORDS = "부분|스팟|일부";
 export const INNER_WORDS = "내부|안쪽|내판|안쪽면";
 
-export type RuleOverride = { add?: string[]; remove?: string[] };
+/** home: 직접 더한 작은 부품(sub:이름)만 — 부위 이름 없이 그 부품만 적었을 때 붙일 큰 부위 낱말(앞·뒤·좌우는 글에서 읽음) */
+export type RuleOverride = { add?: string[]; remove?: string[]; home?: string };
 export type RuleOverrides = Record<string, RuleOverride>;
 export type RuleRowDef = { key: string; group: string; defaults: string };
 
@@ -54,7 +55,35 @@ export const RULE_ROWS: RuleRowDef[] = [
   ...SUB_WORDS.map(([w, name]) => ({ key: `sub:${name}`, group: "작은 부품", defaults: w })),
   ...(["C", "R", "W", "D", "S"] as ZoneKind[]).map((k) => ({ key: `kind:${k}`, group: "손상 종류", defaults: KIND_WORDS[k] })),
 ];
-export const ruleRow = (key: string) => RULE_ROWS.find((r) => r.key === key);
+const BUILTIN_SUBS = new Set(SUB_WORDS.map(([, n]) => n));
+/** 부위 없이 부품만 적었을 때 붙일 큰 부위(직접 더한 작은 부품에서 고름). 값은 부위 낱말 그대로 읽힌다 */
+export const SUB_HOME_CHOICES: [string, string][] = [
+  ["범퍼", "범퍼(앞·뒤는 글에서)"],
+  ["트렁크", "트렁크·테일게이트"],
+  ["후드", "후드"],
+  ["도어", "도어(앞뒤·좌우는 글에서)"],
+  ["펜더", "앞펜더(좌우는 글에서)"],
+  ["쿼터", "뒤펜더(쿼터, 좌우는 글에서)"],
+  ["사이드미러", "사이드미러(좌우는 글에서)"],
+  ["사이드실", "사이드실(좌우는 글에서)"],
+  ["루프", "루프"],
+  ["그릴", "그릴"],
+  ["헤드램프", "헤드램프(좌우는 글에서)"],
+  ["리어램프", "리어램프(좌우는 글에서)"],
+];
+/** 설정에서 직접 더한 작은 부품 줄인가(sub:이름, 앱 기본 작은 부품이 아님) */
+export const isCustomSub = (key: string) => key.startsWith("sub:") && !BUILTIN_SUBS.has(key.slice(4)) && key.length > 4 && key.length <= 24;
+export const ruleRow = (key: string): RuleRowDef | undefined => RULE_ROWS.find((r) => r.key === key) ?? (isCustomSub(key) ? { key, group: "작은 부품", defaults: "" } : undefined);
+/** 직접 더한 작은 부품: [이름, 낱말(이름 포함), 붙일 부위] — 먼저 더한 것부터 */
+export function customSubs(ov?: RuleOverrides | null): { name: string; words: string[]; home: string }[] {
+  if (!ov) return [];
+  return Object.entries(ov)
+    .filter(([k, o]) => isCustomSub(k) && o.home !== undefined)
+    .map(([k, o]) => {
+      const name = k.slice(4);
+      return { name, words: [...new Set([normWord(name), ...(o.add ?? []).map(normWord)].filter(Boolean))], home: o.home ?? "" };
+    });
+}
 
 /** 사람이 적은 낱말을 읽는 모양으로(띄어쓰기 빼고 소문자) */
 export const normWord = (w: string) => w.toLowerCase().replace(/\s+/g, "");
@@ -74,8 +103,9 @@ function rowSource(def: string, o?: RuleOverride, drop?: string) {
   return [...r.kept.filter((p) => p !== drop), ...r.added.filter((w) => w !== drop).map(esc)].join("|");
 }
 
-export type CompiledRules = { text: TextRules; method: [ReqMethod, string][]; scopePart: string; inner: string; sub: [string, string][] };
-export const DEFAULT_RULES: CompiledRules = { text: DEFAULT_TEXT_RULES, method: METHOD_WORDS, scopePart: SCOPE_PART_WORDS, inner: INNER_WORDS, sub: SUB_WORDS };
+/** home: 부위 없이 그 작은 부품만 적었을 때 붙일 큰 부위 낱말 */
+export type CompiledRules = { text: TextRules; method: [ReqMethod, string][]; scopePart: string; inner: string; sub: [string, string][]; home: Record<string, string> };
+export const DEFAULT_RULES: CompiledRules = { text: DEFAULT_TEXT_RULES, method: METHOD_WORDS, scopePart: SCOPE_PART_WORDS, inner: INNER_WORDS, sub: SUB_WORDS, home: SUB_HOME };
 
 const cache = new Map<string, CompiledRules>();
 /** 고친 것을 합친 낱말표. 고친 것이 없으면 기본표 그대로 */
@@ -101,7 +131,9 @@ export function compileRules(ov?: RuleOverrides | null): CompiledRules {
     method: METHOD_WORDS.map(([m], i) => [m, src(`method:${i}`)]),
     scopePart: src("scope:part"),
     inner: src("scope:inner"),
-    sub: SUB_WORDS.map(([, name]) => [src(`sub:${name}`), name]),
+    // 직접 더한 작은 부품을 먼저(더 자세한 이름: '번호판 가니시'가 '가니시'보다 먼저 맞게, 대표 2026-12-21)
+    sub: [...customSubs(ov).map((c): [string, string] => [c.words.map(esc).join("|"), c.name]), ...SUB_WORDS.map(([, name]): [string, string] => [src(`sub:${name}`), name])],
+    home: { ...SUB_HOME, ...Object.fromEntries(customSubs(ov).filter((c) => c.home).map((c) => [c.name, c.home])) },
   };
   if (cache.size > 50) cache.clear();
   cache.set(k, c);
@@ -117,6 +149,12 @@ export function cleanOverrides(raw: unknown): RuleOverrides {
     const list = (x: unknown) => (Array.isArray(x) ? [...new Set(x.map((w) => normWord(String(w))).filter((w) => w && w.length <= 20))].slice(0, 50) : []);
     const add = list((v as RuleOverride).add);
     const remove = list((v as RuleOverride).remove);
+    // 직접 더한 작은 부품은 붙일 부위(home, 없으면 '')가 있으면 낱말이 없어도 남긴다(이름이 곧 낱말)
+    if (isCustomSub(k)) {
+      const h = (v as RuleOverride).home;
+      if (typeof h === "string" && (h === "" || SUB_HOME_CHOICES.some(([w]) => w === h))) out[k] = { ...(add.length ? { add } : {}), home: h };
+      continue;
+    }
     if (add.length || remove.length) out[k] = { ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) };
   }
   return out;

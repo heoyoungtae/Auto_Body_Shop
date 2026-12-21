@@ -11,7 +11,7 @@ import { WATCH_ROLES, watchAllDay } from "@/modules/partner/service";
 import type { tvLinkView } from "@/modules/dashboard/tv";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, NumberField, RadioRow, TextAreaField, TextField } from "../../_input";
+import { CheckGroup, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, fmtTime } from "../../_ui";
 import { CopyButton } from "../../money/bank/copy-button";
@@ -19,7 +19,9 @@ import { techbayAction } from "../../portal-orders/actions";
 import { removeTbWordAction } from "../body-parts/actions";
 import { tvLinkAction } from "../tv/actions";
 import type { RuleGroup } from "@/modules/partner/techbay-rules";
-import { healthAction, ruleRowAction, rulesResetAction, ruleTryAction, techbayCarInfoAction, techbayColorAction, techbayLinkAction } from "./actions";
+import { josa } from "@/modules/platform/josa";
+import { SUB_HOME_CHOICES } from "@/modules/partner/techbay-rule-set";
+import { addSmallPartAction, healthAction, ruleRowAction, rulesResetAction, ruleTryAction, techbayCarInfoAction, techbayColorAction, techbayLinkAction } from "./actions";
 
 type St = Awaited<ReturnType<typeof techbayStatus>>;
 type Watch = Awaited<ReturnType<typeof techbayWatchInfo>>;
@@ -493,10 +495,16 @@ export function BaseRulesCard({
                               <SubmitButton name="intent" value="try" variant="secondary">
                                 시험만 해 보기
                               </SubmitButton>
-                              {mod && (
-                                <SubmitButton name="intent" value="reset" variant="secondary">
-                                  이 줄 원래대로
-                                </SubmitButton>
+                              {r.custom ? (
+                                <button type="submit" name="intent" value="reset" data-confirm={`작은 부품 '${(r.key ?? "").slice(4)}'${josa((r.key ?? "").slice(4), "을")} 뺄까요?\n앞으로 확인하는 테크베이 주문부터 이 부품으로 읽지 않습니다. 이미 확인한 주문은 그대로입니다.`} className={buttonClass("secondary")}>
+                                  이 부품 빼기
+                                </button>
+                              ) : (
+                                mod && (
+                                  <SubmitButton name="intent" value="reset" variant="secondary">
+                                    이 줄 원래대로
+                                  </SubmitButton>
+                                )
                               )}
                               <Link href="/settings/techbay?tab=words" className={buttonClass("secondary")}>
                                 닫기
@@ -508,6 +516,16 @@ export function BaseRulesCard({
                     );
                   })}
                 </ul>
+                {canEdit && g.title === "작은 부품" && (
+                  <form id="small-add" action={addSmallPartAction} className="mt-2 space-y-2 rounded-md bg-[var(--surface-2)] p-2">
+                    <p className="text-sm font-semibold">작은 부품 더하기</p>
+                    <TextField help="set.smallName" name="name" required />
+                    <TextField help="set.smallWords" name="words" />
+                    <SelectField help="set.smallHome" name="home" required defaultValue="범퍼" options={[...SUB_HOME_CHOICES.map(([value, label]) => ({ value, label })), { value: "-", label: "붙이지 않음(부위 이름이 꼭 있어야 읽음)" }]} />
+                    <CheckGroup help="set.smallMolding" name="molding" options={[{ value: "1", label: "견적은 이 부품만 잡기(부품 + 작은 부품 탈부착, 큰 판 교환·도장 아님)" }]} defaultChecked={["1"]} />
+                    <SubmitButton>더하기</SubmitButton>
+                  </form>
+                )}
                 {canEdit && gChanged && (
                   <form action={rulesResetAction} className="mt-2">
                     <input type="hidden" name="group" value={g.title} />
