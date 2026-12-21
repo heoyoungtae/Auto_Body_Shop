@@ -452,3 +452,51 @@ export async function certificateView(db: Db, actor: Actor, docId: string) {
   if (!DONE.includes(d.status) || !d.confirmedAt) throw new LeaveError("대표 승인 뒤에 인쇄할 수 있습니다");
   return { doc: d, data: d.data as CertData, issuedOn: seoulDate(d.confirmedAt) };
 }
+
+// ── 지난 토요일 연장 소급 지우기(대표 2026-12-21) ─────────────
+// "토요일 근무는 별도 연장지시가 없는 한 기본급여에 포함", "기존 토요일 근무를 연장근로에서 빼고 지시도 삭제하라".
+// 새 버전 뒤 한 번: 오늘 전 토요일 등 휴무일(일요일 아닌 정기 쉬는 요일)의 연장근무(지시·신청) 문서를 대표 이름으로 지운다
+// (확정 = 취소 문서, 결재 중 = 반려, 임시 = 버림 — removeLeave 와 같음). 지운 문서 목록은 app_config 에 남긴다. 직원 알림은 보내지 않는다
+
+export const SAT_OT_RETRO_KEY = "staff.sat_ot_retro";
+export type SatOtRetro = { doneAt: string; docs: { id: string; docNo: string | null; name: string | null; day: string; from: string; to: string; ordered: boolean; status: string }[] };
+
+export async function satOtRetroTick(db: Db, now = new Date()) {
+  const { appConfig } = await import("@/db/schema");
+  const [done] = await db.select({ key: appConfig.key }).from(appConfig).where(eq(appConfig.key, SAT_OT_RETRO_KEY));
+  if (done) return 0;
+  const [owner] = await db
+    .select({ id: appUser.id })
+    .from(userRole)
+    .innerJoin(appUser, eq(appUser.id, userRole.userId))
+    .where(and(eq(userRole.role, "owner"), eq(appUser.active, true)))
+    .orderBy(appUser.createdAt);
+  if (!owner) return 0;
+  // 먼저 자리를 잡아 두 번 돌지 않게 한다(1분 보고가 겹쳐도 한 번)
+  const claimed = await db.insert(appConfig).values({ key: SAT_OT_RETRO_KEY, data: { doneAt: null, docs: [] }, updatedAt: now }).onConflictDoNothing().returning({ key: appConfig.key });
+  if (!claimed.length) return 0;
+  const roles = (await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, owner.id))).map((r) => r.role as Role);
+  const actor = { id: owner.id, roles };
+  const { weeklyOffOnly } = await import("@/modules/platform/business-days");
+  const cal = await loadShopCalendar(db);
+  const today = seoulDate(now);
+  const rows = await db
+    .select({ doc: approvalDoc, name: appUser.name })
+    .from(approvalDoc)
+    .leftJoin(appUser, eq(appUser.id, approvalDoc.drafterId))
+    .where(and(eq(approvalDoc.formCode, LEAVE_FORM), isNull(approvalDoc.cancelsId), inArray(approvalDoc.status, ["draft", "in_progress", "confirmed", "checked"])));
+  const out: SatOtRetro["docs"] = [];
+  for (const r of rows) {
+    const d = r.doc.data as LeaveData;
+    if (d?.leaveKind !== "overtime" || !(d.fromDate < today) || !weeklyOffOnly(cal, d.fromDate)) continue;
+    try {
+      await removeLeave(db, actor, r.doc.id, "토요일 근무는 기본급 포함(대표 2026-12-21 소급)", now, true);
+      out.push({ id: r.doc.id, docNo: r.doc.docNo, name: r.name, day: d.fromDate, from: d.fromTime, to: d.toTime, ordered: !!d.orderedBy, status: r.doc.status });
+    } catch {
+      // 이미 취소된 문서 등은 건너뜀
+    }
+  }
+  const data: SatOtRetro = { doneAt: now.toISOString(), docs: out };
+  await db.update(appConfig).set({ data, updatedAt: now }).where(eq(appConfig.key, SAT_OT_RETRO_KEY));
+  return out.length;
+}

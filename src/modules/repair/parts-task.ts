@@ -231,13 +231,22 @@ export type WorkHours = {
    */
   holidayWork?: HolidayWork;
   /**
-   * 일요일이 아닌 정기 쉬는 요일(토요일 등) 출근의 급여(대표 2026-12-19 "토요일 출근은 휴일수당이 없다. 모두 연장 근무시간"):
-   * overtime = 연장근로수당(휴일근로 아님), holiday = 휴일근로수당. 공휴일·일요일·가게 휴무는 늘 휴일근로
+   * 일요일이 아닌 정기 쉬는 요일(토요일 등) 출근의 급여. 공휴일·일요일·가게 휴무는 늘 휴일근로.
+   * base = 기본급에 포함(대표 2026-12-21 "토요일 근무는 별도 연장지시가 없는 한 기본급여에 포함"): 승인된 연장(지시·신청) 구간만 연장근로,
+   * overtime = 출근한 시간 모두 연장근로(대표 2026-12-19, 휴일수당 없음), holiday = 휴일근로수당
    */
-  offDayPay?: "overtime" | "holiday";
+  offDayPay?: OffDayPay;
+  /**
+   * 연장 지시 인정(대표 2026-12-21 "연장근무 지시를 하면 퇴근시간이 지시시간보다 이르더라도 그 시간은 인정"): true = 그날 출근했으면
+   * 지시한 끝 시각까지 인정(임금만, 근태 표·급여). false = 실제 퇴근까지만. 공정 작업시간(작업시간 분석)은 늘 실제 출퇴근
+   */
+  otOrderFull?: boolean;
+  /** offDayPay 저장 표시(2 = 2026-12-21 뒤 저장). 없으면 예전 'overtime'을 새 처음 값으로 읽는다 */
+  offDayPayV?: number;
 };
+export type OffDayPay = "base" | "overtime" | "holiday";
 export type HolidayWork = "schedule" | "approved";
-export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "", pmEnd: "", dinnerStart: "18:00", dinnerEnd: "18:30", holidayWork: "schedule", offDayPay: "overtime" };
+export const DEFAULT_WORK_HOURS: WorkHours = { on: true, start: "09:00", end: "18:00", breakStart: "12:00", breakEnd: "13:00", amStart: "", amEnd: "", pmStart: "", pmEnd: "", dinnerStart: "18:00", dinnerEnd: "18:30", holidayWork: "schedule", offDayPay: "base", otOrderFull: true };
 /** 그날을 '정해진 업무 시간이 있는 날'로 셀지: 영업일, 또는 쉬는 날이라도 휴일 출근을 영업일처럼 세는 설정 */
 export const scheduledDay = (businessDay: boolean, h?: Pick<WorkHours, "holidayWork"> | null) => businessDay || (h?.holidayWork ?? "schedule") === "schedule";
 /**

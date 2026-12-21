@@ -20,7 +20,7 @@ import { LEAVE_KINDS, weekStart } from "./leave-rules";
 import { loadPartsTask } from "@/modules/repair/parts-task-store";
 import { breaksOf } from "@/modules/repair/work-rules";
 import { scheduledDay, type WorkHours } from "@/modules/repair/parts-task";
-import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, recognizedSpan, type Span } from "./punch-rules";
+import { durText, hm, hmText, ipAllowed, lateEarly, normalizeIp, recognizedMinutes, seoulHM, unapprovedMinutes, v6Prefix64, validIpRule, recognizedSpan, payActual, type Span } from "./punch-rules";
 import { josa } from "@/modules/platform/josa";
 
 export class PunchError extends UserError {}
@@ -411,7 +411,8 @@ export async function dayStatus(db: Db, userId: string, day: string, now = new D
   const [sch, actual, docs, row] = await Promise.all([scheduleOf(db, userId, day), actualDays(db, day, day, [userId]), docsOn(db, [userId], day, day), todayRow(db, userId, day)]);
   const a = actual.get(`${userId}|${day}`);
   const business = isBusinessDay(cal, day);
-  const counted = scheduledDay(business, (await loadPartsTask(db)).hours);
+  const hours = (await loadPartsTask(db)).hours;
+  const counted = scheduledDay(business, hours);
   const ots = docs.filter((r) => r.data.leaveKind === "overtime" && r.data.fromDate === day);
   const approved = ots.filter((r) => r.done);
   const spans = ots.map((r) => ({ from: hm(r.data.fromTime)!, to: hm(r.data.toTime)! }));
@@ -419,7 +420,9 @@ export async function dayStatus(db: Db, userId: string, day: string, now = new D
   // 아직 퇴근 전이면 지금까지로 본다
   const span: Span | null = a?.span ?? (a?.open && a.inAt ? { from: hm(seoulHM(a.inAt))!, to: Math.max(nowMin, hm(seoulHM(a.inAt))!) } : null);
   const unapproved = unapprovedMinutes(span, sch.end, counted, spans);
-  const recognized = approved.reduce((s, r) => s + recognizeOvertime(r.data, a, sch.brks), 0);
+  // 지시한 연장은 일찍 퇴근해도 지시 시간 전체(임금, 대표 2026-12-21 설정 '연장 지시 인정')
+  const paid = a ? { ...a, span: payActual(a.span, approved.map((r) => r.data), hours.otOrderFull !== false) } : a;
+  const recognized = approved.reduce((s, r) => s + recognizeOvertime(r.data, paid, sch.brks), 0);
   const le = span && business ? lateEarly(span, sch.start, sch.end) : { late: 0, early: 0 };
   const has = (kinds: string[]) => docs.some((r) => kinds.includes(r.data.leaveKind) && r.data.fromDate <= day && r.data.toDate >= day);
   const off = fullDayOff(docs, day);
@@ -438,7 +441,7 @@ export async function dayStatus(db: Db, userId: string, day: string, now = new D
     late: le.late > 0 && !has(["late", "half_am", "punch_fix"]) ? le.late : 0,
     /** 일찍 갔는데 조퇴·반차 신고가 없음(퇴근한 뒤에만) */
     early: a?.span && le.early > 0 && !has(["early", "half_pm", "punch_fix"]) ? le.early : 0,
-    overtime: ots.map((r) => ({ id: r.doc.id, docNo: r.doc.docNo, from: r.data.fromTime, to: r.data.toTime, done: r.done, after: !!r.data.after, recognized: r.done ? recognizeOvertime(r.data, a, sch.brks) : 0 })),
+    overtime: ots.map((r) => ({ id: r.doc.id, docNo: r.doc.docNo, from: r.data.fromTime, to: r.data.toTime, done: r.done, after: !!r.data.after, recognized: r.done ? recognizeOvertime(r.data, paid, sch.brks) : 0 })),
     recognized,
     unapproved,
     /** 정한 분보다 늦게 남았는데 승인(결재 중 포함)이 없음 */
