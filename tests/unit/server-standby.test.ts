@@ -34,7 +34,7 @@ describe("한눈 상태", () => {
     expect(standbyHealth({ agent: agent(null, false) }, null, now).health).toBe("setup");
     expect(standbyHealth({ agent: agent(5) }, rep(), now).health).toBe("ok");
     expect(standbyHealth({ agent: agent(5) }, rep("streaming", 120), now).text).toMatch(/120초 늦음/);
-    expect(standbyHealth({ agent: agent(null) }, rep(), now).text).toMatch(/사진 첫 복사 중/);
+    expect(standbyHealth({ agent: agent(null) }, rep(), now).text).toMatch(/사진·첨부 파일 첫 복사 중/);
     expect(standbyHealth({ agent: agent(90) }, rep(), now).health).toBe("warn");
     expect(standbyHealth({ agent: agent(5, false), everOk: true }, null, now).health).toBe("down");
   });

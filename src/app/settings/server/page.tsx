@@ -519,8 +519,8 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                         ? `이어지지 않음${standby.rep.slot.keptBytes > 0 ? ` · 집에 모아 둔 변경 ${fmtBytes(standby.rep.slot.keptBytes)}(10GB 넘으면 통째 다시 복사)` : ""}`
                         : "아직 시작 안 함"}
                   </dd>
-                  <dt className="text-[var(--muted)]">사진</dt>
-                  <dd>{standby.agent.sync?.filesAt ? `${fmtTime(standby.agent.sync.filesAt)}까지 보냄${standby.agent.sync.standby?.files ? ` · 대기 서버에 ${standby.agent.sync.standby.files}` : ""}` : "아직 안 보냄"}</dd>
+                  <dt className="text-[var(--muted)]">사진·첨부 파일</dt>
+                  <dd>{standby.agent.sync?.filesAt ? `${fmtTime(standby.agent.sync.filesAt)}까지 보냄${standby.agent.sync.standby?.files ? ` · 대기 서버에 ${standby.agent.sync.standby.files}` : ""}` : standby.agent.sync?.ok ? `첫 복사 중${standby.agent.sync.standby?.files ? ` · 지금까지 ${standby.agent.sync.standby.files}` : ""}(처음에는 몇 시간)` : "아직 안 보냄"}</dd>
                   <dt className="text-[var(--muted)]">대기 서버</dt>
                   <dd>
                     {standby.agent.sync?.standby

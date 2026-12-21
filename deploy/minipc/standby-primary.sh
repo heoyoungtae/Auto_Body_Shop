@@ -131,10 +131,12 @@ sync)
   src=""; [ -n "$vol" ] && src=$(docker volume inspect -f '{{.Mountpoint}}' "$vol" 2>/dev/null)
   dst=$(jq -r '.filesPath // ""' <<<"$VMST")
   if [ -n "$src" ] && [ -d "$src" ] && [ -n "$dst" ]; then
+    # 사진 보내기는 처음에 몇 시간 걸린다. 그동안 화면의 '마지막 확인'이 지난 결과로 남지 않게 지금 상태를 먼저 적어 둔다
+    out true "데이터베이스 확인 끝, 사진·첨부 파일 보내는 중"
     if timeout 6h rsync -a --numeric-ids --partial --bwlimit="${STANDBY_BWLIMIT:-0}" -e "ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$KNOWN" "$src/" "root@$SIP:$dst/" 2>> "$STATE/standby-init.log"; then
       date -u +%FT%TZ > "$STATE/standby-files-at"
     else
-      out false "사진을 보내지 못했습니다(다음 차례에 이어서 보냅니다)"; return 0
+      out false "사진·첨부 파일을 보내지 못했습니다(다음 차례에 이어서 보냅니다)"; return 0
     fi
   fi
   out true "보냄"

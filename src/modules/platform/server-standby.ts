@@ -135,7 +135,7 @@ export function standbyHealth(d: Pick<Data, "agent" | "everOk">, rep: Replicatio
   const streaming = rep?.connected && rep.state === "streaming";
   const filesAge = a.sync?.filesAt ? now - Date.parse(a.sync.filesAt) : Infinity;
   if (streaming && filesAge <= FILES_LATE) return { health: "ok", text: rep!.lagSec > 60 ? `정상 · 데이터베이스 ${Math.round(rep!.lagSec)}초 늦음` : "정상 · 데이터베이스 실시간" };
-  if (streaming) return { health: "warn", text: a.sync?.filesAt ? "데이터베이스는 실시간, 사진 복사가 늦음" : "데이터베이스는 실시간, 사진 첫 복사 중" };
+  if (streaming) return { health: "warn", text: a.sync?.filesAt ? "데이터베이스는 실시간, 사진·첨부 파일 복사가 늦음" : "데이터베이스는 실시간, 사진·첨부 파일 첫 복사 중" };
   if (!d.everOk) return { health: "setup", text: a.sync?.message ? `설치 중 · ${a.sync.message}` : "사무실 가상 PC 설치를 기다리는 중" };
   return { health: "down", text: a.sync && !a.sync.ok ? `끊김 · ${a.sync.message}` : "끊김 · 데이터베이스 복제가 멈춤" };
 }
