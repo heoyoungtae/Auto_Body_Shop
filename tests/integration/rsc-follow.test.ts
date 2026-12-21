@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { appConfig, appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, rscLog, vehicle, workDay, workOrder, workStep } from "@/db/schema";
+import { appConfig, appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, roDamage, rscLog, vehicle, workDay, workOrder, workStep } from "@/db/schema";
 import { createWorkOrder, workBoard } from "@/modules/repair/work";
 import { rscPatch, rscSettings } from "@/modules/partner/rsc-service";
 import { rscFollowRestore, rscFollowTick } from "@/modules/partner/rsc-follow";
@@ -249,6 +249,45 @@ describe("관제 따라 공정 진행", () => {
     const cur = await loadPartsTask(db);
     await savePartsTask(db, owner(), { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, panelBody: !cur.panelBody }, new Date("2026-11-09T05:00:00Z"));
     expect((await db.select().from(workStep).where(eq(workStep.id, stale2.id))).length).toBe(0);
+  });
+
+  it("관제 읽기로 견적 줄이 다른 파츠로 가면 지운 칸 대신 그 파츠에 같은 작업 칸을 앱만으로 더한다(대표 2026-12-21 50도8376 복원 판금)", async () => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o2", consultationId: ro.consultationId, plateNo: v.plateNo });
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const [dmg] = await db.insert(roDamage).values({ repairOrderId: roId, seq: 9, part: "r_bumper", kind: "scratch", method: "sheet", suggested: "sheet", createdBy: ids.advisor }).returning();
+    await db.update(estimateLine).set({ approved: false }).where(eq(estimateLine.estimateId, estimateId));
+    const [l] = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, estimateId)).limit(1);
+    await db.update(estimateLine).set({ name: "뒷범퍼 복원", category: "sheet", laborCode: null, damageId: dmg.id, approved: true }).where(eq(estimateLine.id, l.id));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    // 예전 읽기: 복원 줄이 차체 판금 칸에(관제에 없어 앱만 아님)
+    await db.insert(workStep).values([{ workOrderId: wo.id, seq: 1, process: "sheet", part: "차체", lineIds: [l.id] }]);
+    const task = (id: number, n: string) => ({ id, task_type: { name: n }, status: "대기", started_at: null, work_started_at: null, completed_at: null });
+    const detail = {
+      id: 504, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
+      parts: [{ id: 51, part_type: { name: "뒷범퍼" }, assigned_tasks: [task(401, "탈착"), task(402, "샌딩"), task(403, "조색/도장"), task(404, "부착")] }],
+      task_events: [],
+      movement_events: [],
+    };
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    const rsc = (async (url: string) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 504, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/504")) return json(detail);
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    await rscFollowTick(db, new Date("2026-11-09T04:00:00Z"), rsc);
+    const after = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
+    expect(after.some((x) => x.part === "차체" && x.process === "sheet")).toBe(false);
+    const sheet = after.find((x) => x.part === "뒷범퍼" && x.process === "sheet");
+    expect(sheet).toMatchObject({ rscLocal: true, rscTaskId: null, lineIds: [l.id] });
+    // 관제에 있는 뒷범퍼 샌딩은 관제 칸 하나만(앱만으로 겹쳐 만들지 않음)
+    expect(after.filter((x) => x.part === "뒷범퍼" && x.process === "putty")).toHaveLength(1);
   });
 
   it("파츠×작업(우리 앱 기준 끔): 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {
