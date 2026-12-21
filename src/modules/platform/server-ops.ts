@@ -529,6 +529,8 @@ export async function agentReport(
   void import("@/modules/repair/parts-task-store").then((m) => m.cellRulesTick(db, new Date())).catch(() => {});
   // 직원 동의 대기로 남은 연장근무 지시 승인(대표 2026-12-19 "지시는 직원 동의 없이 진행")
   // 지난 토요일 연장(지시·신청) 지우기(대표 2026-12-21 "토요일 근무는 기본급 포함", 소급): 새 버전 뒤 한 번
+  // 연장수당 없는 직원(임원) 처음 값(대표 2026-12-21 허준수·정민섭): 아직 고른 적이 없을 때 한 번
+  void import("@/modules/staff/people-basis-store").then((m) => m.seedNoOtPayTick(db, now)).catch(() => {});
   void import("@/modules/staff/attendance").then((m) => m.approveWaitingOrders(db, now).then(() => m.satOtRetroTick(db, now))).catch(() => {});
   // 칸이 모두 끝난 열린 작업 지시서 닫기(대표 2026-12-18 "실시간 적용"): 관제 읽기와 상관없이 1분 보고마다
   void import("@/modules/repair/work").then((m) => m.closeDoneWorkTick(db, now)).catch(() => {});

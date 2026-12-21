@@ -1,0 +1,64 @@
+// 연장근로수당(대표 2026-12-21): 임원(허준수·정민섭)은 연장수당 없음(기본급에 포함), 그 외는 시간당 27,000원으로 같게
+import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { appUser } from "@/db/schema";
+import { DEFAULT_POLICY } from "@/modules/platform/policy";
+import type { ContractTerms } from "@/modules/staff/contract-rules";
+import { computeSlip, type PayPolicy } from "@/modules/staff/payroll-rules";
+import { loadPeopleBasis, saveNoOtPay, seedNoOtPayTick } from "@/modules/staff/people-basis-store";
+import { seedShop, testDb } from "./db";
+
+const terms: ContractTerms = {
+  contractType: "regular", startOn: "2026-10-01", endOn: "", place: "본 사업장", duties: "판금", workDays: [1, 2, 3, 4, 5],
+  workStart: "09:00", workEnd: "18:00", breakStart: "12:00", breakEnd: "13:00", holiday: 0, payType: "monthly", basePay: 2_500_000,
+  allowances: [{ name: "식대", amount: 200_000 }], bonus: "", payDay: 10, payMethod: "account", insurances: ["employment", "accident", "pension", "health"], extra: "",
+};
+const pol: PayPolicy = {
+  legal5: true, minWage: 10_320, pensionRate: 4750, healthRate: 3595, ltcRatio: 13140, employmentRate: 900, pensionCap: 6_370_000, pensionFloor: 400_000,
+  mealExempt: 200_000, carExempt: 200_000, childcareExempt: 200_000, otExemptPayCap: 2_600_000, otExemptAnnual: 2_400_000, employmentEmployerRate: 1150, accidentRate: 0,
+  taxTable: { pensionRate: 4500, pensionCap: 5_900_000, pensionFloor: 370_000, childOne: 12_500, childTwo: 29_160, childMore: 25_000 },
+};
+const att = { overtime: 10, night: 1, holiday: 0, holidayOver8: 0, absentDays: 0, sickDays: 0, shortHours: 0 };
+const slip = (p: PayPolicy, noOtPay = false, basePay = 2_500_000) =>
+  computeSlip({ name: "x", terms: { ...terms, basePay }, ym: "2026-11", hiredOn: "2026-10-01", leftOn: null, att, pol: p, incomeTax: 0, incomeTaxSource: "auto", family: 1, extras: [], noOtPay });
+
+describe("연장근로수당 시간당 금액", () => {
+  it("처음 값 27,000원", () => {
+    expect(DEFAULT_POLICY["pay.ot_hour_pay"].value).toBe(27_000);
+  });
+  it("정한 금액 × 시간, 0이면 통상시급 × 1.5", () => {
+    expect(slip({ ...pol, otHourPay: 27_000 }).pays.find((x) => x.code === "ot")!.amount).toBe(270_000);
+    expect(slip({ ...pol, otHourPay: 0 }).pays.find((x) => x.code === "ot")!.amount).toBe(Math.round(12_918 * 10 * 1.5));
+  });
+  it("법정 기준보다 적으면 알림만(계산은 정한 금액)", () => {
+    const d = slip({ ...pol, otHourPay: 27_000 }, false, 4_000_000); // 통상시급 20,096 × 1.5 = 30,144
+    expect(d.pays.find((x) => x.code === "ot")!.amount).toBe(270_000);
+    expect(d.warnings.some((w) => w.includes("법정 기준"))).toBe(true);
+  });
+  it("임원: 연장·야간 가산 0원, 시간은 남김", () => {
+    const d = slip({ ...pol, otHourPay: 27_000 }, true);
+    expect(d.pays.find((x) => x.code === "ot")).toMatchObject({ amount: 0 });
+    expect(d.pays.find((x) => x.code === "night")).toBeUndefined();
+    expect(d.att.overtime).toBe(10);
+  });
+});
+
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+
+describe("연장수당 없는 직원(임원) 설정", () => {
+  it("처음 한 번 이름으로 채우고, 그 뒤엔 설정대로", async () => {
+    await db.update(appUser).set({ name: "허준수" }).where(eq(appUser.id, ids.tech1));
+    expect(await seedNoOtPayTick(db)).toBe(1);
+    expect((await loadPeopleBasis(db)).noOtPay).toEqual([ids.tech1]);
+    await saveNoOtPay(db, { id: ids.owner, roles: ["owner"] }, [ids.tech2], {});
+    expect(await seedNoOtPayTick(db)).toBe(0);
+    expect((await loadPeopleBasis(db)).noOtPay).toEqual([ids.tech2]);
+    await expect(saveNoOtPay(db, { id: ids.tech1, roles: ["technician"] }, [], {})).rejects.toThrow(/대표/);
+  });
+});

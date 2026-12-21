@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveDepts, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
+import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveDepts, saveNoOtPay, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
 import { defaultPeopleBasis } from "@/modules/staff/people-basis";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -122,4 +122,19 @@ export async function saveEvalAction(form: FormData) {
     grades: { A: n("gA"), B: n("gB"), C: n("gC") },
   };
   await run("eval", async () => saveEvalOpts(await getDb(), user, o), "저장했습니다. 작업 효율 평가를 다음에 열 때부터 이 기준으로 셉니다");
+}
+
+/** 연장수당 없는 직원(임원, 대표 2026-12-21): 칸 이름 noOt(여럿) */
+export async function saveNoOtPayAction(form: FormData) {
+  const user = await requireUser();
+  await run(
+    "numbers",
+    async () => {
+      const db = await getDb();
+      const { appUser } = await import("@/db/schema");
+      const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser)).map((u) => [u.id, u.name]));
+      return saveNoOtPay(db, user, form.getAll("noOt").map(String), names);
+    },
+    "저장했습니다. 급여대장 '다시 계산'부터 이 기준을 씁니다",
+  );
 }

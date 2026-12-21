@@ -18,7 +18,7 @@ import { CheckGroup, NumberField, RadioRow, SelectField, TextField } from "../..
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveDeptsAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
+import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveDeptsAction, saveNoOtPayAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
 import { CRITERIA, EVAL_DEFAULTS, loadEvalOpts } from "@/modules/staff/work-eval";
 
 const TABS = [
@@ -46,6 +46,7 @@ const NUMBER_KEYS: PolicyKey[] = [
   "leave.weekly_ot_cap",
   "pay.fixed_ot_as_base",
   "pay.ins_by_company",
+  "pay.ot_hour_pay",
   "leave.overtime_after_days",
   "leave.late_report_days",
   "leave.sick_proof_days",
@@ -78,7 +79,12 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
       {tab === "onboard" && <OnboardCard pb={pb} canEdit={canEdit} />}
       {tab === "items" && <ItemsCards pb={pb} canEdit={canEdit} />}
       {tab === "depts" && <DeptCard pb={pb} canEdit={canEdit} />}
-      {tab === "numbers" && <NumbersCard canEdit={canEdit} />}
+      {tab === "numbers" && (
+        <div className="space-y-4">
+          <NoOtPayCard pb={pb} canEdit={canEdit} />
+          <NumbersCard canEdit={canEdit} />
+        </div>
+      )}
       {tab === "eval" && <EvalCard canEdit={canEdit} />}
       {tab === "view" && <ViewCard pb={pb} />}
       {tab === "history" && <HistoryCard canEdit={canEdit} />}
@@ -360,6 +366,26 @@ async function DeptCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) 
       )}
       {canEdit && (!isDefaultPeople(pb, "depts") || Object.keys(pb.staffDept).length > 0) && <ResetForm which="depts" label="부서 목록을 처음 값으로" />}
     </Card>
+  );
+}
+
+/** 연장수당 없는 직원(임원, 대표 2026-12-21 "허준수와 정민섭은 임원으로 연장근무수당이 없으며 기본급에 포함") */
+async function NoOtPayCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
+  const staff = await (await getDb()).select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name);
+  const picked = staff.filter((u) => pb.noOtPay.includes(u.id));
+  return (
+    <div className="max-w-3xl">
+      <Card title="연장수당 없는 직원(임원)" help={{ kind: "panel", id: "set.pbNoOt" }}>
+        {canEdit ? (
+          <AssistForm id="pb-no-ot" action={saveNoOtPayAction} className="space-y-2">
+            <CheckGroup help="pb.noOtPay" name="noOt" options={staff.map((u) => ({ value: u.id, label: u.name }))} defaultChecked={pb.noOtPay} />
+            <SubmitButton>저장</SubmitButton>
+          </AssistForm>
+        ) : (
+          <p className="text-sm">{picked.map((u) => u.name).join(", ") || "없음"}</p>
+        )}
+      </Card>
+    </div>
   );
 }
 
