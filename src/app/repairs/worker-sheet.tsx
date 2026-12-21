@@ -12,7 +12,8 @@ import { paintText } from "@/modules/customer/paint-info";
 import { FitPage } from "../_fit-page";
 import { PageNo } from "../_pages";
 import { PaperPage } from "../_fit-paper";
-import { DamageNo, damageFills, damagePins, SheetLegend } from "./damage-map";
+import { DamageNo, damageFills, damagePins, pinSubsOf, SheetLegend } from "./damage-map";
+import { subsByDamage } from "@/modules/repair/detach-subs";
 import { lineMismatches, mismatchMsg } from "@/modules/repair/line-damage";
 import { sideText } from "@/modules/repair/side-words";
 import { lineNo } from "@/modules/repair/item-link";
@@ -105,6 +106,8 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
   // 인쇄 전 검사(대표 2026-12-03): 번호와 작업이 어긋난 줄이 있으면 크게 알린다
   const wrong = lineMismatches(lines, damages, words);
   const carName = carText(v);
+  // 세부 부위에만 하는 작업(도어 캐치/트림 탈부착 등)은 번호 옆 작은 점(대표 2026-12-21)
+  const subs = pinSubsOf(subsByDamage(damages, lines, [v.maker, v.model, v.trim, carName]));
   const grade = PAINT_GRADES[e.paintGrade as keyof typeof PAINT_GRADES];
   const answered = e.status === "accepted" || e.status === "partial";
   const cell = "border border-black px-2 py-1.5 align-top";
@@ -178,7 +181,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
               {no === 1 && !answered && <p className="mt-2 border-2 border-black px-2 py-1 text-[14px] font-bold">⚠ 고객 승인 전 견적입니다. 작업 범위가 바뀔 수 있습니다.</p>}
               {shown.length > 0 && (
                 <div className="mt-2">
-                  <CarMap label="작업 부위" fills={damageFills(shown)} pins={damagePins(shown)} car={car} plain />
+                  <CarMap label="작업 부위" fills={damageFills(shown, false, false, subs)} pins={damagePins(shown, subs)} car={car} plain />
                   {/* 범례(대표 2026-12-15 "범례 추가하라"): 작업별 종이와 같은 모양 */}
                   <SheetLegend list={shown} />
                 </div>
@@ -200,7 +203,7 @@ export function WorkerSheet({ e, damages, car, dueDate, orderNote, printedAt, wo
                         <td className={`${cell} text-center text-[22px] font-black`}>
                           {/* 그림 번호와 같은 모양(작업 색 나눠 칠함·부분 도장 마름모, 대표 2026-12-12 "이런 식의 마름모도 바꾸지?") */}
                           <span className="inline-flex justify-center">
-                            <DamageNo d={d} seq={d.seq} size={36} />
+                            <DamageNo d={d} seq={d.seq} size={36} sub={subs[d.id]} />
                           </span>
                           {tags[d.id] && <span className="block text-[12px] font-bold leading-tight">{tags[d.id]}</span>}
                         </td>

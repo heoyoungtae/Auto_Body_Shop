@@ -153,6 +153,8 @@ import { dropFromEstimateAction } from "../../../../settings/estimate-rules/new/
 import { ruleCategory } from "@/modules/repair/line-recategorize";
 import { normCategory } from "@/modules/repair/estimate-rules";
 import { josa } from "@/modules/platform/josa";
+import { subsByDamage } from "@/modules/repair/detach-subs";
+import { pinSubsOf } from "../../../damage-map";
 
 type Est = Awaited<ReturnType<typeof getEstimate>>;
 type Dmg = Awaited<ReturnType<typeof listDamage>>[number];
@@ -1569,6 +1571,7 @@ export default async function EstimatePage({
               photos={damagePhotos}
               scope={`est-lines-${e.id}`}
               car={carOf(e.vehicle)}
+              subs={pinSubsOf(subsByDamage(mapDamages, e.lines, [e.vehicle.maker, e.vehicle.model, e.vehicle.trim]))}
               sideSlot={`est-side-map-${e.id}`}
               topSlot={`est-top-map-${e.id}`}
             />

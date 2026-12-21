@@ -23,6 +23,7 @@ import {
   damageColor,
   damageFills,
   damagePins,
+  type PinSubs,
   PriorLegend,
   priorPins,
   progressFills,
@@ -114,7 +115,7 @@ const OffIcon = () => (
 
 /** 작업자용 작업별 종이의 번호 원: 견적 항목별 종이와 같은 모양(작업 색 나눠 칠함·부분 도장 마름모, 대표 2026-12-15 "스타일을 동일하게").
  *  그 파츠 줄의 첫 진단 줄로 그린다. 진단 줄을 못 찾으면 보통 번호 원 */
-export function SheetNum({ r, damages, size = 24 }: { r: WmRow; damages: Damage[]; size?: number }) {
+export function SheetNum({ r, damages, size = 24, subs }: { r: WmRow; damages: Damage[]; size?: number; /** 세부 부위에만 하는 작업(작은 점) */ subs?: PinSubs }) {
   // 차체 줄도 번호로(대표 2026-12-15 "차체도 번호로"): 그 줄의 진단 번호 원을 모두.
   // 제 일 없이 탈거·장착만이면 그 탈거·장착을 낳은 진단 번호(탈부착 색). 그것도 없을 때만 차체 딱지
   if (r.body) {
@@ -133,14 +134,14 @@ export function SheetNum({ r, damages, size = 24 }: { r: WmRow; damages: Damage[
     return (
       <span className="inline-flex flex-wrap justify-center gap-0.5">
         {ds.map((x) => (
-          <DamageNo key={x.id} d={x} seq={x.seq} size={size} />
+          <DamageNo key={x.id} d={x} seq={x.seq} size={size} sub={subs?.[x.id]} />
         ))}
       </span>
     );
   }
   const d = r.body ? null : damages.find((x) => r.damageIds.includes(x.id) && x.seq === r.seq) ?? damages.find((x) => r.damageIds.includes(x.id));
   if (!d || r.seq == null) return <Num r={r} />;
-  return <DamageNo d={d} seq={r.seq} size={size} />;
+  return <DamageNo d={d} seq={r.seq} size={size} sub={subs?.[d.id]} />;
 }
 
 export function Num({ r, size = "size-5" }: { r: WmRow; size?: string }) {
@@ -336,7 +337,10 @@ export function WorkMapPanel({
   inspect,
   now = new Date(),
   sheet = false,
+  subs,
 }: {
+  /** 작업자용 종이: 번호마다 세부 부위에만 하는 작업(작은 점, 대표 2026-12-21) */
+  subs?: PinSubs;
   inspect?: WmInspect;
   /** 작업자용 작업별 인쇄(대표 2026-12-12 "그림이미지 스타일을 작업 스타일로"): 그림·탈부착만, 떼는 파츠는 진행과 상관없이
    *  떼어 낼 자리로 빗금+차체, 탈부착 칸에는 자리·작업자 대신 견적 항목 번호. 종이 폭이라 탈부착은 늘 그림 오른쪽 */
@@ -441,7 +445,7 @@ export function WorkMapPanel({
   const firstDamage = (r: WmRow) => damages.find((d) => r.damageIds.includes(d.id));
   const cutColor = (r: WmRow) => {
     const d = sheet ? firstDamage(r) : undefined;
-    return d ? damageColor(d) : PROGRESS[r.state].color;
+    return d ? damageColor(d, subs?.[d.id]) : PROGRESS[r.state].color;
   };
   // 차체 딱지도 차체 줄 작업 색으로(대표 2026-12-15 "차체도 색을 넣어라")
   const bodyOwn = sheet && bodyRow ? damages.filter((d) => bodyRow.damageIds.includes(d.id)).sort((a, b) => a.seq - b.seq) : [];
@@ -451,7 +455,7 @@ export function WorkMapPanel({
   // 떼어 낸 자리(차체)에도 차체 줄 번호를 쓴다(대표 2026-12-15 "이미지 위의 차체에 그 번호를 쓴다"). 하나면 다른 번호와 같은 원, 여럿이면 '2·3' 긴 딱지
   const bodyNo = bodyDs.map((d) => d.seq).join("·");
   const fills = [
-    ...(sheet ? damageFills(onCar) : progressFills(onCar, prog)),
+    ...(sheet ? damageFills(onCar, false, false, subs) : progressFills(onCar, prog)),
     ...restFills,
     ...hatchFills,
     ...spotFills,
@@ -471,7 +475,7 @@ export function WorkMapPanel({
         : p,
     );
   const pins = [
-    ...(sheet ? damagePins(onCar) : progressPins(onCar, prog, processLabel)),
+    ...(sheet ? damagePins(onCar, subs) : progressPins(onCar, prog, processLabel)),
     ...bodyOnce,
     ...priorPins(marks),
   ];
@@ -542,7 +546,7 @@ export function WorkMapPanel({
                   {/* 번호는 그림 왼쪽 옆에 둔다. 그림 위에 얹으면 사이드실처럼 납작한 부품은
                       번호가 그림 아래 글자까지 덮는다(대표 12-07 캡처) */}
                   <div className="flex shrink-0 items-center gap-1.5">
-                    {sheet ? <SheetNum r={r} damages={damages} /> : <Num r={r} />}
+                    {sheet ? <SheetNum r={r} damages={damages} subs={subs} /> : <Num r={r} />}
                     <div className="min-w-0">
                       {r.mapPart ? (
                         <PartCut

@@ -30,8 +30,8 @@ export function EstimateBody({ est, phone = false, layout }: { est: TabletEstima
         key={tick}
         plain
         car={est.car}
-        fills={damageFills(est.damages)}
-        pins={damagePins(est.damages)}
+        fills={damageFills(est.damages, false, false, est.subs)}
+        pins={damagePins(est.damages, est.subs)}
         highlight={part ? [part] : []}
         onPick={(p) => flash(p)}
         canPick={(p) => est.damages.some((d) => d.part === p)}
@@ -56,7 +56,7 @@ export function EstimateBody({ est, phone = false, layout }: { est: TabletEstima
             onClick={() => flash(d.part)}
             className={`grid w-full ${cols} items-start gap-2 border-b border-[var(--line)] py-2.5 text-left ${part === d.part ? "bg-[var(--accent-soft)]" : ""}`}
           >
-            <DamageNo d={d} seq={d.seq} size={30} />
+            <DamageNo d={d} seq={d.seq} size={30} sub={est.subs?.[d.id]} />
             {tags && <span>{tag && <span className="mt-0.5 inline-block rounded-full border border-[var(--line-strong)] px-1.5 text-xs text-[#e6e8eb]">{tag}</span>}</span>}
             <span>
               <span className="block">
