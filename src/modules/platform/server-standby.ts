@@ -1,5 +1,5 @@
 // 사무실 대기 서버(대표 2026-12-21): 집 미니 PC 가 고장·정전·화재로 멈춰도 사무실 PC(Hyper-V 가상 PC)가 이어받을 수 있게,
-// 데이터베이스는 실시간 복제하고 사진·서버 설정은 5분마다 보낸다. 이 파일은 설정 › 서버 › 대기 서버 칸의 자료다.
+// 데이터베이스는 실시간 복제하고, 사진·첨부 파일·서버 설정은 바뀌면 몇 초 안에 보낸다(놓친 것은 5분 점검이 채움, 대표 2026-12-21 '진행'). 이 파일은 설정 › 서버 › 대기 서버 칸의 자료다.
 //  - '집 서버 준비' 단추 → 미니 PC(agent.sh)가 standby-primary.sh prepare 를 돌린다(Tailscale·복제 계정·복제 슬롯·보낼 열쇠)
 //  - 미니 PC 가 1분마다 알려 오는 대기 서버 상태(standby)와, 데이터베이스가 직접 아는 복제 상태(pg_stat_replication)를 함께 보인다
 //  - 잘 되다가 30분 넘게 끊기면 대표에게 한 번 알린다(다시 이어지면 다음 끊김에 또 알림)
@@ -18,8 +18,8 @@ export const STANDBY_SLOT = "abs_standby";
 export const STANDBY_WAIT = 15 * 60_000;
 /** 이만큼 끊겨 있으면 대표에게 알림 */
 export const STANDBY_ALERT_AFTER = 30 * 60_000;
-/** 사진 복사가 이만큼 지나면 '늦음' */
-export const FILES_LATE = 30 * 60_000;
+/** 사진·첨부 파일 5분 점검이 이만큼 끝나지 않으면 '밀림'(노랑) */
+export const FILES_LATE = 10 * 60_000;
 
 export type StandbyDb = "none" | "starting" | "connecting" | "streaming" | "stopped" | "primary" | "";
 export type StandbyVm = { db: StandbyDb; host: string; disk: string; memory: string; version: string; uptime: string; files: string };
@@ -28,8 +28,12 @@ export type StandbyAgent = {
   ready: boolean; // 집 서버 준비 끝(복제 계정·슬롯·열쇠)
   ts: { installed: boolean; state: string; loginUrl: string; ip: string }; // 집 미니 PC 의 Tailscale
   pubKey: string; // 대기 서버에 넣을 집 서버 열쇠(공개 열쇠)
-  sync: StandbySync | null; // 마지막 보내기 결과
+  sync: StandbySync | null; // 마지막 보내기 결과(5분 점검)
+  watch: StandbyWatch | null; // 바로 보내기(새 파일·서버 설정이 바뀌면 몇 초 안에). 안 돌면 null
+  progress: StandbyProgress | null; // 사진·첨부 파일 통째 복사 중이면 진행률
 };
+export type StandbyWatch = { at: string; sentAt: string; sent: number; pending: number; err: string };
+export type StandbyProgress = { pct: number; total: number };
 export type StandbyRequest = { at: string; by: string | null; taken: string | null };
 export type StandbyResult = { at: string; ok: boolean; login: boolean; message: string };
 type Data = { req?: StandbyRequest | null; result?: StandbyResult | null; agent?: (StandbyAgent & { at: string }) | null; downSince?: string | null; alerted?: boolean; everOk?: boolean };
@@ -51,6 +55,7 @@ async function save(db: Db, data: Data, by: string | null = null) {
 const s = (x: unknown, n = 200) => String(x ?? "").replace(/[\u0000-\u001f]/g, " ").slice(0, n);
 const b = (x: unknown) => x === true;
 const iso = (x: unknown) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(String(x ?? "")) ? String(x) : "");
+const n = (x: unknown, max: number) => (Number.isFinite(Number(x)) ? Math.min(max, Math.max(0, Math.round(Number(x)))) : 0);
 const DB_STATES: StandbyDb[] = ["none", "starting", "connecting", "streaming", "stopped", "primary"];
 
 /** 미니 PC 가 알려 온 대기 서버 상태를 모양대로만 읽는다(주소·열쇠는 정해진 꼴만) */
@@ -95,6 +100,14 @@ export function cleanStandby(x: unknown): StandbyAgent | null {
     },
     pubKey: /^ssh-ed25519 [A-Za-z0-9+/=]{60,100} abs-server-to-standby$/.test(pub) ? pub : "",
     sync,
+    watch:
+      o.watch && typeof o.watch === "object"
+        ? (({ at, sentAt, sent, pending, err }: Record<string, unknown>) => ({ at: iso(at), sentAt: iso(sentAt), sent: n(sent, 1e9), pending: n(pending, 1e9), err: s(err, 120) }))(o.watch as Record<string, unknown>)
+        : null,
+    progress:
+      o.progress && typeof o.progress === "object"
+        ? (({ pct, total }: Record<string, unknown>) => ({ pct: n(pct, 100), total: n(total, 1e15) }))(o.progress as Record<string, unknown>)
+        : null,
   };
 }
 
@@ -135,7 +148,8 @@ export function standbyHealth(d: Pick<Data, "agent" | "everOk">, rep: Replicatio
   const streaming = rep?.connected && rep.state === "streaming";
   const filesAge = a.sync?.filesAt ? now - Date.parse(a.sync.filesAt) : Infinity;
   if (streaming && filesAge <= FILES_LATE) return { health: "ok", text: rep!.lagSec > 60 ? `정상 · 데이터베이스 ${Math.round(rep!.lagSec)}초 늦음` : "정상 · 데이터베이스 실시간" };
-  if (streaming) return { health: "warn", text: a.sync?.filesAt ? "데이터베이스는 실시간, 사진 복사가 늦음" : "데이터베이스는 실시간, 사진 첫 복사 중" };
+  if (streaming && a.sync?.filesAt) return { health: "warn", text: "데이터베이스는 실시간, 사진·첨부 파일이 10분 넘게 밀림" };
+  if (streaming) return { health: "warn", text: `데이터베이스는 실시간, 사진·첨부 파일 첫 복사 중${a.progress ? ` ${a.progress.pct}%` : ""}` };
   if (!d.everOk) return { health: "setup", text: a.sync?.message ? `설치 중 · ${a.sync.message}` : "사무실 가상 PC 설치를 기다리는 중" };
   return { health: "down", text: a.sync && !a.sync.ok ? `끊김 · ${a.sync.message}` : "끊김 · 데이터베이스 복제가 멈춤" };
 }

@@ -250,6 +250,10 @@ sb=$(bash "$DEPLOY/minipc/standby-primary.sh" status 2>/dev/null); jq -e 'type =
 if [ -f "$STATE/standby-ready" ] && { [ ! -f "$STATE/standby-sync.json" ] || [ -n "$(find "$STATE/standby-sync.json" -mmin +4 2>/dev/null)" ]; } && ! pgrep -f 'standby-primary\.sh sync' >/dev/null; then
   setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" sync >> "$HOME/standby.log" 2>&1 < /dev/null &
 fi
+# 바로 보내기(새 파일·서버 설정이 바뀌면 몇 초 안에): 첫 사진 복사가 끝난 뒤 늘 하나 띄워 둔다
+if [ -f "$STATE/standby-ready" ] && [ -f "$STATE/standby-files-at" ] && ! pgrep -f 'standby-primary\.sh watch' >/dev/null; then
+  setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" watch >> "$HOME/standby.log" 2>&1 < /dev/null &
+fi
 status=$(jq -c --argjson p "$(cat "$STATE/pending.json" 2>/dev/null || echo '[]')" --argjson w "$web" \
   --arg lastRestore "$(grep -v '^\s*$' "$HOME/restore-check.log" 2>/dev/null | tail -n 1)" --arg offsite "$offsite" \
   --argjson appMs "$(num "$appms")" --argjson rxBytes "$(num "$rxb")" --argjson txBytes "$(num "$txb")" --argjson netSec "$(num "$netsec")" \
