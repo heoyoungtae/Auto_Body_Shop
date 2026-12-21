@@ -14,7 +14,7 @@ import { domainReminders, domainReport, pendingCfToken } from "./domain";
 import { blockedIps, needKr, noteHotIps, refreshSecurity, saveKrRanges, setSelfIp } from "./security";
 import { cleanVault, vaultAgent, vaultDue, type VaultStatus } from "./server-vault";
 import { rebootAgent, rebootDue } from "./server-reboot";
-import { standbyAgent, standbyDue } from "./server-standby";
+import { standbyAgent, standbyDue, standbyIsOwner } from "./server-standby";
 import { josa } from "@/modules/platform/josa";
 
 const KEY = "server_ops";
@@ -319,6 +319,7 @@ export async function setAutoUpdate(db: Db, actor: Actor, input: { on: boolean; 
 /** 대표만. '지금 새 버전 올리기' */
 export async function requestUpdate(db: Db, actor: Actor, now = new Date()) {
   if (!actor.roles.includes("owner")) throw new UserError("새 버전 올리기는 대표만 합니다");
+  if (await standbyIsOwner(db)) throw new UserError("지금은 대기 서버가 앱을 맡고 있어 새 버전을 올리지 않습니다. 본래 서버로 전환한 뒤 올려 주세요");
   const v = await serverOpsView(db, now.getTime());
   if (v.pending) throw new UserError("이미 요청했습니다. 서버가 몇 초 안에 가져갑니다");
   if (v.running) throw new UserError("지금 새 버전을 올리는 중입니다. 끝나면 이 화면에 저절로 뜹니다");
@@ -334,6 +335,7 @@ export async function requestUpdate(db: Db, actor: Actor, now = new Date()) {
 /** 대표만. 접속 방식 바꾸기(대표 2026-11-22). 미니 PC 가 몇 초 안에 받아 direct.sh 를 돌린다. 안 되면 원래 방식으로 저절로 돌아간다 */
 export async function requestModeChange(db: Db, actor: Actor, to: string, now = new Date()) {
   if (!actor.roles.includes("owner")) throw new UserError("접속 방식 바꾸기는 대표만 합니다");
+  if (await standbyIsOwner(db)) throw new UserError("지금은 대기 서버가 앱을 맡고 있어 접속 방식을 바꾸지 않습니다. 본래 서버로 전환한 뒤 해 주세요");
   if (to !== "direct" && to !== "tunnel") throw new UserError("알 수 없는 접속 방식입니다");
   const v = await serverOpsView(db, now.getTime());
   const st = v.status;
@@ -355,6 +357,7 @@ export async function requestModeChange(db: Db, actor: Actor, to: string, now = 
  *  미니 PC 가 몇 초 안에 받아 보관해 둔 그 버전의 앱으로 바꿔 끼운다(1분 안). DB 는 그대로 둔다 */
 export async function requestRollback(db: Db, actor: Actor, input: { to: string; password: string; reason?: string; confirm?: boolean }, now = new Date()) {
   if (!actor.roles.includes("owner")) throw new UserError("이전 버전으로 되돌리기는 대표만 합니다");
+  if (await standbyIsOwner(db)) throw new UserError("지금은 대기 서버가 앱을 맡고 있어 되돌리지 않습니다. 본래 서버로 전환한 뒤 해 주세요");
   const [u] = await db.select({ hash: appUser.passwordHash }).from(appUser).where(eq(appUser.id, actor.id));
   if (!u || !verifySecret(String(input.password ?? ""), u.hash)) {
     await writeAudit(db, { actorId: actor.id, action: "server.rollback_auth_failed", entityType: "app_config", entityId: KEY, after: { to: input.to } });
@@ -471,7 +474,7 @@ function cleanEvent(x: unknown): UpdateEvent | null {
  *  돌려주는 update=true 면 agent 가 update.sh 를 돌린다(요청은 가져간 것으로 표시) */
 export async function agentReport(
   db: Db,
-  body: { status?: Record<string, unknown>; rollbackResult?: { ok?: unknown; to?: unknown; message?: unknown }; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown }; vaultResult?: unknown; rebootResult?: unknown; standby?: unknown; standbyResult?: unknown },
+  body: { status?: Record<string, unknown>; rollbackResult?: { ok?: unknown; to?: unknown; message?: unknown }; result?: { ok?: unknown; message?: unknown }; events?: unknown[]; progress?: { stage?: unknown }; labels?: Record<string, unknown>; poll?: unknown; serverErrors?: unknown[]; hot?: unknown; krRanges?: unknown; ddns?: unknown[]; domainInfo?: unknown; cfTokenResult?: unknown; modeResult?: { ok?: unknown; to?: unknown; message?: unknown }; vaultResult?: unknown; rebootResult?: unknown; standby?: unknown; standbyResult?: unknown; standbyTunnelResult?: unknown },
   now = new Date(),
 ) {
   // 짧은 확인(대표 2026-11-20 "1분 기다림이 왜 필요한가"): 미니 PC 가 1분 사이사이 5초마다 올리기 요청만 묻는다.
@@ -621,6 +624,9 @@ export async function agentReport(
     next.status = { ...cleanStatus(body.status), at: now.toISOString() };
     next.series = addSample(d.series ?? [], next.status, now);
     if (next.status.publicIp) await setSelfIp(db, next.status.publicIp);
+    // 정전(대표 2026-12-22): UPS 배터리로 바뀌는 순간 대표 휴대폰에 한 번. 지금 대기 서버로 전환하면 잃는 것 없이 넘긴다
+    if (/ONBATT/i.test(next.status.ups) && !/ONBATT/i.test(d.status?.ups ?? ""))
+      await notifyRole(db, "owner", `정전: 집 미니 PC가 UPS 배터리로 버티는 중입니다(${upsLabel(next.status.ups)}). 오래가면 대기 서버 화면에서 '대기 서버로 전환'을 누르세요. 지금 넘기면 잃는 것이 없습니다`, `sec-ups-onbatt:${now.toISOString().slice(0, 16)}`, "/settings/server#standby");
     await domainReminders(db, now);
     // 인증서는 30일 남았을 때 저절로 갱신된다. 14일 안으로 들어왔으면 갱신이 안 되는 것이라 하루 한 번 알린다
     const cd = certDays(next.status, now.getTime());

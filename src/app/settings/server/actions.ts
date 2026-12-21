@@ -6,7 +6,7 @@ import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, serverOp
 import { allowIp, blockIpManually, disallowIp, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
 import { requestReboot } from "@/modules/platform/server-reboot";
-import { requestStandbyPrepare } from "@/modules/platform/server-standby";
+import { requestStandbyPrepare, setStandbyDetect, setStandbyManagerSwitch, submitStandbyTunnelToken } from "@/modules/platform/server-standby";
 import { issueDevKey, revokeDevKey } from "@/modules/platform/dev-access";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
@@ -207,4 +207,40 @@ export async function requestStandbyAction() {
     redirect(errorUrl("/settings/server#standby", userMessage(e)));
   }
   redirect("/settings/server#standby");
+}
+
+// 끊김 알아채기(대표 2026-12-22): 확인 간격·끊김 판단(초). 대기 서버가 1분 안에 읽는다
+export async function setStandbyDetectAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  try {
+    await setStandbyDetect(await getDb(), user, { probeSec: Number(form.get("probeSec")), downSec: Number(form.get("downSec")) });
+  } catch (e) {
+    redirect(errorUrl("/settings/server#standby", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#standby", "끊김 판단을 바꿨습니다. 대기 서버가 1분 안에 따릅니다"));
+}
+
+// 공장장 전환 켜기·끄기(처음 끔)
+export async function setStandbyManagerAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  const on = form.get("on") === "1";
+  try {
+    await setStandbyManagerSwitch(await getDb(), user, on);
+  } catch (e) {
+    redirect(errorUrl("/settings/server#standby", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#standby", on ? "공장장 전환을 켰습니다" : "공장장 전환을 껐습니다"));
+}
+
+// standby 주소 터널 토큰(앱 비밀번호 다시 넣음). 미니 PC 가 1분 안에 가져가 서버 설정에 적는다
+export async function submitStandbyTunnelAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  const db = await getDb();
+  try {
+    await submitStandbyTunnelToken(db, user, String(form.get("token") ?? ""), String(form.get("appPassword") ?? ""));
+  } catch (e) {
+    if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
+    redirect(errorUrl("/settings/server#standby", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#standby", "토큰을 넣었습니다. 서버가 1분 안에 가져가 저장하고, 몇 분 안에 대기 서버가 standby 주소에 붙습니다"));
 }

@@ -27,6 +27,12 @@ export async function vapidKeys(db: Db): Promise<Vapid> {
   return again.data as Vapid;
 }
 
+/** 열쇠를 읽기만 한다(없으면 null). 사무실 대기 서버(복제본, 쓰기 불가)에서 알림을 보낼 때 쓴다 */
+export async function readVapid(db: Db): Promise<Vapid | null> {
+  const [r] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
+  return r?.data && (r.data as Vapid).publicKey ? (r.data as Vapid) : null;
+}
+
 /** VAPID 서명(JWT, ES256). aud=푸시 업체 주소, sub=우리 앱 주소 */
 export function vapidAuth(v: Vapid, endpoint: string, now = new Date()) {
   const header = b64u(Buffer.from(JSON.stringify({ typ: "JWT", alg: "ES256" })));

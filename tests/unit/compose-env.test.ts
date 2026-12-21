@@ -34,7 +34,7 @@ function appEnv(file: string) {
 }
 
 describe("앱 컨테이너 환경값", () => {
-  for (const file of ["deploy/compose.minipc.yml", "deploy/compose.yml"]) {
+  for (const file of ["deploy/compose.minipc.yml", "deploy/compose.yml", "deploy/compose.standby.yml"]) {
     it(`${file}: 앱이 쓰는 값은 다 넘기고, .env 통째·비밀값은 넘기지 않는다`, () => {
       const { keys, hasEnvFile } = appEnv(file);
       expect(hasEnvFile).toBe(false);

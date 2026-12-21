@@ -20,6 +20,46 @@ URL="${APP_INTERNAL_URL:-http://127.0.0.1:3000}/api/server-agent"
 STATE="$HOME/.server-agent"
 mkdir -p "$STATE"
 
+# 사무실 대기 서버가 앱을 맡고 있으면(대표 2026-12-22) 이 PC 는 주인이 아니다. 앱·밤 작업·관문·터널을 열지 않는다.
+# 표시: /etc/abs-not-owner(넘길 때 적음) 또는 클라우드플레어 DNS 의 _abs-owner.<앱 주소> 글이 'office 시각'(집이 꺼진 동안 사무실이 넘겨받은 경우).
+# 그동안 이 PC 데이터베이스는 사무실 기록을 따라 받고(follow), 대기 서버 화면의 '본래 서버로 전환'을 1분마다 받아 간다(check).
+# 다시 주인이 되는 것은 '본래 서버로 전환'뿐이다(그때 $STATE/owner-back 에 시각을 적어, 그보다 앞선 office 글은 무시)
+fence() {
+  if [ -n "$(docker compose ps -q --status running app jobs caddy tunnel 2>/dev/null)" ]; then
+    docker compose stop app jobs caddy tunnel >/dev/null 2>&1
+    echo "$(TZ=Asia/Seoul date '+%F %R') 사무실 대기 서버가 주인이라 이 PC 의 앱을 멈춤" >> "$HOME/standby.log"
+  fi
+  pkill -f 'standby-primary\.sh (sync|watch)' 2>/dev/null
+  pgrep -f 'standby-primary\.sh follow' >/dev/null || setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" follow >> "$HOME/standby.log" 2>&1 < /dev/null 9>&- &
+  pgrep -f 'standby-primary\.sh check' >/dev/null || setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" check >> "$HOME/standby.log" 2>&1 < /dev/null 9>&- &
+}
+# 켤 때 확인(대표 2026-12-22): 사무실이 주인인 동안 이 PC 가 다시 켜져도 앱을 열지 않게, 도커가 켜진 바로 뒤 주인 표시를 읽고 멈춘다
+OC=/etc/systemd/system/abs-owner-check.service
+cat > "$OC.new" <<UNIT
+[Unit]
+Description=사무실 대기 서버가 주인이면 앱을 열지 않음
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $DEPLOY/minipc/owner-check.sh
+[Install]
+WantedBy=multi-user.target
+UNIT
+if ! cmp -s "$OC.new" "$OC"; then mv -f "$OC.new" "$OC"; systemctl daemon-reload; systemctl enable -q abs-owner-check 2>/dev/null; else rm -f "$OC.new"; fi
+if [ -f /etc/abs-not-owner ]; then fence; return 0; fi
+if [ -n "${SITE_HOST:-}" ] && [ "${SITE_HOST}" != localhost ]; then
+  own=$(curl -fsS -m 8 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=_abs-owner.$SITE_HOST&type=TXT" 2>/dev/null | jq -r '[.Answer[]? | select(.type == 16) | .data][0] // ""' 2>/dev/null | tr -d '"')
+  case "$own" in office*)
+    ots=$(awk '{print $2}' <<<"$own"); back=$(cat "$STATE/owner-back" 2>/dev/null)
+    if [ -z "$back" ] || [[ "$ots" > "$back" ]]; then echo "$own" > /etc/abs-not-owner; fence; return 0; fi ;;
+  esac
+fi
+# 대기 서버에 집 상태를 알리고 전환 요청을 받아 간다(1분마다, 따로 띄움)
+if [ -f "$STATE/standby-ready" ] && ! pgrep -f 'standby-primary\.sh (check|handover)' >/dev/null; then
+  setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" check >> "$HOME/standby.log" 2>&1 < /dev/null 9>&- &
+fi
+
 # a..b 사이에 병합된 변경: [{pr, title, label}] (병합 커밋 본문 첫 줄 = PR 제목, label = 날짜 버전). 40개까지
 changes() {
   local labels
@@ -319,6 +359,16 @@ if [[ "$newtok" =~ ^[A-Za-z0-9_-]{30,200}$ ]]; then
   rm -f "$STATE/domain_day"
 fi
 unset newtok
+# 대기 서버 standby 주소 터널 토큰(대표 2026-12-22): 대표가 설정 › 서버 › 대기 서버에 넣은 것을 서버 설정에 적는다(대기 서버로는 바로 보내기가 보냄)
+sbtok=$(jq -r '.standbyTunnelNew // empty' <<<"${res:-null}" 2>/dev/null)
+if [ -n "$sbtok" ]; then
+  if [[ "$sbtok" =~ ^[A-Za-z0-9+/=_-]{80,400}$ ]] && printf 'STANDBY_TUNNEL_TOKEN=%s\n' "$sbtok" | bash ./set-env.sh >/dev/null 2>&1 && grep -q "^STANDBY_TUNNEL_TOKEN=$sbtok\$" "$(readlink -f .env)"; then
+    post "$(jq -nc --arg l "${sbtok: -4}" '{standbyTunnelResult:{ok:true,message:"서버 설정에 저장함(1~5분 안에 대기 서버로 감)",last4:$l}}')" >/dev/null
+  else
+    post "$(jq -nc --arg l "${sbtok: -4}" '{standbyTunnelResult:{ok:false,message:"토큰 모양이 맞지 않거나 저장하지 못했습니다. 클라우드플레어 화면의 토큰을 통째로 다시 붙여 넣으세요",last4:$l}}')" >/dev/null
+  fi
+fi
+unset sbtok
 # ②: 하루 한 번 도메인 만료일(공개 등록 정보 RDAP)·네임서버·토큰 상태·앱 주소의 DNS 기록
 if [ -n "${SITE_HOST:-}" ] && [ "$(cat "$STATE/domain_day" 2>/dev/null)" != "$(TZ=Asia/Seoul date +%F)" ]; then
   apex=$(awk -F. '{ n = NF; two = ($NF == "kr" && $(NF-1) ~ /^(co|or|go|ne|re|ac|pe)$/); if (two && n >= 3) print $(n-2) "." $(n-1) "." $n; else print $(n-1) "." $n }' <<<"$SITE_HOST")
