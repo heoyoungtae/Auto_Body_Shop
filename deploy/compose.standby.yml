@@ -1,0 +1,30 @@
+# 사무실 대기 서버(대표 2026-12-21, standby/standby.sh 가 씀). 평소에는 데이터베이스 복제본 하나만 돈다(받기만 함, 고치기 불가).
+# 사진은 집 미니 PC 가 files 볼륨으로 보내 준다. 앱·관문·밤 작업·테크베이 동기화는 여기서 돌리지 않는다(두 곳이 같은 일을 두 번 하지 않게).
+# 볼륨 이름(deploy_db·deploy_files)은 집 미니 PC(compose.minipc.yml)와 같다. 넘겨받을 때 같은 볼륨으로 앱을 띄운다.
+x-logging: &log
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    logging: *log
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-standby}
+      POSTGRES_DB: shop
+    volumes:
+      - db:/var/lib/postgresql/data
+      # 사진 볼륨을 만들어 두기 위해서만 붙인다(데이터베이스는 쓰지 않음)
+      - files:/mnt/files:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  db:
+  files:

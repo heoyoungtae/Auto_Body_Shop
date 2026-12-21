@@ -19,6 +19,9 @@ services:
       POSTGRES_USER: shop
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: shop
+    # 사무실 대기 서버 복제(대표 2026-12-21): 이 PC 안(127.0.0.1)에만 연다. 바깥에는 Tailscale 안의 기기에게만 넘긴다(minipc/standby-primary.sh)
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:

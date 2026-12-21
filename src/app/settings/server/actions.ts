@@ -6,6 +6,7 @@ import { MODE_LABEL, requestModeChange, requestRollback, requestUpdate, serverOp
 import { allowIp, blockIpManually, disallowIp, noteLoginFail, setGeoBlock, unblockIp } from "@/modules/platform/security";
 import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
 import { requestReboot } from "@/modules/platform/server-reboot";
+import { requestStandbyPrepare } from "@/modules/platform/server-standby";
 import { issueDevKey, revokeDevKey } from "@/modules/platform/dev-access";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
@@ -195,4 +196,15 @@ export async function revokeDevKeyAction(form: FormData) {
     redirect(errorUrl("/settings/server#dev", userMessage(e)));
   }
   redirect(noticeUrl("/settings/server#dev", "열쇠를 회수했습니다. 이제 그 열쇠로는 조회할 수 없습니다"));
+}
+
+// 사무실 대기 서버(대표 2026-12-21): '집 서버 준비'. 미니 PC 가 5초 안에 받아 간다(데이터베이스는 멈추지 않음)
+export async function requestStandbyAction() {
+  const user = await requireUser(["owner"]);
+  try {
+    await requestStandbyPrepare(await getDb(), user);
+  } catch (e) {
+    redirect(errorUrl("/settings/server#standby", userMessage(e)));
+  }
+  redirect("/settings/server#standby");
 }

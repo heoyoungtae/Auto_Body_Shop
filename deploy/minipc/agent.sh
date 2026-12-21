@@ -245,6 +245,11 @@ if [ "$(TZ=Asia/Seoul date +%H)" = 04 ] && [ $((rnow - rlast)) -gt $((30 * 86400
 fi
 # 바깥 백업 보관 곳: 오라클 Object Storage(일본 오사카)로 올리면 개인정보 처리방침과 맞춰야 한다(대표 2026-12-08 점검)
 offsite=""; [ -n "${BACKUP_PAR_URL:-}" ] && offsite=oracle
+# 사무실 대기 서버(대표 2026-12-21): 상태를 함께 알리고, 준비됐으면 5분마다 서버 설정·사진을 보낸다(오래 걸려도 이 차례를 막지 않게 따로 띄움)
+sb=$(bash "$DEPLOY/minipc/standby-primary.sh" status 2>/dev/null); jq -e 'type == "object"' <<<"$sb" >/dev/null 2>&1 || sb='{}'
+if [ -f "$STATE/standby-ready" ] && { [ ! -f "$STATE/standby-sync.json" ] || [ -n "$(find "$STATE/standby-sync.json" -mmin +4 2>/dev/null)" ]; } && ! pgrep -f 'standby-primary\.sh sync' >/dev/null; then
+  setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" sync >> "$HOME/standby.log" 2>&1 < /dev/null &
+fi
 status=$(jq -c --argjson p "$(cat "$STATE/pending.json" 2>/dev/null || echo '[]')" --argjson w "$web" \
   --arg lastRestore "$(grep -v '^\s*$' "$HOME/restore-check.log" 2>/dev/null | tail -n 1)" --arg offsite "$offsite" \
   --argjson appMs "$(num "$appms")" --argjson rxBytes "$(num "$rxb")" --argjson txBytes "$(num "$txb")" --argjson netSec "$(num "$netsec")" \
@@ -282,7 +287,7 @@ dlog="$HOME/ddns.log"; dsize=$(stat -c %s "$dlog" 2>/dev/null || echo 0)
 doff=$(cat "$STATE/ddns_off" 2>/dev/null); [[ "$doff" =~ ^[0-9]+$ ]] || { doff=$dsize; echo "$dsize" > "$STATE/ddns_off"; }
 [ "$dsize" -lt "$doff" ] && doff=0
 ddns=$(tail -c +$((doff + 1)) "$dlog" 2>/dev/null | tail -n 50 | jq -Rsc 'split("\n") | map(select(length > 0) | {line: .})' 2>/dev/null); [ -n "$ddns" ] || ddns='[]'
-res=$(post "$(jq -nc --argjson s "$status" --argjson e "${events:-[]}" --argjson x "$errs" --argjson h "${hot:-[]}" --argjson d "$ddns" '{status:$s} + (if ($e | length) > 0 then {events:$e} else {} end) + (if ($x | length) > 0 then {serverErrors:$x} else {} end) + (if ($h | length) > 0 then {hot:$h} else {} end) + (if ($d | length) > 0 then {ddns:$d} else {} end)')") || res=""
+res=$(post "$(jq -nc --argjson s "$status" --argjson sb "$sb" --argjson e "${events:-[]}" --argjson x "$errs" --argjson h "${hot:-[]}" --argjson d "$ddns" '{status:$s, standby:$sb} + (if ($e | length) > 0 then {events:$e} else {} end) + (if ($x | length) > 0 then {serverErrors:$x} else {} end) + (if ($h | length) > 0 then {hot:$h} else {} end) + (if ($d | length) > 0 then {ddns:$d} else {} end)')") || res=""
 if [ -n "$res" ]; then mv -f "$STATE/log_off.next" "$STATE/log_off" 2>/dev/null; mv -f "$STATE/last_version.next" "$STATE/last_version" 2>/dev/null; echo "$until_s" > "$STATE/err_since"; echo "$dsize" > "$STATE/ddns_off"; fi
 
 # 공격 대책(대표 2026-11-21): 앱이 막은 주소를 방화벽에서도 버린다(국내 직접 접속일 때). 앱과 연결될 때만 고친다(연결 안 되면 그대로 둠)
@@ -394,7 +399,7 @@ fi
 
 # 올리기 요청은 1분을 기다리지 않게(대표 2026-11-20): 할 일이 없으면 이 차례가 끝나기 전(시작 50초까지) 5초마다 요청만 묻는다.
 # 같은 PC 안에서 오가는 짧은 확인이고, 요청이 없으면 앱은 아무것도 저장하지 않는다. 다음 차례와 겹치지 않게 50초에서 멈춘다
-while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ -z "$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$(jq -r '.rebootGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$SECONDS" -lt 50 ]; do
+while [ -z "$want" ] && [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ -z "$(jq -r '.modeTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ -z "$(jq -r '.rollbackTo // empty' <<<"${res:-null}" 2>/dev/null)" ] && [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$(jq -r '.rebootGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$(jq -r '.standbyGo // false' <<<"${res:-null}" 2>/dev/null)" != true ] && [ "$SECONDS" -lt 50 ]; do
   sleep 5
   res=$(post '{"poll":true}') || res=""
 done
@@ -435,6 +440,22 @@ if [ "$(jq -r '.vaultGo // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
     if [ "$(jq -r '.vaultStored // false' <<<"${vres:-null}" 2>/dev/null)" = true ]; then
       rm -f "$STATE/vault-result.json"; [ -f "$vrec" ] && shred -u "$vrec" 2>/dev/null; break
     fi
+    sleep 10
+  done
+  return 0
+fi
+
+# 사무실 대기 서버 '집 서버 준비'(대표 2026-12-21): 앱 설정 › 서버 › 대기 서버의 단추. Tailscale·복제 계정·복제 슬롯·보낼 열쇠를 만든다.
+# 데이터베이스를 멈추지 않는다(설정 다시 읽기만). Tailscale 로그인이 필요하면 로그인 주소를 상태로 알린다
+if [ "$(jq -r '.standbyGo // false' <<<"${res:-null}" 2>/dev/null)" = true ]; then
+  echo "$(TZ=Asia/Seoul date '+%F %R') 앱 설정에서 집 서버 준비" >> "$HOME/standby.log"
+  sstart=$(wc -l < "$HOME/standby.log")
+  timeout 600 bash "$DEPLOY/minipc/standby-primary.sh" prepare >> "$HOME/standby.log" 2>&1; rc=$?
+  sline=$(tail -n +$((sstart + 1)) "$HOME/standby.log" | grep -E '✔|✘' | tail -n 1 | sed -E 's/^[0-9-]+ [0-9:]+ //; s/^[✔✘] *//')
+  [ "$rc" = 124 ] && sline="시간이 너무 오래 걸려 멈췄습니다"
+  sb=$(bash "$DEPLOY/minipc/standby-primary.sh" status 2>/dev/null); jq -e 'type == "object"' <<<"$sb" >/dev/null 2>&1 || sb='{}'
+  for i in 1 2 3 4 5 6; do
+    post "$(jq -nc --argjson ok "$([ "$rc" = 0 ] && echo true || echo false)" --argjson login "$([ "$rc" = 2 ] && echo true || echo false)" --arg m "${sline:-끝남(코드 $rc)}" --argjson sb "$sb" '{standby:$sb, standbyResult:{ok:$ok,login:$login,message:$m}}')" >/dev/null && break
     sleep 10
   done
   return 0
