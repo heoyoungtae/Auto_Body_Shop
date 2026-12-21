@@ -102,19 +102,31 @@ export async function orderOvertimeAction(form: FormData) {
   const ok: string[] = [];
   const bad: string[] = [];
   const wait: string[] = [];
+  // 그 시각에 이미 있던 연장근무는 고침(대표 2026-12-21). 고친 사람·그대로인 사람을 알린다
+  const fixed: string[] = [];
+  const same: string[] = [];
+  const nameOf = async (id: string) => (await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, id)))[0]?.name ?? "?";
   for (const id of ids) {
     try {
       const doc = await orderOvertime(db, user, { userId: id, fromDate: s("fromDate"), fromTime: s("fromTime"), toTime: s("toTime"), reason: s("reason") });
+      if (doc.unchanged) {
+        same.push(await nameOf(id));
+        continue;
+      }
       ok.push(doc.id);
+      if (doc.replaced.length) fixed.push(await nameOf(id));
       if (!doc.done) wait.push(id);
     } catch (e) {
       const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, id));
       bad.push(`${u?.name ?? "?"}: ${userMessage(e)}`);
     }
   }
-  if (!ok.length) redirect(errorUrl(back, bad.join(" / ")));
+  const sameText = same.length ? ` ${same.join(", ")}: 같은 지시가 이미 있어 그대로 두었습니다.` : "";
+  if (!ok.length && !same.length) redirect(errorUrl(back, bad.join(" / ")));
+  if (!ok.length) redirect(noticeUrl(back, `${sameText.trim()}${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
   const waitText = wait.length ? ` ${wait.length}명은 대표 승인을 기다립니다(공장장 본인 연장 등).` : "";
-  redirect(noticeUrl(back, `${ok.length}명에게 연장근무를 지시했습니다. ${ok.length - wait.length}명은 바로 승인되었습니다.${waitText}${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
+  const fixText = fixed.length ? ` ${fixed.join(", ")}: 그 시각에 있던 연장근무를 새 지시로 고쳤습니다(원래 것은 취소).` : "";
+  redirect(noticeUrl(back, `${ok.length}명에게 연장근무를 지시했습니다. ${ok.length - wait.length}명은 바로 승인되었습니다.${fixText}${waitText}${sameText}${bad.length ? ` (못 보냄 — ${bad.join(" / ")})` : ""}`));
 }
 
 export async function answerOrderAction(form: FormData) {

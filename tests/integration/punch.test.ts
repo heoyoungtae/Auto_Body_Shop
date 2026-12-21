@@ -187,4 +187,23 @@ describe("연장근무 지시", () => {
     expect((await getDoc(db, past.id)).title).toContain("지시");
     expect((await getDoc(db, past.id)).data).not.toHaveProperty("after");
   });
+
+  it("그 시각에 이미 연장근무가 있으면 막지 않고 고친다(대표 2026-12-21)", async () => {
+    const a = await orderOvertime(db, pm(), { userId: ids.tech2, fromDate: "2026-11-12", fromTime: "18:30", toTime: "21:00", reason: "차량 납기 맞추기" }, at("10:00"));
+    expect((await getDoc(db, a.id)).status).toBe("confirmed");
+    // 같은 시각·사유면 그대로 둔다
+    const same = await orderOvertime(db, pm(), { userId: ids.tech2, fromDate: "2026-11-12", fromTime: "18:30", toTime: "21:00", reason: "차량 납기 맞추기" }, at("10:01"));
+    expect(same.unchanged).toBe(true);
+    expect(same.id).toBe(a.id);
+    // 겹치는 시각으로 다시 지시하면 새 지시로 고치고 원래 것은 취소
+    const b = await orderOvertime(db, pm(), { userId: ids.tech2, fromDate: "2026-11-12", fromTime: "18:30", toTime: "21:30", reason: "차량 납기 맞추기" }, at("10:02"));
+    expect(b.unchanged).toBe(false);
+    expect(b.replaced).toEqual([a.docNo]);
+    expect((await getDoc(db, b.id)).status).toBe("confirmed");
+    expect((await getDoc(db, b.id)).data).toMatchObject({ fromTime: "18:30", toTime: "21:30", hours: 3 });
+    expect((await getDoc(db, a.id)).status).toBe("cancelled");
+    // 다시 고쳐도 막히지 않는다
+    const c = await orderOvertime(db, pm(), { userId: ids.tech2, fromDate: "2026-11-12", fromTime: "19:00", toTime: "20:00", reason: "줄임" }, at("10:03"));
+    expect(c.replaced).toEqual([b.docNo]);
+  });
 });

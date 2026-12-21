@@ -69,8 +69,8 @@ async function prepareLeave(
   now: Date,
   /** 관리자 수정: 지난 날짜·사후 기간 제한 없이(1년 안), 확정된 정정이 있어도 새 정정으로 덮음 */
   manager = false,
-  /** 고치는 중인 원래 문서(겹침 검사에서 뺌, 대표 2026-12-20 근태 신청 고치기) */
-  skipId?: string,
+  /** 고치는 중인 원래 문서(겹침 검사에서 뺌, 대표 2026-12-20 근태 신청 고치기). 여럿이면 배열 */
+  skipId?: string | readonly string[],
 ): Promise<{ data: LeaveData; title: string }> {
   if (!isLeaveKind(input.leaveKind)) throw new LeaveError("근태 종류를 골라 주세요");
   const k = LEAVE_KINDS[input.leaveKind];
@@ -124,7 +124,8 @@ async function prepareLeave(
     toTime = input.toTime;
   }
 
-  const mine = (await liveLeaves(db, userId)).filter((r) => r.doc.id !== skipId);
+  const skips = skipId == null ? [] : typeof skipId === "string" ? [skipId] : skipId;
+  const mine = (await liveLeaves(db, userId)).filter((r) => !skips.includes(r.doc.id));
   // 만들기만 되고 결재에 못 올라간 문서(예전 올리기 오류)는 그 문서에서 올리거나 버리게 알려 준다
   const stuck = (d: DocRow) => (d.status === "draft" && !(d.data as LeaveData).orderedBy ? ". 아직 결재에 올리지 못한 문서입니다. 그 문서를 열어 '올리기' 또는 '버리기'를 누르세요" : "");
   // 같은 날 겹치는 휴가(하루·반나절)
@@ -226,7 +227,7 @@ export async function managerEditDay(
  * 결재 중이면 반려, 작성 중·반려면 버림, 확정이면 취소 문서를 올린다. 확정된 근태 취소는 이미 들어간 값을 바꾸는 것이라
  * 대표가 하면 바로, 공장장이 하면 대표 승인(연장은 공장장도 바로 — 지시 권한과 같음). 직원에게 알린다
  */
-export async function removeLeave(db: Db, actor: Actor, docId: string, reason: string, now = new Date()): Promise<{ done: boolean; needOwner: boolean; doc: DocRow }> {
+export async function removeLeave(db: Db, actor: Actor, docId: string, reason: string, now = new Date(), /** 직원 알림 안 보냄(고치기에서 새 문서 알림이 대신함) */ quiet = false): Promise<{ done: boolean; needOwner: boolean; doc: DocRow }> {
   if (!can(actor, "leave.approve")) throw new LeaveError("근태 지우기는 공장장·대표가 합니다");
   const { getDoc, requestCancel } = await import("@/modules/approval/service");
   const doc = await getDoc(db, docId);
@@ -234,7 +235,7 @@ export async function removeLeave(db: Db, actor: Actor, docId: string, reason: s
   if (!reason.trim()) throw new LeaveError("사유를 적어 주세요");
   const d = doc.data as LeaveData;
   const [me] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id));
-  const tell = (t: string) => (doc.drafterId && doc.drafterId !== actor.id ? notifyUser(db, doc.drafterId, `근태 ${t}: ${leaveSummary(d)} — ${me?.name ?? ""}. 사유: ${reason.trim()}`, `att-del-${doc.id}`, "/attendance") : Promise.resolve());
+  const tell = (t: string) => (!quiet && doc.drafterId && doc.drafterId !== actor.id ? notifyUser(db, doc.drafterId, `근태 ${t}: ${leaveSummary(d)} — ${me?.name ?? ""}. 사유: ${reason.trim()}`, `att-del-${doc.id}`, "/attendance") : Promise.resolve());
   const isOwner = actor.roles.includes("owner");
   if (doc.status === "draft" || doc.status === "rejected") {
     const r = await withdrawAndDiscard(db, doc.id, doc.drafterId ?? actor.id, now);
@@ -251,7 +252,8 @@ export async function removeLeave(db: Db, actor: Actor, docId: string, reason: s
     return { done: true, needOwner: false, doc: r };
   }
   if (doc.status !== "confirmed" && doc.status !== "checked") throw new LeaveError("이미 취소되었거나 버린 문서입니다");
-  const c = await requestCancel(db, doc.id, actor.id, reason.trim(), now);
+  // 연장 취소는 지시와 같이 직원 이름으로 올리고 지운 사람이 승인한다(공장장 이름으로 올리면 결재선이 대표로 가서 안 지워짐, 2026-12-21)
+  const c = await requestCancel(db, doc.id, d.leaveKind === "overtime" && doc.drafterId ? doc.drafterId : actor.id, reason.trim(), now);
   if (!isOwner && d.leaveKind !== "overtime") {
     await notifyRole(db, "owner", `근태 지우기 승인 요청: ${leaveSummary(d)} — ${me?.name ?? ""}. 사유: ${reason.trim()}`, `att-del-owner-${c.id}`, `/approvals/${c.id}`);
     return { done: false, needOwner: true, doc: c };
@@ -315,8 +317,18 @@ export async function orderOvertime(
   now = new Date(),
 ) {
   if (!can(actor, "leave.approve")) throw new LeaveError("연장근무 지시는 공장장·대표가 합니다");
+  // 그 시각에 이미 연장근무(지시·신청)가 있으면 막지 않고 고친다(대표 2026-12-21 "이미 있으면 고치기 적용한다").
+  // 새 지시를 넣고 겹친 원래 것은 취소한다(근태 신청 ✎ 고치기와 같은 방식). 시각·사유가 같으면 그대로 둔다
+  const s0 = hm(input.fromTime);
+  const e0 = hm(input.toTime);
+  const olds =
+    s0 != null && e0 != null && e0 > s0
+      ? (await liveLeaves(db, input.userId)).filter(({ data }) => data.leaveKind === "overtime" && data.fromDate === input.fromDate && overlap({ from: s0, to: e0 }, { from: hm(data.fromTime) ?? 0, to: hm(data.toTime) ?? 0 }) > 0)
+      : [];
+  const same = olds.find(({ doc, data }) => olds.length === 1 && data.fromTime === input.fromTime && data.toTime === input.toTime && data.reason === input.reason.trim() && DONE_STATUS.includes(doc.status));
+  if (same) return { ...same.doc, done: true, unchanged: true, replaced: [] as string[] };
   // 지난 시각도 지시할 수 있다(대표 2026-12-20 "바꿔라"): 이미 일한 시간을 공장장·대표가 지시로 넣음. 관리자 수정과 같이 1년 안
-  const { data } = await prepareLeave(db, input.userId, { ...input, leaveKind: "overtime", toDate: "" }, now, true);
+  const { data } = await prepareLeave(db, input.userId, { ...input, leaveKind: "overtime", toDate: "" }, now, true, olds.map((o) => o.doc.id));
   delete data.after;
   const [me, who] = await Promise.all([
     db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, actor.id)).then((r) => r[0]),
@@ -327,8 +339,15 @@ export async function orderOvertime(
   const doc = await createDraft(db, { formCode: LEAVE_FORM, title, data: d, drafterId: input.userId }, now);
   const done = await confirmOrder(db, doc, d, actor.roles, now);
   // 본인에게 지시하면 알림은 보내지 않는다. 공장장 본인 연장은 결재선대로 대표 승인을 기다린다(대표 본인은 바로 승인)
-  if (input.userId !== actor.id) await notifyUser(db, input.userId, `연장근무 지시: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}`, `ot-order-${doc.id}`, "/attendance");
-  return { ...doc, done };
+  // 겹친 원래 연장근무는 취소한다(연장은 공장장도 바로 취소 — removeLeave). 직원 알림은 아래 한 번만
+  const replaced: string[] = [];
+  for (const o of olds) {
+    await removeLeave(db, actor, o.doc.id, `고침 → ${doc.docNo}`, now, true);
+    replaced.push(o.doc.docNo ?? "");
+  }
+  const fix = replaced.length ? ` — 원래 ${replaced.join(", ")} 고침` : "";
+  if (input.userId !== actor.id) await notifyUser(db, input.userId, `연장근무 지시${replaced.length ? " 고침" : ""}: ${leaveSummary(d)} (${d.orderedByName})${done ? "" : " — 결재 중"}${fix}`, `ot-order-${doc.id}`, "/attendance");
+  return { ...doc, done, unchanged: false, replaced };
 }
 
 /** 예전 방식(직원 동의)으로 '동의 대기'에 남은 지시를 승인한다(대표 2026-12-19). 승인한 수 */
