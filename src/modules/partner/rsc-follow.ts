@@ -248,6 +248,12 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     await db.delete(workStep).where(eq(workStep.id, id));
     changed.push({ drop: `${s.part} ${s.process}` });
   }
+  // 관제에 없는 부품 칸(견적 승인 때 저절로 시작, 도착 전): 지우지 않고 앱만 칸으로(관제로 안 보냄, 태블릿에서 우리 앱에만 끝 기록. 대표 2026-12-21)
+  for (const id of plan.parks) {
+    const s = steps.find((x) => x.id === id)!;
+    await db.update(workStep).set({ rscLocal: true }).where(eq(workStep.id, id));
+    changed.push({ local: `${s.part} ${s.process}` });
+  }
   const mode = basisMode(o, { spDone: await spDoneOf(db, car.roId), woDone: car.status === "done" });
   const fixes: { cell: { id: string; part: string | null; process: string; assignee: string | null }; u: (typeof ups)[number]; act: FixAct; ours: boolean }[] = [];
   for (const u of ups) {

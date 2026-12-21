@@ -526,6 +526,7 @@ const rDoing = (t: RscTaskLite) => !rDone(t) && (byClaim(t) ? !!t.claimed : !!t.
  * 관제 → 우리 파츠×작업 칸(1:1, 시간 나누기 추정 없음).
  * - 관제 칸마다 같은 (파츠, 작업) 우리 칸을 채우고, 없으면 새 칸(id=null)으로 더한다.
  * - 관제가 출고 때 저절로 완료한 칸(작업자 없음)은 auto=true(평가에서 뺌).
+ * - parks: 관제에 없는 부품 칸(견적 승인 때 저절로 시작, 도착 전)은 지우지 않고 앱만 칸으로.
  * - drops: 관제에 없는 우리 파츠 칸(시작 전)은 관제가 원본이라 뺀다(관제에 작업이 하나도 없으면 건드리지 않음). 견적에 이름이 적힌 칸은 부르는 쪽이 앱만 칸으로 남긴다.
  * - 차 단위 칸(외주·보정): 관제 작업이 모두 끝나면 함께 끝(작업자 없음). 재작업은 건드리지 않는다.
  */
@@ -564,13 +565,16 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
   }
   const known = tasks.some((t) => RSC_TASK_KEY[t.name]);
   const drops = known ? cells.filter((c) => c.part && isPartTask(c.process) && !used.has(c.id) && !c.startedAt && !c.endedAt).map((c) => c.id) : [];
+  // 관제에 없는 부품 칸(도착 전): 부품 칸은 견적 승인 때 저절로 시작하므로(대표 2026-12-19) 시작했어도 손대지 않은 칸이다.
+  // 지우지 않고 앱만 칸으로 둔다(대표 2026-12-21 266소4055 "관제에 없는데 왜 앱에만으로 분류가 안 되었나" → 짝도 앱만 표시도 없어 태블릿에서 못 누름)
+  const parks = known ? cells.filter((c) => c.part && c.process === "parts" && !used.has(c.id) && c.rscTaskId == null && !c.rscLocal && c.startedAt && !c.endedAt).map((c) => c.id) : [];
   const allDone = known && tasks.filter((t) => RSC_TASK_KEY[t.name]).every(rDone);
   const lastEnd = tasks.map((t) => t.completedAt?.getTime() ?? 0).reduce((a, b) => Math.max(a, b), 0);
   if (allDone && lastEnd)
     for (const c of cells.filter((x) => !x.part && (x.process === "outsource" || x.process === "calibrate") && !x.endedAt))
       ups.push({ id: c.id, part: null, process: c.process as Process, rsc: "관제 작업 모두 끝", start: c.startedAt ?? new Date(lastEnd), end: new Date(lastEnd), worker: null, auto: true, minutes: 0 });
   // 앱만 칸은 실제 작업이라 관제가 끝나도 저절로 끝내지 않는다(대표 2026-12-14). 남으면 상품화 완료 창에서 알림
-  return { ups, drops, links };
+  return { ups, drops, links, parks };
 }
 
 /**
