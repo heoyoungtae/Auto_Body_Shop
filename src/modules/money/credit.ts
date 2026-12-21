@@ -47,6 +47,9 @@ export type CreditLine = {
   deliveredAt: string;
   totalWon: number;
   supplyWon: number;
+  /** 부품비(정비명세서 partsWon). 공임 = 공급가액 - 부품비(대표 2026-12-21 "부품비와 공임을 공급가액 앞에") */
+  partsWon: number;
+  laborWon: number;
   vatWon: number;
   paid: number;
   remain: number;
@@ -92,6 +95,8 @@ export async function creditLines(db: Db, customerId?: string): Promise<(CreditL
       deliveredAt: st.deliveredAt ? seoulDateTime(st.deliveredAt) : `${deliveredOn} 00:00`,
       totalWon: st.totalWon,
       supplyWon: st.totalWon - st.vatWon,
+      partsWon: st.partsWon,
+      laborWon: st.totalWon - st.vatWon - st.partsWon,
       vatWon: st.vatWon,
       paid,
       remain: st.totalWon - paid,
