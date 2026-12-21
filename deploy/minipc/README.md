@@ -396,10 +396,10 @@ ssh abs@192.168.77.10
 
 전환은 **standby 주소**(예: `standby.jmotors.co.kr`) 한 곳에서 합니다. 이 주소는 사무실 대기 서버에 늘 붙어 있는 따로 된 클라우드플레어 터널로 열리므로, 집이 멈춰도 휴대폰으로 들어갈 수 있습니다.
 
-1. 클라우드플레어(dash.cloudflare.com) › **Zero Trust** › 네트워크 › **Tunnels** › **터널 만들기** › Cloudflared › 이름 `abs-standby`.
-2. 설치 화면의 명령(`cloudflared service install eyJ…`)을 통째로 복사합니다(어느 운영체제 칸이든 같음). 설치 명령은 치지 않습니다.
-3. 다음 › **공개 호스트 이름**: 하위 도메인 `standby`, 도메인 `jmotors.co.kr`, 서비스 유형 **HTTP**, URL `localhost:8088` › 저장.
-4. 앱 **설정 › 서버 › 사무실 대기 서버** 의 **standby 주소 터널 토큰** 칸에 2의 명령을 붙여 넣고, 앱 비밀번호를 넣어 저장합니다. 몇 분 안에 대기 서버가 받아 붙고, 같은 칸의 standby 주소 줄에서 '아직 붙지 않음' 글이 사라집니다.
+1. 클라우드플레어(dash.cloudflare.com) › **Networking › Tunnels** › **Create a tunnel** › 이름 `abs-standby` › **Create Tunnel**.
+2. 운영체제 칸은 아무거나 고르고, 나오는 설치 명령(`cloudflared service install eyJ…`)을 통째로 복사합니다. 설치 명령은 치지 않습니다.
+3. 앱 **설정 › 서버 › 사무실 대기 서버** 의 **standby 주소 터널 토큰** 칸에 2의 명령을 붙여 넣고, 앱 비밀번호를 넣어 저장합니다. 몇 분 안에 대기 서버가 받아 붙으면 클라우드플레어 화면이 연결됨으로 바뀝니다 › **Continue**.
+4. 터널 `abs-standby` › **Routes** 탭 › **Add route** › **Published application**: Subdomain `standby`, Domain `jmotors.co.kr`, Service URL `http://localhost:8088` › **Add route**. 앱의 standby 주소 줄에서 '아직 붙지 않음' 글이 사라집니다.
 5. 휴대폰으로 standby 주소를 열어 로그인 칸만 보이면 끝입니다.
 
 ### 12-7. 사무실 PC 확인 창(한 번, 1분)
