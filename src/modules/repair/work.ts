@@ -29,7 +29,7 @@ import {
   subProcs,
   type CellDraft,
 } from "./parts-task";
-import { lineKeys, loadPartsTask, refreshCellStats } from "./parts-task-store";
+import { lineKeys, loadPartsTask, pairPlan, refreshCellStats, woPlan } from "./parts-task-store";
 import { rolesOf, usersWithRole } from "@/modules/approval/line";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -83,6 +83,7 @@ import {
   splitMinutes,
   STEP_GROUPS,
   type GroupKey,
+  type Process,
   type StepDraft,
 } from "./work-rules";
 import { noteAppPhoto } from "./photo-meta";
@@ -305,11 +306,26 @@ export async function rebaseWorkOrder(
       .where(eq(repairOrder.id, roId));
     const drafts: (StepDraft & { part?: string | null })[] =
       w.mode === "parts" ? await cellsFor(db, await withStd(db, fresh)) : buildSteps(await withStd(db, fresh));
+    let seq = Math.max(0, ...left.map((s) => s.seq));
+    // 테크베이 차(관제와 이어진 칸이 있음): 공정 칸 확인·관제 맞추기와 같은 계획으로 새 줄의 칸을 찾는다(대표 2026-12-22 07구0708
+    // "이어 붙이려면 근거가 있어야": 이름만 같은 다른 기타 부품 관제 칸에 앰블럼 줄을 붙여 탈거·장착 칸이 안 생김). 차 단위 칸(외주·보정)은 예전대로
+    const byPlan = w.mode === "parts" && left.some((x) => x.rscTaskId != null) ? await rebaseByPlan(db, w.id, roId, estimateId, left, fresh, drafts) : null;
+    if (byPlan) {
+      for (const a of byPlan.attach)
+        await db.update(workStep).set({ lineIds: [...a.step.lineIds.filter((x) => !a.lineIds.includes(x)), ...a.lineIds], stdMinutes: a.step.stdMinutes + a.minutes }).where(eq(workStep.id, a.step.id));
+      for (const c of fillWorkplaces(byPlan.make, await workplaceState(db, r?.branchId))) {
+        const [row] = await db
+          .insert(workStep)
+          .values({ workOrderId: w.id, seq: ++seq, process: c.process, part: c.part, lineIds: c.lineIds, stdMinutes: c.stdMinutes, workplaceId: c.workplaceId, rscLocal: true })
+          .returning({ id: workStep.id });
+        added.push(c.process);
+        addedRows.push({ id: row.id, process: c.process, stdMinutes: c.stdMinutes });
+      }
+    }
     const want = fillWorkplaces(
-      drafts.filter((s) => s.lineIds.length),
+      drafts.filter((s) => s.lineIds.length && (!byPlan || !s.part)),
       await workplaceState(db, r?.branchId),
     );
-    let seq = Math.max(0, ...left.map((s) => s.seq));
     for (const s of want) {
       const same =
         left.find(
@@ -2390,6 +2406,45 @@ export async function fixDetachCells(
 
 type CellRow = { id: string; part: string | null; process: string; startedAt: Date | null; endedAt: Date | null; lineIds: string[]; stdMinutes: number };
 /** 떼어 놓은 채인 파츠의 끝난 탈거 칸: 탈거는 끝났고 그 파츠 장착은 아직 안 끝남 */
+/**
+ * 변경 견적 잇기(테크베이 차): 새 승인 견적 전체 계획(woPlan)을 지금 칸에 맞대(pairPlan, 공정 칸 확인과 같은 짝짓기),
+ * 새 줄이 든 계획 칸마다 맡은 칸에 줄을 붙이고, 맡은 칸이 없거나 이미 끝났으면 앱에만 칸을 새로 만든다.
+ * 끝난 탈거는 그 파츠 장착이 아직이면(떼어 놓은 채) 그 칸에 붙인다(대표 2026-12-16 252오7071). 계획을 못 만들면 null(예전 방식)
+ */
+async function rebaseByPlan(
+  db: Db,
+  woId: string,
+  roId: string,
+  estimateId: string,
+  left: (typeof workStep.$inferSelect)[],
+  fresh: { id: string }[],
+  drafts: (StepDraft & { part?: string | null })[],
+) {
+  const plan = await woPlan(db, { id: woId, ro: roId, est: estimateId }, await loadPartsTask(db), left);
+  // 관제 칸의 관제 파츠를 하나라도 모르면(관제 기록이 아직 없음) 계획이 관제 파츠를 빠뜨리므로 예전 방식으로
+  if (!plan || left.some((s) => s.rscTaskId != null && !plan.partOfTask.has(s.rscTaskId))) return null;
+  const freshIds = new Set(fresh.map((l) => l.id));
+  const { pairs } = pairPlan(plan, left);
+  // 새 줄 몫 표준 시간: 새 줄만으로 만든 칸(drafts)의 같은 작업 시간을 줄 수로 나눠 붙인다
+  const minutes = (process: string, ids: string[]) =>
+    Math.round(drafts.filter((d) => d.process === process).reduce((a, d) => a + (d.lineIds.length ? (d.stdMinutes * d.lineIds.filter((x) => ids.includes(x)).length) / d.lineIds.length : 0), 0));
+  const attach: { step: (typeof left)[number]; lineIds: string[]; minutes: number }[] = [];
+  const make: { process: Process; part: string | null; lineIds: string[]; stdMinutes: number }[] = [];
+  for (const p of pairs) {
+    const ids = p.cell.lineIds.filter((x) => freshIds.has(x));
+    if (!ids.length) continue;
+    const st = p.step;
+    const stillOff =
+      st?.endedAt && st.process === "detach" && pairs.some((q) => q.cell.process === "assemble" && q.cell.rscPart === p.cell.rscPart && q.cell.part === p.cell.part && q.step && !q.step.endedAt);
+    if (st && (!st.endedAt || stillOff)) {
+      const a = attach.find((x) => x.step.id === st.id);
+      if (a) a.lineIds.push(...ids.filter((x) => !a.lineIds.includes(x)));
+      else attach.push({ step: st, lineIds: ids, minutes: minutes(p.cell.process, ids) });
+    } else make.push({ process: p.cell.process as Process, part: p.cell.part, lineIds: st ? ids : p.cell.lineIds, stdMinutes: st ? minutes(p.cell.process, ids) : p.cell.stdMinutes });
+  }
+  return { attach, make };
+}
+
 export function partStillOff<T extends CellRow>(cells: T[], part: string): T | undefined {
   const mine = cells.filter((x) => x.part === part);
   if (mine.some((x) => x.process === "assemble" && x.endedAt)) return undefined;

@@ -509,7 +509,7 @@ export function learn(samples: LearnSample[], taskShare = 50, partShare = 60, no
 /** 관제 상세(필요한 것만) */
 export type RscTaskLite = { id: number; partId?: number; partName: string; name: string; status: string; startedAt: Date | null; workStartedAt: Date | null; completedAt: Date | null; /** 관제가 '누가 잡았나'를 알려 줬는지(칸이 없던 옛 응답·기록 소급이면 false) */ claimKnown?: boolean; /** 지금 잡은 사람이 있는지 */ claimed?: boolean; /** 지금 잡은 사람 이름 */ claimedBy?: string | null };
 export type RscEventLite = { taskId: number; event: string; worker: string | null; auto: boolean; at: Date };
-export type CellLite = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null; /** 짝지은 관제 작업 번호(대표 2026-12-06) */ rscTaskId?: number | null; /** 앱만 칸(관제에 없음, 대표 2026-12-14) */ rscLocal?: boolean };
+export type CellLite = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null; /** 짝지은 관제 작업 번호(대표 2026-12-06) */ rscTaskId?: number | null; /** 앱만 칸(관제에 없음, 대표 2026-12-14) */ rscLocal?: boolean; /** 칸의 견적 줄(요청 확인용) */ lineIds?: string[] };
 export type CellUpdate = { id: string | null; part: string | null; process: Process; rsc: string; start?: Date; end?: Date; worker: string | null; auto: boolean; minutes?: number; /** 관제 작업 번호 */ taskId?: number; /** 관제 파츠 번호 */ partId?: number; /** 관제가 잡은 사람을 알려 줌 → 담당을 지금 잡은 사람으로 따라간다(대표 2026-12-11) */ follow?: boolean; /** 관제에선 아무도 안 잡은 대기 → 우리 칸의 작업 중·담당을 비운다(대표 2026-12-11) */ reset?: boolean };
 
 const rDone = (t: RscTaskLite) => !!t.completedAt || t.status === "완료";
@@ -530,7 +530,18 @@ const rDoing = (t: RscTaskLite) => !rDone(t) && (byClaim(t) ? !!t.claimed : !!t.
  * - drops: 관제에 없는 우리 파츠 칸(시작 전)은 관제가 원본이라 뺀다(관제에 작업이 하나도 없으면 건드리지 않음). 견적에 이름이 적힌 칸은 부르는 쪽이 앱만 칸으로 남긴다.
  * - 차 단위 칸(외주·보정): 관제 작업이 모두 끝나면 함께 끝(작업자 없음). 재작업은 건드리지 않는다.
  */
-export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events: RscEventLite[]) {
+/**
+ * reqLines = 관제 파츠마다 그 파츠가 맡은 요청(요N)의 견적 줄. 주면 앱에만 칸은 이름만으로 관제 작업과 짝짓지 않는다
+ * (대표 2026-12-22 "관제가 기타 부품 작업을 새로 만들더라도 요청 항목 연결을 확인, 같은 요청이면 합치고 다르면 새로"):
+ * 그 관제 파츠의 요청 줄이 칸의 줄과 겹칠 때만 합친다. 요청 없는 관제 파츠는 기타 부품이면 합치지 않고, 딸린 파츠(범퍼 떼기 등)는 예전처럼 이름으로
+ */
+export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events: RscEventLite[], reqLines?: ReadonlyMap<number, readonly string[]>) {
+  const reqOk = (x: CellLite, t: RscTaskLite) => {
+    if (!reqLines || !x.rscLocal) return true;
+    const ls = t.partId != null ? reqLines.get(t.partId) : undefined;
+    if (!ls?.length) return !NAMED_BY_LINE.includes(t.partName);
+    return (x.lineIds ?? []).some((id) => ls.includes(id));
+  };
   const ups: CellUpdate[] = [];
   /** 이번에 처음 짝지은 칸 → 관제 작업 번호(저장해 두고 다음부터 번호로 따라간다) */
   const links: { cellId: string; taskId: number }[] = [];
@@ -545,7 +556,7 @@ export function planFollowParts(cells: CellLite[], tasks: RscTaskLite[], events:
     const p = RSC_TASK_KEY[t.name];
     if (!p) continue;
     // 한 번 짝지은 칸은 관제 작업 번호로, 처음에는 파츠 이름·작업으로(대표 2026-12-06 번호 사슬)
-    const c = cells.find((x) => !used.has(x.id) && x.rscTaskId === t.id) ?? cells.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === p && x.part === t.partName);
+    const c = cells.find((x) => !used.has(x.id) && x.rscTaskId === t.id) ?? cells.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === p && x.part === t.partName && reqOk(x, t));
     if (c) used.add(c.id);
     const claim = byClaim(t);
     // 잡은 사람으로 따지는 작업은 started_at('할 수 있게 된 때')을 작업 중 시작으로 쓰지 않는다
