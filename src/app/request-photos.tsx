@@ -1,5 +1,5 @@
 "use client";
-// 상품화 작업 요청서의 요청 사진(대표 2026-12-16): 요청 줄마다 작은 사진, 누르면 창에서 크게(휠·두 손가락 확대, ◀ ▶).
+// 상품화 작업 요청서의 요청 사진(대표 2026-12-16): 요청 줄마다 작은 사진(12-22 여러 칸·36px), 누르면 창에서 크게(휠·두 손가락 확대, ◀ ▶).
 // 사진 아래 검은 띠의 글(위치·손상·크기·개수)은 상품화가 사진에 박아 보낸 것이라 그대로 보인다.
 import { useRef, useState } from "react";
 import { PhotoViewer, type Shot } from "./_photo-viewer";
@@ -38,11 +38,15 @@ export function RequestPhotos({
   if (!groups.length) return null;
   return (
     <>
-      <ul className="space-y-1.5 text-sm">
+      {/* 대표 2026-12-22 "정리정돈·썸네일 더 줄여도": 요청 줄을 여러 칸(넓으면 2~3열)으로, 이름은 두 줄까지, 작은 사진 36px */}
+      <ul className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))]">
         {groups.map((g, gi) => (
-          <li key={gi} className="flex flex-wrap items-center gap-1.5">
+          <li
+            key={gi}
+            className="flex min-w-0 items-center gap-1 border-b border-[var(--line)] py-0.5 last:border-b-0"
+          >
             <span
-              className="min-w-0 basis-full truncate sm:basis-auto sm:max-w-[45%]"
+              className="line-clamp-2 min-w-0 flex-1 break-keep leading-tight"
               title={label(gi)}
             >
               {label(gi)}
@@ -53,10 +57,10 @@ export function RequestPhotos({
                 type="button"
                 onClick={() => open(starts[gi] + i)}
                 title="눌러서 크게 보기"
-                className="relative size-14 shrink-0 overflow-hidden rounded border border-[var(--line)]"
+                className="relative size-9 shrink-0 overflow-hidden rounded border border-[var(--line)]"
               >
                 {s.video ? (
-                  <span className="flex size-full items-center justify-center bg-black text-white">
+                  <span className="flex size-full items-center justify-center bg-black text-xs text-white">
                     ▶
                   </span>
                 ) : (
