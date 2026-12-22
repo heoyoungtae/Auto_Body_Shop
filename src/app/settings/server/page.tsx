@@ -541,8 +541,16 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
               )}
               {standby.agent?.ready && (
                 <>
-                  <div className="space-y-1 border-t border-[var(--border)] pt-3">
-                    <p className="font-semibold">전환</p>
+                  {/* 전환·토큰은 처음 접어 둔다(대표 2026-12-22). 접힌 줄에 지금 값만 */}
+                  <details className="border-t border-[var(--line)] pt-3">
+                    <summary className="cursor-pointer">
+                      <span className="font-medium">전환</span>{" "}
+                      <span className="text-[var(--muted)]">
+                        {sbHost || "192.168.77.10:8088"} · 확인 {standby.probeSec}초·끊김 {standby.downSec}초 · 공장장 전환 {standby.managerSwitch ? "켜짐" : "꺼짐"} · 바꾸려면 누르세요
+                      </span>
+                    </summary>
+                    <div className="mt-2 space-y-3">
+                  <div className="space-y-1">
                     {sbHost ? (
                       <p>
                         전환은 대기 서버 화면에서만 합니다:{" "}
@@ -570,8 +578,17 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                     </span>
                     <SubmitButton variant="secondary">{standby.managerSwitch ? "끄기" : "켜기"}</SubmitButton>
                   </form>
-                  <form action={submitStandbyTunnelAction} className="space-y-2 border-t border-[var(--border)] pt-3">
-                    <p className="font-semibold">standby 주소 터널 토큰</p>
+                    </div>
+                  </details>
+                  <details className="border-t border-[var(--line)] pt-3">
+                    <summary className="cursor-pointer">
+                      <span className="font-medium">standby 주소 터널 토큰</span>{" "}
+                      <span className="text-[var(--muted)]">
+                        {standby.agent.sync?.standby?.otunnel === "on" ? "붙음" : standby.agent.sync?.standby?.otunnel === "off" ? "아직 붙지 않음" : "넣지 않음"}
+                        {standby.tunnelResult?.ok ? ` · …${standby.tunnelResult.last4}` : ""} · 바꾸려면 누르세요
+                      </span>
+                    </summary>
+                  <form action={submitStandbyTunnelAction} className="mt-2 space-y-2">
                     {standby.tunnelPending && <p className="rounded-md bg-[var(--surface-2)] px-3 py-2" aria-live="polite">넣음(…{standby.tunnelPending.last4}): 서버가 1분 안에 가져갑니다.</p>}
                     {standby.tunnelResult && !standby.tunnelPending && (
                       <p>
@@ -583,6 +600,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                     <TextField help="server.standbyTunnelToken" name="token" required autoComplete="off" />
                     <SubmitButton variant="secondary">토큰 넣기</SubmitButton>
                   </form>
+                  </details>
                 </>
               )}
             </div>
