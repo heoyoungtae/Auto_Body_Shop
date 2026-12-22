@@ -202,9 +202,14 @@ watch)
   envf=$(readlink -f .env); envd=$(dirname "$envf")
   Q="$STATE/standby-watch.queue"; W="$STATE/standby-watch.json"
   : > "$Q"
+  # 큐 파일은 inotifywait 가 연 채로 계속 덧붙인다. 옮기거나 새로 만들면 inotifywait 는 지워진 옛 파일에 쓰게 되어
+  # 첫 묶음 뒤로 새 파일을 하나도 못 보낸다(2026-12-22 '마지막으로 보낸 것'이 멈춘 까닭). 그래서 파일은 그대로 두고 읽은 곳(off)만 앞으로 옮긴다
+  off=0
+  qsize() { stat -c %s "$Q" 2>/dev/null || echo 0; }
+  me=$(stat -c %Y "$0" 2>/dev/null)
   sent=0; sentAt=""; err=""
-  wout() { jq -nc --arg at "$(date -u +%FT%TZ)" --arg sentAt "$sentAt" --argjson sent "$sent" --argjson pending "$(sort -u "$Q" 2>/dev/null | grep -c .)" --arg err "$err" \
-    '{at:$at, sentAt:$sentAt, sent:$sent, pending:$pending, err:$err}' > "$W"; }
+  wout() { jq -nc --arg at "$(date -u +%FT%TZ)" --arg sentAt "$sentAt" --argjson sent "$sent" --argjson pending "$(tail -c +$((off + 1)) "$Q" 2>/dev/null | sort -u | grep -c .)" --arg err "$err" \
+    '{at:$at, sentAt:$sentAt, sent:$sent, pending:$pending, err:$err, gen:2}' > "$W"; }
   inotifywait -m -r -q -e close_write,moved_to --format '%w%f' "$src" "$envd" >> "$Q" 2>/dev/null &
   ipid=$!
   trap 'kill $ipid 2>/dev/null' EXIT
@@ -214,13 +219,18 @@ watch)
   while kill -0 "$ipid" 2>/dev/null; do
     sleep 3
     # 1분마다 살아 있음을 적는다(앱이 '바로 보내기 켜짐'을 안다)
-    if [ ! -s "$Q" ]; then [ $((SECONDS - last)) -ge 60 ] && { wout; last=$SECONDS; }; continue; fi
+    # 새 버전이 올라오면(이 스크립트가 바뀜) 멈춘다. agent 가 1분 안에 새 것으로 다시 띄운다
+    [ "$(stat -c %Y "$0" 2>/dev/null)" = "$me" ] || break
+    if [ "$(qsize)" -le "$off" ]; then [ $((SECONDS - last)) -ge 60 ] && { wout; last=$SECONDS; }; continue; fi
     sleep 2   # 한꺼번에 올라오는 파일을 묶는다
     # 5분 차례(sync)가 도는 중이면 기다린다(같은 곳에 동시에 쓰지 않게). 큐는 그대로 둔다
     exec 8>/run/abs-standby-sync.lock
     flock -n 8 || { wout; continue; }
     batch=$(mktemp /run/abs-standby-batch.XXXXXX)
-    mv -f "$Q" "$batch"; : >> "$Q"
+    # 끝까지 다 쓴 줄만 가져간다(쓰는 중인 마지막 줄은 다음 차례에)
+    tail -c +$((off + 1)) "$Q" > "$batch.raw"
+    head -n "$(wc -l < "$batch.raw")" "$batch.raw" > "$batch"; rm -f "$batch.raw"
+    off=$((off + $(wc -c < "$batch")))
     p=$(peer); SIP=$(jq -r '.TailscaleIPs[0] // ""' <<<"${p:-null}" 2>/dev/null)
     err=""
     if [ -z "$SIP" ] || [ "$(jq -r '.Online' <<<"$p")" != true ]; then
