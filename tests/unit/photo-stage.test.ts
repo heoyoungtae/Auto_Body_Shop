@@ -217,4 +217,15 @@ describe("stageAt 올린 사람 칸 먼저", () => {
     // 어제 끝낸 자기 탈거는 '바로 앞'이 아님 → 지금처럼 앞에 끝난 작업(샌딩)
     expect(stageAt(T("09:50"), steps, 0, ["기타 부품"], { by: ["kim"], after: 60 })).toEqual({ stage: "putty", stepId: "s2" });
   });
+  it("시작·끝을 같이 누른 자기 칸도 올린 사람 칸으로 씀(123나2239 장착 11:39~11:39·사진 11:39)", () => {
+    const D2 = (s: string) => new Date(`2026-12-17T${s}:00+09:00`);
+    const all: StepSpan[] = [
+      { id: "pt", process: "paint", part: "차체", startedAt: D2("09:07"), endedAt: D2("10:19"), who: ["choi"] },
+      { id: "as", process: "assemble", part: "차체", startedAt: D2("11:39"), endedAt: D2("11:39"), who: ["kim"] },
+    ];
+    const tr = trustSpans(all, 3).spans;
+    expect(tr.map((s) => s.id)).toEqual(["pt"]);
+    expect(stageAt(D2("11:39"), tr, 15, ["차체"], { allDone: true }).stage).toBe("paint");
+    expect(stageAt(D2("11:39"), tr, 15, ["차체"], { allDone: true, by: ["kim"], after: 60, mine: all })).toEqual({ stage: "assemble", stepId: "as" });
+  });
 });

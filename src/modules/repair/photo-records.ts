@@ -208,11 +208,14 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
             if (photo.fixed) return photo;
             const at = p.takenAt ?? photo.at;
             // 태블릿에서 찍는 순간 그 작업자가 하던 공정·칸(대표 2026-12-13 ②): 짐작 없이 그대로, 장소·작업자도 그 칸에서
-            const shot = stageOf(p.stage);
+            // 단, 그 칸을 남이 맡았으면(올린 사람에게 하던 칸이 없어 남의 칸을 잡음) 믿지 않고 찍은 시각·올린 사람 칸으로 다시 가린다(대표 2026-12-22 "정밀하게 검토")
+            const shotStep = p.step ? spans.find((x) => x.id === p.step) : undefined;
+            const othersCell = !!p.by && !!shotStep && (shotStep.who ?? []).length > 0 && !(shotStep.who ?? []).some((w) => w === p.by || w === userName.get(p.by!));
+            const shot = othersCell && p.takenAt ? null : stageOf(p.stage);
             if (shot) return { ...photo, ...(p.takenAt ? { at: p.takenAt, taken: true } : {}), stage: shot, how: "shot" as const, ...whereOf(at, p.step ?? null, pids, null) };
             // 결과보고서에만 있는 사진(태블릿에서 찍음): 찍은 시각으로 공정을 가린다
             if (!s && p.takenAt) {
-              const g = stageAt(p.takenAt, trust.spans, o.margin, prefer, { ...so, inspector: !!p.by && inspectors.has(p.by), by: p.by ? [p.by, userName.get(p.by) ?? ""] : [], after: o.after ?? 0 });
+              const g = stageAt(p.takenAt, trust.spans, o.margin, prefer, { ...so, inspector: !!p.by && inspectors.has(p.by), by: p.by ? [p.by, userName.get(p.by) ?? ""] : [], after: o.after ?? 0, mine: spans });
               return { ...photo, at: p.takenAt, taken: true, stage: g.stage, how: "time" as const, ...whereOf(p.takenAt, g.stepId, pids, null) };
             }
             // 공정 칸도 찍은 시각도 없는 결과보고서 사진: 정하지 못함

@@ -73,6 +73,9 @@ export type StageOpts = {
   by?: readonly string[];
   /** 올린 사람이 찍은 뒤 이 분 안에 시작한 같은 파츠 칸은 그 칸 사진(사진부터 찍고 칸을 늦게 누름, 설정) */
   after?: number;
+  /** 올린 사람 칸을 찾을 칸들: 함께 누름(시작=끝)으로 trustSpans 에서 뺀 칸도 넣는다(출고 자동 완료만 뺌).
+   *  작업자는 일을 하고 칸 시작·끝을 같이 누르며 그때 사진을 찍는다(123나2239 김은주 장착 11:39~11:39·사진 11:39, 대표 2026-12-22 "정밀하게 검토") */
+  mine?: readonly StepSpan[];
 };
 
 /**
@@ -83,17 +86,19 @@ export type StageOpts = {
 export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: number, prefer?: string | readonly string[] | null, o: StageOpts = {}): { stage: Stage; stepId: string | null } {
   if (!t) return { stage: "work", stepId: null };
   const ss = steps.filter((s) => s.startedAt && !NOT_PHOTO.has(s.process));
-  if (!ss.length) return { stage: "work", stepId: null };
+  // 누른 시각이 있는 칸 전부(함께 누름 포함, 출고 자동 완료 뺌): 첫 작업 시각·올린 사람 칸 찾기에 쓴다
+  const pressed = (o.mine ?? ss).filter((s) => s.startedAt && !NOT_PHOTO.has(s.process) && !s.auto);
+  if (!ss.length && !pressed.length) return { stage: "work", stepId: null };
   const tt = t.getTime();
   const m = margin * 60_000;
-  const first = Math.min(...ss.map((s) => s.startedAt!.getTime()));
+  const first = Math.min(...(pressed.length ? pressed : ss).map((s) => s.startedAt!.getTime()));
   if (tt < first) return { stage: "close", stepId: null };
-  const work = ss.filter((s) => WORK.has(s.process));
+  const work = (pressed.length ? pressed : ss).filter((s) => WORK.has(s.process));
   // 작업 전 사진: 탈거를 시작하고 차 앞에서 먼저 찍는 사진(판금·샌딩·도장 시작 전, before 분 안)
   const firstWork = work.length ? Math.min(...work.map((s) => s.startedAt!.getTime())) : Infinity;
   if (o.before && tt < first + o.before * 60_000 && tt < firstWork) return { stage: "close", stepId: null };
   // 출고 검사 사진: 장착까지 모든 작업이 끝난 뒤(여유 시간 지나) 출고 검사자가 올린 사진만. 그 밖은 아래에서 마지막에 끝난 작업(장착 등) 사진
-  const last = o.allDone !== false && ss.every((s) => s.endedAt) ? Math.max(...ss.map((s) => s.endedAt!.getTime())) : Infinity;
+  const last = ss.length && o.allDone !== false && ss.every((s) => s.endedAt) ? Math.max(...ss.map((s) => s.endedAt!.getTime())) : Infinity;
   if (o.inspector && tt > last + m) return { stage: "inspect", stepId: null };
   const want = new Set(prefer == null ? [] : typeof prefer === "string" ? [prefer] : prefer);
   // 관제 파츠 번호("p번호")가 맞으면 가장 먼저, 그다음 파츠 이름
@@ -105,20 +110,21 @@ export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: numb
   const mineOf = (s: StepSpan) => by.size > 0 && (s.who ?? []).some((w) => by.has(w));
   const samePart = (s: StepSpan) => want.size === 0 || score(s) > 0;
   if (by.size) {
-    const nowMine = now.filter(mineOf);
+    const own = pressed.filter(mineOf);
+    const nowMine = own.filter((s) => s.startedAt!.getTime() <= tt && tt <= (s.endedAt ? s.endedAt.getTime() + m : Infinity));
     if (nowMine.length) {
       const s = pick(nowMine);
       return { stage: stageOfProcess(s.process), stepId: s.id };
     }
     const a = (o.after ?? 0) * 60_000;
-    const soon = a > 0 ? ss.filter((s) => mineOf(s) && samePart(s) && s.startedAt!.getTime() > tt && s.startedAt!.getTime() <= tt + a) : [];
+    const soon = a > 0 ? own.filter((s) => samePart(s) && s.startedAt!.getTime() > tt && s.startedAt!.getTime() <= tt + a) : [];
     if (soon.length) {
       const top = Math.max(...soon.map(score));
       const s = soon.filter((x) => score(x) === top).sort((x, y) => x.startedAt!.getTime() - y.startedAt!.getTime())[0];
       return { stage: stageOfProcess(s.process), stepId: s.id };
     }
     if (!now.length) {
-      const before = a > 0 ? ss.filter((s) => mineOf(s) && samePart(s) && s.endedAt && s.endedAt.getTime() <= tt && s.endedAt.getTime() >= tt - a) : [];
+      const before = a > 0 ? own.filter((s) => samePart(s) && s.endedAt && s.endedAt.getTime() <= tt && s.endedAt.getTime() >= tt - a) : [];
       if (before.length) {
         const top = Math.max(...before.map(score));
         const s = before.filter((x) => score(x) === top).sort((x, y) => y.endedAt!.getTime() - x.endedAt!.getTime())[0];
