@@ -6,7 +6,7 @@
 import { seoulDate } from "@/modules/platform/time";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder } from "@/db/schema";
+import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import { notifyRole } from "@/modules/platform/notify";
 import { workerRsc } from "@/modules/partner/rsc-mine";
 import { rscClient } from "@/modules/partner/rsc-service";
@@ -51,7 +51,7 @@ export async function rscReady(db: Db, cfg: TabletCfg, userId: string | null) {
 /** 관제 자리 이름 맞추기(띄어쓰기·대소문자 무시) */
 export const sameLoc = (a: string, b: string) => a.replace(/\s/g, "").toLowerCase() === b.replace(/\s/g, "").toLowerCase();
 
-type Cell = { rscTaskId: number | null; process: string; part: string | null; rscLocal?: boolean };
+type Cell = { id?: string; rscTaskId: number | null; process: string; part: string | null; rscLocal?: boolean };
 
 /**
  * 테크베이 차면 관제에 먼저 보낸다. 관제를 따르지 않는 차면 아무것도 안 하고 false.
@@ -81,9 +81,19 @@ const heldMsg = (e: unknown) => /\(409/.test(e instanceof Error ? e.message : St
 export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, what: "start" | "finish" | "takeover" | "continue" | "unstart" | "reopen", workerId: string, placeName: string | null, f?: typeof fetch, now = new Date(), opts: { credit?: string } = {}) {
   const [w] = await db.select({ roId: workOrder.repairOrderId, plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(workOrder.id, woId));
   if (!w || !(await followsRo(db, w.roId, now))) return false;
+  const label = `${cell.part ?? ""} ${processLabel(cell.process)}`.trim();
+  // 아직 관제 짝도 '앱에만' 표시도 없는 칸: 누른 자리에서 그 차를 관제와 맞춘 뒤 보낸다(대표 2026-12-22 "공정칸이 눌러질 때마다").
+  // 짝이 있는 칸은 예전대로 바로 보낸다(누를 때 늦어지지 않게)
+  if (!cell.rscLocal && cell.rscTaskId == null && cell.id) {
+    const { rscSyncRo } = await import("@/modules/partner/rsc-follow");
+    await rscSyncRo(db, w.roId, now, f, true).catch(() => null);
+    const [x] = await db.select({ rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal }).from(workStep).where(eq(workStep.id, cell.id));
+    if (!x) throw new WorkError(`${label} 칸이 관제와 맞추며 바뀌었습니다. 화면을 새로 본 뒤 다시 눌러 주세요`);
+    cell.rscTaskId = x.rscTaskId;
+    cell.rscLocal = x.rscLocal;
+  }
   // 앱만 칸(관제에 없는 작업, 대표 2026-12-14)은 우리 앱에만 기록한다
   if (cell.rscLocal) return false;
-  const label = `${cell.part ?? ""} ${processLabel(cell.process)}`.trim();
   // 대신 끝냄(대표 2026-12-14): 잡지 않고 끝낸다(관제 화면의 남이 잡은 파츠 '완료'와 같음, 관리자 아니어도 됨).
   // 먼저 누른 사람 관제 계정으로, 그 계정이 없거나(관제 보내기 꺼짐 포함) 관제가 권한 없다고 거절하면 회사 관제 계정으로 다시
   const take = what === "takeover";

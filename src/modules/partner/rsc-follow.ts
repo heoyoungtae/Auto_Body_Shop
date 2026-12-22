@@ -444,7 +444,20 @@ async function fixRsc(db: Db, car: Car, d: RscDetail, fixes: { cell: { id: strin
 
 /** 차 목록을 다시 읽는 간격·같은 상세라도 다시 맞추는 간격(우리 쪽 공정이 바뀐 경우를 놓치지 않게) */
 const LIST_AGAIN_MS = 60 * 60_000;
-const SIG_AGAIN_MS = 30 * 60_000;
+/**
+ * 우리 쪽 지문(대표 2026-12-22 "칸이 생길 때 관제랑 맞춰 보고, 관제에 아직 칸이 없으면 늦어도 3분"): 작업 지시서의 견적·공정 칸이 같으면 같다.
+ * 관제 상세가 그대로여도 우리 견적·칸이 바뀌었으면(변경 견적 승인으로 칸·줄이 더해짐 등) 그 읽기에서 바로 맞춘다
+ */
+async function ourSig(db: Db, woId: string) {
+  const [w] = await db.select({ est: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId));
+  const st = await db
+    .select({ id: workStep.id, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId, rscLocal: workStep.rscLocal, startedAt: workStep.startedAt, endedAt: workStep.endedAt, assignee: workStep.assignee })
+    .from(workStep)
+    .where(eq(workStep.workOrderId, woId));
+  const rows = st.map((x) => [x.id, x.part, x.process, [...x.lineIds].sort(), x.rscTaskId, x.rscLocal, x.startedAt?.getTime() ?? null, x.endedAt?.getTime() ?? null, x.assignee]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  return createHash("sha1").update(JSON.stringify([w?.est ?? null, rows])).digest("base64url");
+}
+
 /** 관제 상세 지문: 작업·이동·상태가 같으면 같다 */
 function sigOf(d: RscDetail, car: Car) {
   const { shapeWarn: _w, ...rest } = d as RscDetail & { shapeWarn?: unknown };
@@ -477,7 +490,9 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
     }
     return list;
   };
-  const nextSig: Record<string, { s: string; at: string }> = {};
+  const nextSig: Record<string, { s: string; at: string; o?: string }> = {};
+  // 관제도 우리 칸도 그대로일 때 다시 맞추는 간격(설정 › 테크베이 › 동기화 시간, 0 = 그대로면 다시 맞추지 않음)
+  const againMs = (await loadSync(db)).again * 60_000;
   let skipped = 0;
   const userOf = await nameMap(db, o);
   let steps = 0;
@@ -495,19 +510,22 @@ async function readCars(db: Db, cars: Car[], o: FollowOpts, now: Date, f?: typeo
         if (!d) return null;
         ids[car.woId] = d.id;
         d.shapeWarn?.forEach((w) => warn.add(w));
-        // 관제 상세가 지난번과 같고 30분 안에 맞췄으면 우리 쪽은 다시 맞추지 않는다(바뀐 것만, 대표 2026-12-11)
+        // 관제 상세도 우리 견적·칸도 지난번과 같고 다시 맞추기 간격 안이면 우리 쪽은 다시 맞추지 않는다(바뀐 것만, 대표 2026-12-11).
+        // 어느 한쪽이라도 바뀌었으면 바로 맞춘다(대표 2026-12-22: 변경 견적으로 생긴 칸이 30분 동안 관제와 안 맞춰짐)
         const s = sigOf(d, car);
         const was = sigs[car.woId];
-        if (!force && was?.s === s && now.getTime() - Date.parse(was.at) < SIG_AGAIN_MS) {
+        const mine = await ourSig(db, car.woId);
+        if (!force && was?.s === s && was.o === mine && (againMs <= 0 || now.getTime() - Date.parse(was.at) < againMs)) {
           nextSig[car.woId] = was;
           skipped++;
           return d;
         }
-        nextSig[car.woId] = { s, at: now.toISOString() };
         logs += await saveLogs(db, d, car.roId);
         // 예전 공정 방식 지시서도 요청 항목 짝은 남긴다(파츠×작업은 applyCarParts 안에서)
         if (car.mode !== "parts") await pairRscItems(db, car.roId, d);
         steps += await applyCar(db, car, d, o, userOf, now, f);
+        // 맞춘 뒤의 우리 칸을 지문으로(맞추기가 바꾼 칸 때문에 다음 읽기에서 또 맞추지 않게)
+        nextSig[car.woId] = { s, at: now.toISOString(), o: await ourSig(db, car.woId) };
         return d;
       });
       if (!d) {
@@ -660,7 +678,7 @@ export async function rscFollowCars(db: Db, rscIds: number[], plates: string[], 
  * 차 한 대만 관제를 바로 읽어 공정 칸을 맞춘다(대표 2026-12-15 상품화 완료 창 열 때·보내기 직전, 공정 칸에서 관제로 보내기 전).
  * 관제 따라가기가 꺼졌거나 회사 계정이 없거나 진행 중인 테크베이 차가 아니면 null. 못 읽으면 error
  */
-export async function rscSyncRo(db: Db, roId: string, now = new Date(), f?: typeof fetch): Promise<{ ok: boolean; found?: boolean; error?: string } | null> {
+export async function rscSyncRo(db: Db, roId: string, now = new Date(), f?: typeof fetch, force = false): Promise<{ ok: boolean; found?: boolean; error?: string } | null> {
   const o = await followOpts(db);
   if (!o.on) return null;
   const info = await rscInfo(db);
@@ -668,7 +686,7 @@ export async function rscSyncRo(db: Db, roId: string, now = new Date(), f?: type
   const cars = (await openCars(db)).filter((c) => c.roId === roId);
   if (!cars.length) return null;
   try {
-    const r = await readCars(db, cars, o, now, f, false, false, true);
+    const r = await readCars(db, cars, o, now, f, false, force, true);
     return { ok: true, found: !!r.found };
   } catch (e) {
     return { ok: false, error: e instanceof RscError ? e.message : "관제를 읽지 못했습니다" };
