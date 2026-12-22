@@ -49,6 +49,9 @@ push_env() {
   fi
   rm -f "$t"
 }
+# 코드 폴더는 abs 계정 것이고 이 스크립트는 root 로 돈다. 그냥 git 을 부르면 '소유자가 다른 폴더'라며 거절해 버전이 빈 값이 된다
+# (대기 서버 코드가 12-21 낮 버전에 멈춰 있던 까닭, 2026-12-22). 그래서 이 폴더만 믿는다고 알려 주고 부른다
+hgit() { git -c safe.directory="$(pwd -P)" -c safe.directory="$(cd .. && pwd -P)" "$@"; }
 sshs() { timeout "${T:-60}" ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$KNOWN" -o ServerAliveInterval=15 "root@$SIP" "$@"; }
 
 # 대기 서버 화면에 전환 진행 글을 적는다: note running|ok|fail 글
@@ -119,8 +122,9 @@ sync)
     out false "사무실 대기 서버가 넘겨받았습니다. 이 PC 는 앱을 열지 않습니다"; return 0
   fi
   # 0) 대기 서버 코드를 집과 똑같은 버전으로 맞추기(집 버전이 바뀐 뒤 한 번). 고친 내용이 사무실 쪽에도 저절로 들어가고, 미리 만드는 앱도 집과 같은 버전이 되게
-  vm_mark="$STATE/standby-vm-upd-$(git rev-parse --short=7 HEAD 2>/dev/null)"
-  if [ ! -f "$vm_mark" ] && T=180 sshs "git -C /opt/abs-standby/repo fetch -q origin && git -C /opt/abs-standby/repo reset -q --hard $(git rev-parse HEAD) && install -m 700 /opt/abs-standby/repo/deploy/standby/standby.sh /opt/abs-standby/standby.sh" >/dev/null 2>&1; then
+  hv=$(hgit rev-parse HEAD 2>/dev/null)
+  vm_mark="$STATE/standby-vm-upd-${hv:0:7}"
+  if [ -n "$hv" ] && [ ! -f "$vm_mark" ] && T=180 sshs "git -C /opt/abs-standby/repo fetch -q origin && git -C /opt/abs-standby/repo reset -q --hard $hv && install -m 700 /opt/abs-standby/repo/deploy/standby/standby.sh /opt/abs-standby/standby.sh" >/dev/null 2>&1; then
     rm -f "$STATE"/standby-vm-upd-*; touch "$vm_mark"
     # 1분 점검·대기 서버 화면(끊김 알아채기·전환)·standby 주소 터널을 깔거나 새로 고친다
     T=120 sshs "bash /opt/abs-standby/standby.sh setup" >/dev/null 2>&1
@@ -303,7 +307,7 @@ check)
   lag=$(psqlc "SELECT coalesce(extract(epoch FROM replay_lag), 0)::int FROM pg_stat_replication WHERE application_name = '$SLOT' LIMIT 1")
   fol=$(psqlc "SELECT coalesce((SELECT status FROM pg_stat_wal_receiver LIMIT 1), '')")
   pend=$(jq -r '.pending // empty' "$STATE/standby-watch.json" 2>/dev/null)
-  jq -nc --argjson ups "$ups" --argjson fenced "$fenced" --arg lag "$lag" --arg fol "$fol" --arg pend "$pend" --arg v "$(git rev-parse --short=7 HEAD 2>/dev/null)" \
+  jq -nc --argjson ups "$ups" --argjson fenced "$fenced" --arg lag "$lag" --arg fol "$fol" --arg pend "$pend" --arg v "$(hgit rev-parse --short=7 HEAD 2>/dev/null)" \
     '{ups:$ups, fenced:$fenced, version:$v, follow:$fol} + (if ($lag | test("^[0-9]+$")) then {lagSec:($lag | tonumber)} else {} end) + (if ($pend | test("^[0-9]+$")) then {pending:($pend | tonumber)} else {} end)' \
     | T=20 sshs "bash /opt/abs-standby/standby.sh home-note" >/dev/null 2>&1
   VMST=$(T=30 sshs "bash /opt/abs-standby/standby.sh state" 2>/dev/null | jq -c 'if type == "object" then . else empty end' 2>/dev/null)

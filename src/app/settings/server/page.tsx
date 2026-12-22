@@ -578,8 +578,9 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                         {fmtTime(standby.tunnelResult.at)} …{standby.tunnelResult.last4}: <Badge tone={standby.tunnelResult.ok ? "ok" : "danger"}>{standby.tunnelResult.ok ? "저장함" : "저장 못 함"}</Badge> {standby.tunnelResult.message}
                       </p>
                     )}
-                    <TextField help="server.standbyTunnelToken" name="token" required autoComplete="off" />
+                    {/* 비밀번호 칸 앞에 글 칸이 있으면 브라우저가 로그인 아이디를 저절로 채운다(대표 2026-12-22) → 비밀번호를 먼저 */}
                     <PasswordField help="server.handoverPassword" name="appPassword" required autoComplete="current-password" />
+                    <TextField help="server.standbyTunnelToken" name="token" required autoComplete="off" />
                     <SubmitButton variant="secondary">토큰 넣기</SubmitButton>
                   </form>
                 </>
