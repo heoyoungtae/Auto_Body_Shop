@@ -194,7 +194,7 @@ function TaskBox({
         title={`${TASK_SHORT[p]}: 해당 없음`}
       />
     );
-  const tip = `${TASK_SHORT[p]}: ${t.state === "done" ? "끝" : t.state === "doing" ? "작업 중" : "작업 전"}${t.who ? ` · ${t.who}` : ""}${t.mark === "follow" ? " · 진행만" : t.mark === "extra" ? " · 견적에 탈부착 없음(관제만)" : ""}`;
+  const tip = `${TASK_SHORT[p]}: ${t.state === "done" ? "끝" : t.state === "doing" ? "작업 중" : "작업 전"}${t.who ? ` · ${t.who}` : ""}${t.mark === "follow" ? " · 자동(다른 파츠 칸으로 채움)" : t.mark === "extra" ? " · 견적에 탈부착 없음(관제만)" : ""}`;
   const letter =
     t.state === "done"
       ? "✓"
@@ -634,7 +634,7 @@ export function WorkMapPanel({
             <span style={{ opacity: 0.55 }} className="inline-flex">
               {sw(PROGRESS.doing.color)}
             </span>
-            진행만
+            자동
           </span>
         )}
       </p>

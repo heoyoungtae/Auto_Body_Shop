@@ -27,6 +27,7 @@ import { loadSync, workNow } from "./sync-timing";
 import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
 import { loadPartsTask, matchPlan, refreshCellStats, woPlan } from "@/modules/repair/parts-task-store";
+import { autoLocked } from "@/modules/repair/body-auto-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems, warnPartLines } from "./rsc-pair";
 import { fillPhotoTimes, placeOldPhotos, shrinkOldPhotos } from "./result-photos";
@@ -299,6 +300,8 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
       changed.push({ cell: u.rsc, worker: null, auto: true, end: true, rscOnly: true });
       continue;
     }
+    // 차체 탈거·장착 자동 칸(대표 2026-12-22): 관제 값을 받지 않고 늘 다른 파츠 칸으로 정한다(관제 먼저 출고 때도)
+    if (autoLocked(s)) continue;
     // 우리 앱 기준(대표 2026-12-15): 진행 중인 차는 관제 값을 받지 않고 관제를 맞추고, 상품화 먼저 완료된 주문은 빈 칸만 채운다
     if (mode === "keep") continue;
     if (mode === "fix" && !u.auto) {

@@ -335,13 +335,15 @@ export const workStep = pgTable(
     estimated: boolean("estimated").notNull().default(false),
     /** 관제 작업 번호(assigned_task id). 한 번 짝지으면 이름 대신 이 번호로 따라간다(대표 2026-12-06) */
     rscTaskId: integer("rsc_task_id"),
-    /** 통계·평가 구분(대표 2026-12-07): follow=차체 탈거·장착(진행만, 평가 뺌), common=차체 샌딩·조색/도장(공통, 판당 시간),
+    /** 통계·평가 구분(대표 2026-12-07·12-22): follow=차체 탈거·장착 자동(다른 파츠 칸으로 채움, 평가 뺌), common=차체 샌딩·조색/도장(공통, 판당 시간),
      *  rsc_only=견적에 탈부착 없는 관제 탈거·장착(관제만, 평가·미완 알림 뺌). null=보통 */
     stat: text("stat"),
     /** 공통 칸의 판 수(도장 작업항목 수, 판당 시간 = 걸린 분 ÷ 판 수) */
     panels: integer("panels"),
     /** 공장장이 '실제로 뗌'으로 확인(관제만 표시 끔) */
     statFixed: boolean("stat_fixed").notNull().default(false),
+    /** 차체 탈거·장착 자동으로 바꾸는 날(대표 2026-12-22) 이미 사람이 누른 차체 칸: 자동으로 다시 채우지 않고 누른 그대로 둔다 */
+    bodyManual: boolean("body_manual").notNull().default(false),
   },
   (t) => [index("work_step_wo_idx").on(t.workOrderId)],
 );

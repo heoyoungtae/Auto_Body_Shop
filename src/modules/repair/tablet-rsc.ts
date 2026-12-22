@@ -4,9 +4,9 @@
 // 설정 › 작업장 태블릿 '관제로 보내기'(끔·시범·모두)가 그 작업자에게 켜져 있고, 내 계정에 관제 계정을 넣은 사람만 테크베이 차 칸을 누른다.
 // 연달아 정한 횟수(처음 2번) 실패하면 그 작업자 보내기를 멈추고 대표에게 알린다. 내 계정에서 관제 계정을 다시 저장하면 풀린다.
 import { seoulDate } from "@/modules/platform/time";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, appUser, repairOrder, rscLog, vehicle, workOrder, workplace, workStep } from "@/db/schema";
 import { notifyRole } from "@/modules/platform/notify";
 import { workerRsc } from "@/modules/partner/rsc-mine";
 import { rscClient } from "@/modules/partner/rsc-service";
@@ -16,6 +16,9 @@ import { rscSendsFor, type TabletCfg } from "./tablet-rules";
 import { WorkError } from "./work";
 import { processLabel } from "./work-rules";
 import { josa } from "@/modules/platform/josa";
+import { BODY_WORK, isBodyPart } from "./parts-task";
+import type { BodyChange } from "./body-auto-store";
+import type { BodyMove } from "./body-auto";
 
 const KEY = "work.tablet.rsc";
 type State = { fails?: Record<string, number>; stopped?: Record<string, string>; /** 우리 작업자 → 관제 작업자 번호(대신 끝냄 worker_id) */ wid?: Record<string, number> };
@@ -109,6 +112,9 @@ export async function rscTap(db: Db, cfg: TabletCfg, woId: string, cell: Cell, w
   const [log] = await db.select({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.repairOrderId, w.roId), isNotNull(rscLog.rscVehicleId))).orderBy(desc(rscLog.at)).limit(1);
   const vid = (await followCache(db)).ids?.[woId] ?? log?.v ?? null;
   if (vid == null) throw new WorkError(`관제에서 ${w.plate} 차를 아직 맞추지 못했습니다. 잠시 뒤(관제를 다시 읽은 뒤) 누르거나 관제에서 직접 눌러 주세요`);
+  // 차체 판금·샌딩·도장 시작 전 차체 탈거(자동 칸) 끝을 먼저(대표 2026-12-22): 관제는 파츠 안 앞 작업이 끝나야 다음 작업을 연다.
+  // 회사 관제 계정으로 잡지 않고 끝, 작업자 = 이 차체 작업을 시작하는 사람(차체 탈거 끝 = 차체 작업 첫 시작)
+  if (what === "start" && cell.id && isBodyPart(cell.part) && BODY_WORK.includes(cell.process as never)) await closeBodyDetach(db, woId, cell.rscTaskId, vid, workerId, f);
   try {
     const d = await rsc.detail(vid);
     const t = d.tasks.find((x) => x.id === cell.rscTaskId);
@@ -216,4 +222,86 @@ async function verifyAfter(db: Db, rsc: { detail: (vid: number) => Promise<{ tas
   // 차 한 대에 하루 한 건(대표 2026-12-16 "알림이 너무 많다")
   const word = what === "start" ? "시작" : what === "finish" || what === "takeover" ? "끝" : what === "reopen" ? "완료 취소" : "시작 취소";
   await notifyRole(db, "plant_manager", `${label}: 관제에 ${word}${josa(word, "을")} 보냈는데 다시 읽어 보니 관제가 우리 앱과 다릅니다. 관제 작업 보드에서 확인해 주세요`, `rsc-verify-${roId}-${seoulDate(now)}`, `/repairs/${roId}`);
+}
+
+/** 이 지시서의 관제 차 번호(관제 따라가기가 고른 차 → 이 수리 건 관제 기록). 테크베이 차가 아니면 null */
+async function rscCarOf(db: Db, woId: string, now: Date) {
+  const [w] = await db.select({ roId: workOrder.repairOrderId }).from(workOrder).where(eq(workOrder.id, woId));
+  if (!w || !(await followsRo(db, w.roId, now))) return null;
+  const [log] = await db.select({ v: rscLog.rscVehicleId }).from(rscLog).where(and(eq(rscLog.repairOrderId, w.roId), isNotNull(rscLog.rscVehicleId))).orderBy(desc(rscLog.at)).limit(1);
+  const vid = (await followCache(db)).ids?.[woId] ?? log?.v ?? null;
+  return vid == null ? null : { roId: w.roId, vid };
+}
+
+/** 차체 탈거 자동 칸이 관제에서 아직 안 끝났으면 회사 관제 계정으로 끝(잡지 않고). 그 칸이 자동 칸일 때만 */
+async function closeBodyDetach(db: Db, woId: string, taskId: number | null, vid: number, workerId: string, f?: typeof fetch) {
+  const [det] = await db
+    .select({ rscTaskId: workStep.rscTaskId, stat: workStep.stat, manual: workStep.bodyManual, part: workStep.part })
+    .from(workStep)
+    .where(and(eq(workStep.workOrderId, woId), eq(workStep.process, "detach"), inArray(workStep.part, ["차체", "차량전체"])));
+  if (!det || det.stat !== "follow" || det.manual || det.rscTaskId == null) return;
+  const co = await rscClient(db, f);
+  const d = await co.detail(vid);
+  const t = d.tasks.find((x) => x.id === det.rscTaskId);
+  const mine = taskId == null ? null : d.tasks.find((x) => x.id === taskId);
+  // 같은 관제 파츠(차체)의 탈거만
+  if (!t || t.completedAt || (mine && mine.partId !== t.partId)) return;
+  const wid = await rscWorkerId(db, workerId, f);
+  await co.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null, wid);
+}
+
+/**
+ * 차체 탈거·장착 자동 칸을 관제에 보낸다(대표 2026-12-22 카드 '시작·끝을 그 순간마다').
+ * 시작 = 그 작업자 본인 관제 계정으로 잡기(계정이 없거나 거절되면 회사 계정으로 잡고 작업자 변경), 끝·완료 취소·시작 취소 = 회사 관제 계정(+작업자 번호).
+ * 관제가 이미 그 상태면 보내지 않는다. 테크베이 차가 아니거나 관제 짝이 없으면 아무것도 안 함
+ */
+export async function rscBodyAuto(db: Db, woId: string, x: Pick<BodyChange, "part" | "process" | "rscTaskId" | "workerId" | "workplaceId">, m: BodyMove, f?: typeof fetch, now = new Date()) {
+  if (x.rscTaskId == null) return false;
+  const car = await rscCarOf(db, woId, now);
+  if (!car) return false;
+  const label = `${x.part ?? ""} ${processLabel(x.process)}`.trim();
+  const co = await rscClient(db, f);
+  const d = await co.detail(car.vid);
+  const t = d.tasks.find((y) => y.id === x.rscTaskId);
+  if (!t) throw new RscError(`관제에서 ${label} 작업을 찾지 못했습니다`);
+  const wid = x.workerId ? await rscWorkerId(db, x.workerId, f) : null;
+  if (m === "start") {
+    if (t.completedAt) return true;
+    if (t.claimed || t.workStartedAt) {
+      if (wid != null) await co.reassign(t.partId, t.id, wid);
+    } else {
+      let loc = t.partLocationId ?? null;
+      if (x.workplaceId) {
+        const [wp] = await db.select({ name: workplace.name }).from(workplace).where(eq(workplace.id, x.workplaceId));
+        const hit = wp ? (await co.locations()).find((l) => sameLoc(l.name, wp.name)) : undefined;
+        if (hit) loc = hit.id;
+      }
+      if (loc == null) throw new RscError("관제에서 파츠의 지금 자리를 알 수 없어 시작을 보내지 못했습니다");
+      const { loadTablet } = await import("./tablet");
+      const own = x.workerId && (await rscReady(db, await loadTablet(db), x.workerId)) ? await workerRsc(db, x.workerId, f).catch(() => null) : null;
+      let done = false;
+      if (own)
+        try {
+          await own.claim(t.partId, loc);
+          done = true;
+        } catch (e) {
+          if (!denied(e) && !heldMsg(e)) throw e;
+        }
+      if (!done) {
+        await co.claim(t.partId, loc);
+        if (wid != null) await co.reassign(t.partId, t.id, wid);
+      }
+    }
+  } else if (m === "finish") {
+    if (t.completedAt) return true;
+    await co.finish(t.partId, t.id, t.taskTypeId ?? null, t.partLocationId ?? null, wid);
+  } else if (m === "reopen") {
+    if (!t.completedAt) return true;
+    await co.cancelComplete(t.partId, t.id);
+  } else {
+    if (t.completedAt || !(t.claimed || t.workStartedAt)) return true;
+    await co.cancelStart(t.partId, t.id);
+  }
+  await verifyAfter(db, co, car.vid, t.id, m, label, car.roId, now);
+  return true;
 }

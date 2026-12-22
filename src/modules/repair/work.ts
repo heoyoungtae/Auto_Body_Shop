@@ -30,6 +30,7 @@ import {
   type CellDraft,
 } from "./parts-task";
 import { lineKeys, loadPartsTask, refreshCellStats } from "./parts-task-store";
+import { autoLocked, syncBodyAuto } from "./body-auto-store";
 import { rolesOf, usersWithRole } from "@/modules/approval/line";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
@@ -1760,6 +1761,12 @@ async function partsRows(db: Db, woId: string, ids: string[], doneOk = false) {
   return { w, all, cells };
 }
 
+/** 차체 탈거·장착 자동 칸은 사람이 누르지 않는다(대표 2026-12-22) */
+export const AUTO_MSG = "차체 탈거·장착은 다른 파츠 칸으로 저절로 채웁니다(누르지 않음, 설정 › 작업·검사 기준 › 파츠×작업)";
+export function mustNotAuto(c: { part: string | null; process: string; stat?: string | null; bodyManual?: boolean | null }) {
+  if (autoLocked(c)) throw new WorkError(AUTO_MSG);
+}
+
 const mustTech = (a: Actor) => {
   if (!isBoss(a) && !a.roles.includes("technician"))
     throw new WorkError("작업 칸은 기술자(또는 공장장)가 잡습니다");
@@ -1782,7 +1789,7 @@ export async function claimCells(
   const taken: string[] = [];
   const warn: string[] = [];
   for (const c of cells) {
-    if (c.endedAt) continue;
+    if (c.endedAt || autoLocked(c)) continue;
     if (c.assignee && c.assignee !== actor.id) {
       taken.push(label(c));
       continue;
@@ -1876,7 +1883,8 @@ export async function assignCells(
   const roles = await rolesOf(db, assignee);
   if (!roles.some((r) => r === "technician" || r === "plant_manager"))
     throw new WorkError("담당은 기술자(또는 공장장)입니다");
-  const todo = cells.filter((c) => !c.endedAt);
+  const todo = cells.filter((c) => !c.endedAt && !autoLocked(c));
+  if (!todo.length) throw new WorkError(cells.some(autoLocked) ? AUTO_MSG : "담당을 정할 칸이 없습니다(끝난 칸)");
   await db
     .update(workStep)
     .set({ assignee })
@@ -1914,11 +1922,11 @@ export async function startCells(
   mustTech(actor);
   const { w, all, cells } = await partsRows(db, woId, ids);
   const todo = cells.filter(
-    (c) => !c.startedAt && !c.endedAt && mayWork(actor, c, true),
+    (c) => !c.startedAt && !c.endedAt && mayWork(actor, c, true) && !autoLocked(c),
   );
   if (!todo.length)
     throw new WorkError(
-      "시작할 칸이 없습니다(이미 시작했거나 다른 사람이 잡은 칸)",
+      cells.every(autoLocked) ? AUTO_MSG : "시작할 칸이 없습니다(이미 시작했거나 다른 사람이 잡은 칸)",
     );
   const before = [
     ...new Set(todo.flatMap((c) => cellBefore(all, c).map(label))),
@@ -1951,6 +1959,8 @@ export async function startCells(
       .update(workOrder)
       .set({ status: "working", updatedAt: now })
       .where(eq(workOrder.id, w.id));
+  // 차체 탈거·장착 자동(대표 2026-12-22): 다른 파츠 칸이 바뀌면 차체 칸도 그 순간 다시 정한다
+  await syncBodyAuto(db, w.id, now, { actorId: actor.id }).catch(() => 0);
   await writeAudit(db, {
     actorId: actor.id,
     action: "work.start",
@@ -2031,6 +2041,7 @@ export async function finishCells(
   const { w, all, cells } = await partsRows(db, woId, ids);
   const todo = cells.filter((c) => c.process === process && !c.endedAt);
   if (!todo.length) throw new WorkError("끝낼 칸이 없습니다");
+  if (todo.some(autoLocked)) throw new WorkError(AUTO_MSG);
   // 끝은 시작한 칸만(대표 2026-12-06: 시작 없이 끝내면 걸린 시간·기다린 시간이 안 잡힘)
   if (todo.some((c) => !c.startedAt))
     throw new WorkError(
@@ -2115,6 +2126,7 @@ export async function finishCells(
     entityId: w.docNo,
     after: { process, cells: todo.map(label) },
   });
+  await syncBodyAuto(db, w.id, now, { actorId: actor.id, noClose: true }).catch(() => 0);
   return completeIfDone(db, w, now);
 }
 
@@ -2136,7 +2148,9 @@ export async function finishRest(
     .from(workStep)
     .where(and(eq(workStep.workOrderId, woId), isNull(workStep.endedAt)));
   if (!left.length) throw new WorkError("남은 공정이 없습니다");
-  for (const c of left)
+  // 차체 자동 칸은 다른 칸을 끝낸 뒤 그것으로 정하고, 그래도 남으면(근거 칸 없음) 함께 끝낸다
+  const finishLeft = async (rows: typeof left) => {
+  for (const c of rows)
     await db
       .update(workStep)
       .set({
@@ -2148,6 +2162,10 @@ export async function finishRest(
         note: [c.note, REST_NOTE].filter(Boolean).join(" / "),
       })
       .where(eq(workStep.id, c.id));
+  };
+  await finishLeft(left.filter((c) => !autoLocked(c)));
+  await syncBodyAuto(db, w.id, now, { actorId: actor.id, noClose: true, force: true }).catch(() => 0);
+  await finishLeft(await db.select().from(workStep).where(and(eq(workStep.workOrderId, woId), isNull(workStep.endedAt))));
   await writeAudit(db, {
     actorId: actor.id,
     action: "work.finish_rest",
@@ -2198,7 +2216,7 @@ export async function claimAlertTick(db: Db, now = new Date()) {
   let n = 0;
   for (const w of old.filter((x) => !followed.has(x.roId))) {
     const empty = await db
-      .select({ part: workStep.part, process: workStep.process })
+      .select({ part: workStep.part, process: workStep.process, stat: workStep.stat, bodyManual: workStep.bodyManual })
       .from(workStep)
       .where(
         and(
@@ -2207,7 +2225,7 @@ export async function claimAlertTick(db: Db, now = new Date()) {
           isNull(workStep.endedAt),
         ),
       );
-    const list = empty.filter((c) => c.process !== "rework");
+    const list = empty.filter((c) => c.process !== "rework" && !autoLocked(c));
     if (!list.length) continue;
     n++;
     await notifyRole(
@@ -2330,6 +2348,7 @@ export async function reopenCells(
   const { w, cells } = await partsRows(db, woId, ids, true);
   const done = cells.filter((c) => c.endedAt);
   if (!done.length) throw new WorkError("되돌릴 끝난 칸이 없습니다");
+  if (done.some(autoLocked)) throw new WorkError("차체 탈거·장착 자동 칸은 되돌리지 않습니다. 근거가 된 다른 파츠 칸을 되돌리면 저절로 다시 정합니다");
   // 공장장·대표, 또는 그 칸을 끝낸 작업자 본인(대표 2026-12-13 "끝낸 작업자도")
   if (!isBoss(actor) && !done.every((c) => (c.endedBy ?? c.assignee) === actor.id))
     throw new WorkError("끝을 되돌리는 것은 그 칸을 끝낸 작업자 본인이나 공장장·대표만 합니다");
@@ -2347,6 +2366,8 @@ export async function reopenCells(
     before: { cells: done.map((c) => ({ cell: label(c), endedAt: c.endedAt?.toISOString() ?? null, endedBy: c.endedBy, actualMinutes: c.actualMinutes, checks: c.checks })) },
     after: { cells: done.map(label) },
   });
+  // 끝 되돌리기(대표 2026-12-22 "추천대로"): 차체 자동 칸도 다시 정하고, 테크베이 차는 회사 관제 계정으로 완료 취소
+  await syncBodyAuto(db, w.id, now, { actorId: actor.id }).catch(() => 0);
   return done.map(label);
 }
 

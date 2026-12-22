@@ -40,6 +40,15 @@ export function AheadFields({ ahead }: { ahead: AheadCfg }) {
             { value: "warn", label: "알리고 시작" },
           ]}
         />
+        <SelectField
+          help="wb.aheadBodyDetach"
+          name="aheadBodyDetach"
+          defaultValue={ahead.bodyDetach ? "1" : "0"}
+          options={[
+            { value: "0", label: "차체 탈거는 차체 판금·샌딩·도장의 앞 공정 아님" },
+            { value: "1", label: "차체 탈거도 앞 공정" },
+          ]}
+        />
       </div>
       <div className="overflow-x-auto">
         <table className="text-sm">

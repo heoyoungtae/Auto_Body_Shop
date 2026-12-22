@@ -105,6 +105,18 @@ const dec = (v: string | null | undefined) => {
   }
 };
 
+/**
+ * 회사 계정 직원(대표 2026-12-22): 관제 회사 계정 아이디를 자기 관제 계정(내 계정)으로 가진 쓰는 직원(허준수 = 상품화 앱 로그인).
+ * 관제가 먼저 출고한 차의 남은 칸·자동 합격 검사자로 적는다. 없으면 null
+ */
+export async function companyUser(db: Db): Promise<{ id: string; name: string } | null> {
+  const name = ((await loadConf(db)).username ?? "").trim().toLowerCase();
+  if (!name) return null;
+  const rows = await db.select({ id: appUser.id, name: appUser.name, login: appUser.rscLogin, active: appUser.active }).from(appUser).where(isNotNull(appUser.rscLogin));
+  const hit = rows.filter((r) => r.active && (r.login ?? "").trim().toLowerCase() === name);
+  return hit.length === 1 ? { id: hit[0].id, name: hit[0].name } : null;
+}
+
 /** 설정 화면에 보이는 값(비밀번호는 넣었는지만) */
 export async function rscInfo(db: Db) {
   const c = await loadConf(db);
@@ -120,6 +132,7 @@ export async function rscInfo(db: Db) {
     fill: { ...FILL_DEFAULTS, ...(c.fill ?? {}) },
     filledCount: Object.keys(c.filled ?? {}).length,
     lastFillTry: c.lastFillTry ?? null,
+    company: await companyUser(db),
   };
 }
 

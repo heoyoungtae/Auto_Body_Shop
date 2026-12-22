@@ -109,7 +109,7 @@ export async function quickInspect(db: Db, actor: Actor, roId: string, inspector
 
 /**
  * 상품화 앱 주문이 이미 상품화 완료인 테크베이 차(대표 2026-12-16 "상품화 완료된 것은 출고된 것"): 검사 대기면 합격으로 적는다.
- * 맡겨 둔 검사자가 있으면 그 사람, 없으면 대표 이름으로(메모에 '상품화 앱에서 완료')
+ * 맡겨 둔 검사자가 있으면 그 사람, 없으면 회사 계정 직원(대표 2026-12-22, 메모에 '상품화 앱에서 완료')
  */
 export async function passSpDone(db: Db, roId: string, ownerId: string, now = new Date()) {
   const [p] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, pendKey(roId)));
@@ -119,26 +119,12 @@ export async function passSpDone(db: Db, roId: string, ownerId: string, now = ne
 
 /**
  * 마지막 작업 칸이 끝나 검사 대기가 된 때: 맡겨 둔 검사자가 있으면 바로 합격(work.ts completeIfDone).
- * 다만 맡긴 뒤 남은 칸을 관제가 저절로(출고 때 작업자 없이) 닫았으면 합격하지 않는다(대표 2026-12-11 점검 ⑭):
- * 실제로 안 한 작업이 있을 수 있어 검사자·공장장에게 알리고, 검사자가 확인한 뒤 '최종 검사'를 다시 누르면 합격
+ * 예전 점검 ⑭(관제가 출고 때 남은 칸을 닫으면 보류·알림)는 없앴다(대표 2026-12-22 관제 먼저 출고 원칙: 남은 칸은 관제 기록·회사 계정으로 채우고 상품화 완료면 자동 합격)
  */
 export async function passIfPending(db: Db, roId: string, now = new Date()) {
   const [p] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, pendKey(roId)));
   if (!p) return false;
   const d = p.data as Pending;
-  const w = await lastWo(db, roId);
-  const auto = w ? await db.select({ part: workStep.part, process: workStep.process, at: workStep.endedAt, stat: workStep.stat }).from(workStep).where(and(eq(workStep.workOrderId, w.id), eq(workStep.rscAuto, true))) : [];
-  const since = Date.parse(d.at);
-  // 관제만 칸(실제로 하지 않는 칸)을 관제가 닫은 것은 확인할 일이 아니다(대표 2026-12-18)
-  const late = auto.filter((x) => x.at && x.at.getTime() >= since && x.stat !== "rsc_only");
-  if (late.length) {
-    const [ro] = await db.select({ docNo: repairOrder.docNo }).from(repairOrder).where(eq(repairOrder.id, roId));
-    const title = `최종 검사 확인 필요: ${ro?.docNo ?? ""} — 남은 작업 ${late.length}칸을 관제가 작업자 없이 닫았습니다(출고 자동 완료). 실제로 했는지 보고 작업 공정 화면에서 '최종 검사'를 다시 눌러 주세요`;
-    await notifyUser(db, d.inspector, title, `qc-auto-${roId}`, "/work");
-    await notifyRole(db, "plant_manager", title, `qc-auto-${roId}`, "/work");
-    await writeAudit(db, { actorId: null, action: "inspect.quick_hold", entityType: "repair_order", entityId: roId, after: { inspector: d.inspector, autoClosed: late.length } });
-    return false;
-  }
   return writePass(db, roId, d.inspector, d.by, d.via, now);
 }
 

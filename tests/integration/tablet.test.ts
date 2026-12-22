@@ -116,7 +116,7 @@ describe("작업장 태블릿", () => {
     const { roId } = await approvedRepair(db, ids, now, (n) => n.some((x) => x.includes("범퍼")));
     const { id } = await createWorkOrder(db, boss(), roId, now);
     const w = await getWorkOrder(db, id);
-    const [a, b] = w.steps.filter((s) => s.process !== "parts");
+    const [a, b] = w.steps.filter((s) => s.process !== "parts" && s.stat !== "follow");
     expect(b).toBeTruthy();
     await aheadOff();
     await tabletStart(db, { tablet: boss(), worker: tech(), woId: id, cellId: a.id, workplaceId: null }, now);

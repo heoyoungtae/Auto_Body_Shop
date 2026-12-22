@@ -211,6 +211,7 @@ export async function savePartsTaskAction(form: FormData) {
         allDetach: form.has("allDetach") ? s(form, "allDetach") !== "0" : cur.allDetach,
         exPaintOnly: form.has("exPaintOnly") ? s(form, "exPaintOnly") !== "0" : cur.exPaintOnly,
         ownParts: form.has("ownParts") ? s(form, "ownParts") !== "0" : cur.ownParts,
+        bodyAuto: form.has("bodyAutoOn") ? { on: s(form, "bodyAutoOn") !== "0", send: s(form, "bodyAutoSend") !== "0" } : cur.bodyAuto,
         notBumper: form.has("notBumper") ? s(form, "notBumper").split(/[,\s·]+/).map((w) => w.trim()).filter(Boolean) : cur.notBumper,
         appOnly: form.has("appOnly") ? s(form, "appOnly") !== "0" : cur.appOnly,
         rscOnlyMark: form.has("rscOnlyMark") ? s(form, "rscOnlyMark") !== "0" : cur.rscOnlyMark,
@@ -246,6 +247,7 @@ export async function savePartsTaskAction(form: FormData) {
               need: Object.fromEntries(PART_TASKS.map((p) => [p, PART_TASKS.filter((x) => form.getAll(`ahead_${p}`).map(String).includes(x))])),
               unstarted: s(form, "aheadUnstarted") === "warn" ? "warn" : "block",
               started: s(form, "aheadStarted") === "block" ? "block" : s(form, "aheadStarted") === "warn" ? "warn" : "ask",
+              bodyDetach: s(form, "aheadBodyDetach") === "1",
             }
           : cur.ahead,
         small: form.has("small_catch")

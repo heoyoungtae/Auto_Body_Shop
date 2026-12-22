@@ -535,6 +535,8 @@ export async function agentReport(
   // 연장수당 없는 직원(임원) 처음 값(대표 2026-12-21 허준수·정민섭): 아직 고른 적이 없을 때 한 번
   void import("@/modules/staff/people-basis-store").then((m) => m.seedNoOtPayTick(db, now)).catch(() => {});
   void import("@/modules/staff/attendance").then((m) => m.approveWaitingOrders(db, now).then(() => m.satOtRetroTick(db, now))).catch(() => {});
+  // 차체 탈거·장착 자동(대표 2026-12-22): 관제 따라가기 등 다른 길로 바뀐 칸도 1분 안에 차체 칸을 다시 정함
+  void import("@/modules/repair/body-auto-store").then((m) => m.bodyAutoTick(db, now)).catch(() => {});
   // 칸이 모두 끝난 열린 작업 지시서 닫기(대표 2026-12-18 "실시간 적용"): 관제 읽기와 상관없이 1분 보고마다
   void import("@/modules/repair/work").then((m) => m.closeDoneWorkTick(db, now)).catch(() => {});
   // 상품화 완료된 테크베이 차 합격·출고 자동(대표 2026-12-16, 설정 › 간소화): 대상 차가 있을 때만

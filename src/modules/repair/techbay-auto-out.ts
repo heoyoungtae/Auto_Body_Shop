@@ -5,13 +5,25 @@
 // 그 앞에 상품화 완료됐는데 남은 칸을 닫는다(대표 2026-12-21, closeSpDoneCells): 관제 칸은 관제가 닫은 시각, 그 밖엔 상품화 완료 시각.
 import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { repairOrder, rscLog, userRole, vehicle, workOrder, workStep } from "@/db/schema";
+import { appUser, repairOrder, rscLog, userRole, vehicle, workOrder, workStep } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { notifyRole } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { DELIVERY_NOTICES } from "./inspect-rules";
 import { techbayOrderOfRo } from "./item-link-store";
+import { autoLocked, syncBodyAuto } from "./body-auto-store";
+import { companyUser } from "@/modules/partner/rsc-service";
+
+/**
+ * 회사 계정 직원(대표 2026-12-22 "회사계정이라 함은 상품화 앱의 로그인 계정", "허준수 계정"): 관제 회사 계정 아이디(설정 › 테크베이 › 관제)를
+ * 자기 관제 계정으로 가진 직원. 못 찾으면 대표에게 하루 한 번 알리고 null(작업자 칸을 비움)
+ */
+export async function companyUserId(db: Db, now = new Date()) {
+  const u = await companyUser(db);
+  if (!u) await notifyRole(db, "owner", "회사 계정 직원을 찾지 못했습니다: 설정 › 테크베이 › 관제의 회사 계정 아이디를 자기 관제 계정(내 계정)으로 가진 직원이 없습니다. 관제가 먼저 출고한 차의 남은 칸·자동 합격 검사자를 비워 둡니다", `company-user-missing-${seoulDate(now)}`, "/settings/techbay").catch(() => {});
+  return u?.id ?? null;
+}
 
 /** 자동 출고 때 인수자 칸에 적는 이름 */
 export const AUTO_OUT_RECEIVER = "테크베이(상품화 완료)";
@@ -46,25 +58,30 @@ export function spDoneTime(payload: unknown): Date | null {
  */
 /** 관제가 닫은 작업: 완료 시각·시작 시각·완료한 관제 작업자(출고 자동 완료면 null) */
 export type RscDone = { at: Date; start: Date | null; worker: string | null };
-export type SpDoneStep = { id: string; startedAt: Date; endedAt: Date; how: "ours" | "rsc" | "company"; worker: string | null };
+export type SpDoneStep = { id: string; startedAt: Date; endedAt: Date; how: "ours" | "rsc" | "company"; worker: string | null; endedBy: string | null };
 /**
- * 칸마다(대표 2026-12-21 "관제 값으로 정리하고 관제가 값이 없으면 회사계정으로"):
- * - ours: 우리 앱에서 사람이 시작한 칸 = 대신 끝냄(작업자·시작 그대로), 끝 = 관제 완료 시각(관제 칸) 또는 상품화 완료 시각
+ * 관제가 먼저 출고한 차(대표 2026-12-22 원칙 "앱에서 누른 기록은 그대로 두고 완료되지 않은 기록은 관제의 기록을 따른다.
+ * 관제에 기록이 없거나 앱에만 칸이 완료되지 않은 것은 회사계정으로 출고시간을 시작 끝으로 채운다"). 칸마다:
+ * - ours: 우리 앱에서 사람이 시작만 누른 칸 = 시작·작업자 그대로, 끝 = 관제 완료 시각(관제 칸)·없으면 관제 출고 시각,
+ *   끝낸 사람 = 관제 작업자(이름 있으면)·없으면 회사 계정. 끝을 누르지 않은 칸이라 평가·28에서 뺀다(대표 "평가에서 당연히 뺀다")
  * - rsc: 우리 앱에서 시작 안 한 관제 칸을 관제가 작업자 이름으로 끝냄 = 관제 값(관제 시작·끝·작업자)
- * - company: 그 밖(앱에만 칸·관제 출고 자동 완료 등 관제에 작업자 없음) = 회사 처리(작업자 없음·0분·평가 제외)
- * 관제 칸인데 관제가 아직 안 닫았으면 기다린다
+ * - company: 그 밖(앱에만 칸·관제 출고 자동 완료 등 관제에 작업자 없음) = 회사 계정, 관제 출고 시각으로 시작·끝(앱이 이미 적은 시작은 그대로), 0분·평가 제외
+ * 관제 칸인데 관제가 아직 안 닫았으면 기다린다(관제는 출고 때 모든 작업을 닫음)
+ * company = 회사 계정 직원(관제 회사 계정 아이디 = 그 직원의 관제 계정, 설정 › 테크베이), rscOut = 관제 출고 시각
  */
-export function spDonePlan(cells: { id: string; rscTaskId: number | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null }[], doneAt: Date, rscDone: Map<number, RscDone> = new Map(), userOf: (n: string | null) => string | null = () => null): SpDoneStep[] {
+export function spDonePlan(cells: { id: string; rscTaskId: number | null; startedAt: Date | null; endedAt: Date | null; assignee: string | null }[], doneAt: Date, rscDone: Map<number, RscDone> = new Map(), userOf: (n: string | null) => string | null = () => null, company: string | null = null, rscOut: Date | null = null): SpDoneStep[] {
   return cells
     .filter((c) => !c.endedAt && (c.rscTaskId == null || rscDone.has(c.rscTaskId)))
     .map((c) => {
       const r = c.rscTaskId != null ? rscDone.get(c.rscTaskId) : undefined;
-      const at = r?.at ?? doneAt;
+      const at = r?.at ?? rscOut ?? doneAt;
       const who = r ? userOf(r.worker) : null;
-      const how: SpDoneStep["how"] = c.assignee ? "ours" : who ? "rsc" : "company";
+      const how: SpDoneStep["how"] = c.assignee && c.startedAt ? "ours" : who ? "rsc" : "company";
       const start = c.startedAt ?? (how === "rsc" ? (r?.start ?? at) : at);
       const end = new Date(Math.max(at.getTime(), start.getTime()));
-      return { id: c.id, startedAt: start, endedAt: end, how, worker: how === "ours" ? c.assignee : who };
+      if (how === "ours") return { id: c.id, startedAt: start, endedAt: end, how, worker: c.assignee, endedBy: who ?? company };
+      if (how === "rsc") return { id: c.id, startedAt: start, endedAt: end, how, worker: who, endedBy: who };
+      return { id: c.id, startedAt: start, endedAt: end, how, worker: company, endedBy: company };
     });
 }
 
@@ -121,9 +138,13 @@ export async function closeSpDoneCells(db: Db, now = new Date()) {
     const o = await techbayOrderOfRo(db, w.repairOrderId);
     if (!o) continue;
     // 상품화 완료·관제 출고 중 먼저 본 것. 그 뒤에 만든 지시서(재입고 등)는 그 완료와 상관없는 새 일이라 건드리지 않는다
-    const doneAt = outDoneTime(spDoneTime(o.payload), await rscOutTime(db, w.repairOrderId, w.createdAt), w.createdAt);
+    const rscOut = await rscOutTime(db, w.repairOrderId, w.createdAt);
+    const doneAt = outDoneTime(spDoneTime(o.payload), rscOut, w.createdAt);
     if (!doneAt) continue;
-    const cells = await db.select().from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt)));
+    const open = await db.select().from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt)));
+    // 차체 탈거·장착 자동 칸은 다른 칸을 닫은 뒤 그것으로 정한다(대표 2026-12-22). 근거가 없어 남으면 아래 두 번째 차례에 회사 계정으로
+    const firstPass = open.filter((c) => !autoLocked(c));
+    const cells = firstPass.length ? firstPass : open;
     // 관제가 닫은 작업(완료 기록): 작업 번호 → 마지막 완료 시각
     const ids = [...new Set(cells.map((c) => c.rscTaskId).filter((x): x is number => x != null))];
     const logs = ids.length ? await db.select({ t: rscLog.rscTaskId, ev: rscLog.event, at: rscLog.at, worker: rscLog.worker, auto: rscLog.auto }).from(rscLog).where(and(eq(rscLog.kind, "task"), inArray(rscLog.rscTaskId, ids))) : [];
@@ -135,25 +156,35 @@ export async function closeSpDoneCells(db: Db, now = new Date()) {
     const { nameMap } = await import("@/modules/partner/rsc-follow");
     const { followOpts } = await import("@/modules/partner/rsc-follow-state");
     const userOf = await nameMap(db, await followOpts(db));
-    const plan = spDonePlan(cells, doneAt, rscDone, userOf);
+    const company = await companyUserId(db, now);
+    const plan = spDonePlan(cells, doneAt, rscDone, userOf, company, rscOut);
     if (!plan.length) continue;
     const { recalcSteps } = await import("./cell-recalc");
-    for (const x of plan) {
-      const c = cells.find((y) => y.id === x.id)!;
-      const tag = x.how === "ours" ? `${SP_DONE_NOTE}(대신 끝냄, 작업자 그대로)` : x.how === "rsc" ? "상품화 완료로 관제 값 받음" : SP_DONE_NOTE;
+    const write = async (x: SpDoneStep, c: (typeof cells)[number]) => {
+      const tag = x.how === "ours" ? `${SP_DONE_NOTE}(시작만 누른 칸, 끝은 관제 기록·평가 제외)` : x.how === "rsc" ? "상품화 완료로 관제 값 받음" : SP_DONE_NOTE;
       const note = [c.note, tag].filter(Boolean).join(" / ");
+      const mins = Math.max(0, Math.round((x.endedAt.getTime() - x.startedAt.getTime()) / 60000));
       await db
         .update(workStep)
         .set(
           x.how === "ours"
-            ? { endedAt: x.endedAt, endedBy: null, note }
+            ? { endedAt: x.endedAt, endedBy: x.endedBy, rscAuto: true, actualMinutes: mins, note }
             : x.how === "rsc"
               ? { startedAt: x.startedAt, endedAt: x.endedAt, assignee: x.worker, startedBy: x.worker, endedBy: x.worker, note }
-              : { startedAt: x.startedAt, endedAt: x.endedAt, endedBy: null, rscAuto: true, actualMinutes: 0, note },
+              : { startedAt: x.startedAt, endedAt: x.endedAt, assignee: c.assignee ?? x.worker, startedBy: c.startedBy ?? x.worker, endedBy: x.endedBy, rscAuto: true, actualMinutes: 0, note },
         )
         .where(and(eq(workStep.id, x.id), isNull(workStep.endedAt)));
+    };
+    for (const x of plan) await write(x, cells.find((y) => y.id === x.id)!);
+    // 차체 자동 칸: 다른 칸으로 다시 정하고(관제로는 안 보냄), 그래도 남은 칸은 회사 계정으로
+    if (cells !== open) {
+      await syncBodyAuto(db, w.id, now, { force: true, send: false });
+      const rest = await db.select().from(workStep).where(and(eq(workStep.workOrderId, w.id), isNull(workStep.endedAt)));
+      const more = spDonePlan(rest, doneAt, rscDone, userOf, company, rscOut);
+      for (const x of more) await write(x, rest.find((y) => y.id === x.id)!);
+      plan.push(...more);
     }
-    const timed = plan.filter((x) => x.how !== "company").map((x) => x.id);
+    const timed = plan.filter((x) => x.how === "rsc").map((x) => x.id);
     if (timed.length) await recalcSteps(db, timed, now);
     const label = (id: string) => {
       const c = cells.find((y) => y.id === id)!;
@@ -184,7 +215,10 @@ export async function techbayAutoOutTick(db: Db, now = new Date()) {
       .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
       .where(inArray(repairOrder.status, ["inspecting", "ready"]));
     if (!ros.length) return 0;
-    const [own] = await db.select({ id: userRole.userId }).from(userRole).where(eq(userRole.role, "owner")).limit(1);
+    // 검사자 = 미리 '최종 검사'를 누른 사람, 없으면 회사 계정 직원(대표 2026-12-22). 회사 계정을 못 찾으면 대표 중 한 사람(이름 차례)
+    const company = await companyUserId(db, now);
+    const [owner] = company ? [] : await db.select({ id: userRole.userId }).from(userRole).innerJoin(appUser, eq(appUser.id, userRole.userId)).where(eq(userRole.role, "owner")).orderBy(appUser.name).limit(1);
+    const own = company ? { id: company } : owner;
     if (!own) return 0;
     const actor = { id: own.id, roles: ["owner" as const] };
     const { passSpDone } = await import("./quick-inspect");

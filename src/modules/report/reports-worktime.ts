@@ -363,7 +363,7 @@ export const worktimeReport: Builder = async (c) => {
   const [ra, rb] = [ua.ratio, ub.ratio];
   const shNote = sh === "norm" ? " · 정상 근무(영업일 정해진 시작~끝) 안 시간만" : sh === "ot" ? " · 연장·휴일(정해진 시간 밖 승인 연장, 쉬는 날 출근) 시간만" : "";
   const kpis = [
-    m("cells", "분석한 칸", "건", ka.n, kb.n, { note: `끝낸 공정 칸(부품·진행만·관제만·관제 저절로 완료·소급 추정 칸 뺌)${sh === "all" ? "" : ". 정상·연장에 걸친 칸은 그 구분에 든 시간 비율만큼만 셉니다"}` }),
+    m("cells", "분석한 칸", "건", ka.n, kb.n, { note: `끝낸 공정 칸(부품·차체 자동·관제만·관제 저절로 완료·소급 추정 칸 뺌)${sh === "all" ? "" : ". 정상·연장에 걸친 칸은 그 구분에 든 시간 비율만큼만 셉니다"}` }),
     m("hours", "작업 시간", "시간", ka.hours, kb.hours, { note: `작업자마다 겹친 칸 시간은 한 번만, 기간 밖 시간은 뺌(출퇴근 안, 휴게 뺌)${shNote}` }),
     m("attRatio", "근무시간 대비 작업", "%", ra, rb, { note: `작업 시간(겹친 시간 한 번) ÷ 그 작업자들 근무시간(휴게 뺌, 같은 근무 구분). 100%를 넘지 않습니다(출퇴근 기록 있는 사람만)${shNote}` }),
     m("median", "칸당 작업 중앙값", "분", ka.median, kb.median, { better: "down" }),

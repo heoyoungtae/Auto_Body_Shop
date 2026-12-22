@@ -270,13 +270,13 @@ describe("파츠×작업 공정", () => {
     expect(after.actualMinutes).toBe(20 + 30);
   });
 
-  it("통계·평가 구분: 차체 탈착·부착은 실제 작업(대표 2026-12-19), 관제만 칸은 공장장이 '실제로 뗌'(대표 2026-12-07)", async () => {
+  it("통계·평가 구분: 파츠 2개 이상이면 차체 탈착·부착은 자동(대표 2026-12-22), 관제만 칸은 공장장이 '실제로 뗌'(대표 2026-12-07)", async () => {
     await turnOn("simple.parts_task");
     const { roId } = await approvedRepair(db, ids, now, bumper);
     const { id } = await createWorkOrder(db, boss(), roId, now);
     let w = await getWorkOrder(db, id);
     const bodyDetach = w.steps.find((s) => s.part === "차체" && s.process === "detach");
-    expect(bodyDetach?.stat ?? null).toBeNull();
+    expect(bodyDetach?.stat ?? null).toBe("follow");
     // 관제가 붙인 탈착인데 그 칸 견적 줄에 탈부착이 없다고 꾸밈
     const c = w.steps.find((s) => s.part !== "차체" && s.process === "detach")!;
     await db.update(estimateLine).set({ approved: false }).where(inArray(estimateLine.id, c.lineIds));
@@ -293,6 +293,38 @@ describe("파츠×작업 공정", () => {
     expect(fixed.statFixed).toBe(true);
     const ns = await db.select().from(notification);
     expect(ns.some((n) => n.title.includes("견적에 탈부착이 빠졌습니다"))).toBe(true);
+  });
+
+  it("차체 탈거·장착 자동(대표 2026-12-22): 누르지 못하고, 다른 파츠 탈거 시작·끝·되돌리기를 따라감", async () => {
+    await turnOn("simple.parts_task");
+    const { roId } = await approvedRepair(db, ids, now, bumper);
+    const { id } = await createWorkOrder(db, boss(), roId, now);
+    const w = await getWorkOrder(db, id);
+    const body = w.steps.find((s) => s.part === "차체" && s.process === "detach")!;
+    const others = w.steps.filter((s) => s.part !== "차체" && s.part && s.process === "detach");
+    expect(body.stat).toBe("follow");
+    expect(others.length).toBeGreaterThan(0);
+    await expect(startCells(db, tech(), id, [body.id], now)).rejects.toThrow(/저절로 채웁니다/);
+    const t1 = new Date(now.getTime() + 60_000);
+    await startCells(db, tech(), id, others.map((c) => c.id), t1);
+    const get = async () => (await db.select().from(workStep).where(eq(workStep.id, body.id)))[0];
+    let b = await get();
+    expect(b.startedAt?.getTime()).toBe(t1.getTime());
+    expect(b.startedBy).toBe(ids.tech1);
+    expect(b.endedAt).toBeNull();
+    const checks = PROCESSES.detach.checks.map((x) => `detach|${x}`);
+    if (PROCESSES.detach.photo) for (const c of others) await addStepPhoto(db, tech(), c.id, WEBP);
+    const t2 = new Date(now.getTime() + 30 * 60_000);
+    await finishCells(db, tech(), id, "detach", others.map((c) => c.id), { checks, detail: {}, note: "" }, t2);
+    b = await get();
+    expect(b.endedAt?.getTime()).toBe(t2.getTime());
+    expect(b.endedBy).toBe(ids.tech1);
+    await expect(reopenCells(db, boss(), id, [body.id], t2)).rejects.toThrow(/자동 칸은 되돌리지 않습니다/);
+    // 근거 칸 끝 되돌리기 → 차체 칸도 다시 작업 중
+    await reopenCells(db, boss(), id, [others[0].id], t2);
+    b = await get();
+    expect(b.endedAt).toBeNull();
+    expect(b.startedAt?.getTime()).toBe(t1.getTime());
   });
 
   it("최종 검사(대표 2026-12-11): 작업이 끝나면 검사 대기, 고른 검사자로 한 번에 합격 · 칸이 남았으면 맡겨 두었다가 끝날 때 합격", async () => {
@@ -326,16 +358,15 @@ describe("파츠×작업 공정", () => {
     await saveTablet(db, { id: ids.owner, roles: ["owner"] }, { spCompleteUsers: [] });
     await db.update(repairOrder).set({ insurance: "own" }).where(eq(repairOrder.id, c.roId));
     await expect(quickInspect(db, boss(), c.roId, ids.manager, "report", now)).rejects.toThrow(/정식 최종 검사/);
-    // 4) 맡긴 뒤 남은 칸을 관제가 저절로(출고 자동 완료, 작업자 없음) 닫으면 합격하지 않고 알린다 → 검사자가 다시 누르면 합격(점검 ⑭)
+    // 4) 맡긴 뒤 남은 칸을 관제가 저절로(출고 자동 완료, 작업자 없음) 닫아도 바로 합격(대표 2026-12-22 관제 먼저 출고 원칙, 예전 점검 ⑭ 보류 없앰)
     const d = await approvedRepair(db, ids, now, bumper);
     const wd = await createWorkOrder(db, boss(), d.roId, now);
     expect(await quickInspect(db, boss(), d.roId, ids.manager, "sp", now)).toBe("pending");
     const later = new Date(now.getTime() + 60_000);
     await db.update(workStep).set({ startedAt: later, endedAt: later, rscAuto: true }).where(eq(workStep.workOrderId, wd.id));
     await completeWorkIfDone(db, { id: wd.id, docNo: (await db.select({ n: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, wd.id)))[0].n, repairOrderId: d.roId }, later);
-    expect(await st(d.roId)).toBe("inspecting");
-    expect((await db.select().from(notification)).some((n) => n.userId === ids.manager && n.title.includes("관제가 작업자 없이 닫았습니다"))).toBe(true);
-    expect(await quickInspect(db, boss(), d.roId, ids.manager, "sp", later)).toBe("passed");
+    expect(await st(d.roId)).toBe("ready");
+    expect((await db.select().from(notification)).some((n) => n.userId === ids.manager && n.title.includes("관제가 작업자 없이 닫았습니다"))).toBe(false);
     // 5) 맡겨 둔 검사가 정한 시간(처음 2시간) 넘게 기다리면 검사자·공장장에게 한 번 알림(점검 ⑮)
     const e = await approvedRepair(db, ids, now, bumper);
     await createWorkOrder(db, boss(), e.roId, now);
