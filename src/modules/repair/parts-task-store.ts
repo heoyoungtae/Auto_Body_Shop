@@ -328,24 +328,34 @@ export function wantOf(plan: WoPlan, c: { rscTaskId: number | null; part: string
  * 계획 칸을 지금 칸에 맞대기: 관제 파츠 칸은 그 관제 파츠의 관제 칸(같은 작업) 또는 같은 이름·작업의 앱 칸, 우리 파츠 칸은 같은 이름·작업의 앱 칸.
  * missing = 지금 없는 계획 칸, stale = 계획에 없는 앱만 칸, app = 관제 칸이 아닌 계획 칸 열쇠(앱에만으로 둘 칸)
  */
-export function matchPlan<S extends { id: string; part: string | null; process: string; rscTaskId: number | null; rscLocal?: boolean; lineIds?: string[]; startedAt?: Date | null; endedAt?: Date | null }>(plan: WoPlan, steps: S[]) {
+type PlanStep = { id: string; part: string | null; process: string; rscTaskId: number | null; rscLocal?: boolean; lineIds?: string[]; startedAt?: Date | null; endedAt?: Date | null };
+/**
+ * 계획 칸마다 맡을 지금 칸(없으면 null). 공정 칸 확인·관제 맞추기·변경 견적 잇기가 같은 짝짓기를 쓴다(대표 2026-12-22 07구0708
+ * "이어 붙이려면 근거가 있어야": 잇기가 이름만 보고 앰블럼 줄을 다른 기타 부품(클래딩) 관제 칸에 붙였다).
+ * 관제 파츠 칸은 그 관제 파츠의 관제 칸(같은 작업) 또는 같은 이름·작업의 앱 칸, 우리 파츠 칸은 같은 이름·작업의 앱 칸
+ */
+export function pairPlan<S extends PlanStep>(plan: WoPlan, steps: S[]) {
   const used = new Set<string>();
-  const missing: PlanCell[] = [];
-  const app = new Set<string>();
+  const pairs: { cell: PlanCell; step: S | null; rsc: boolean }[] = [];
   const ordered = [...plan.cells.filter((c) => c.rscPart != null), ...plan.cells.filter((c) => c.rscPart == null)];
   for (const c of ordered) {
     if (!c.part) continue;
     const byRsc = c.rscPart != null ? steps.find((s) => !used.has(s.id) && s.rscTaskId != null && plan.partOfTask.get(s.rscTaskId) === c.rscPart && s.process === c.process) : undefined;
-    if (!byRsc) app.add(cellKey(c.part, c.process));
     const s = byRsc ?? steps.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === c.process && cellKey(x.part, "") === cellKey(c.part, ""));
     if (s) used.add(s.id);
-    else missing.push(c);
+    pairs.push({ cell: c, step: s ?? null, rsc: !!byRsc });
   }
   // 규칙이 바뀌어 다른 파츠로 간 칸: 같은 견적 줄·같은 작업을 이미 시작·끝낸 앱만 칸이 있으면 그 칸이 그 일(같은 일을 두 번 만들지 않음)
-  for (const c of [...missing]) {
-    const s = steps.find((x) => !used.has(x.id) && x.rscLocal && x.rscTaskId == null && (x.startedAt || x.endedAt) && x.process === c.process && (x.lineIds ?? []).some((id) => c.lineIds.includes(id)));
-    if (s) { used.add(s.id); missing.splice(missing.indexOf(c), 1); }
+  for (const p of pairs.filter((x) => !x.step)) {
+    const s = steps.find((x) => !used.has(x.id) && x.rscLocal && x.rscTaskId == null && (x.startedAt || x.endedAt) && x.process === p.cell.process && (x.lineIds ?? []).some((id) => p.cell.lineIds.includes(id)));
+    if (s) { used.add(s.id); p.step = s; }
   }
+  return { pairs, used };
+}
+export function matchPlan<S extends PlanStep>(plan: WoPlan, steps: S[]) {
+  const { pairs, used } = pairPlan(plan, steps);
+  const missing = pairs.filter((p) => !p.step).map((p) => p.cell);
+  const app = new Set(pairs.filter((p) => !p.rsc).map((p) => cellKey(p.cell.part, p.cell.process)));
   const stale = steps.filter((s) => s.rscLocal && s.part && !used.has(s.id));
   return { missing, stale, app };
 }
