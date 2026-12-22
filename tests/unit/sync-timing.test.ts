@@ -59,3 +59,17 @@ describe("동기화 시간(대표 2026-12-11)", () => {
     expect(unchanged({}, "", 999 * 60_000, null)).toBe(true);
   });
 });
+
+describe("관제 그대로일 때 다시 맞추기(대표 2026-12-22, 박혀 있던 30분을 설정으로)", () => {
+  it("처음 값 30분, 0은 안 함, 범위 밖은 끝값으로", () => {
+    expect(normSync({}).again).toBe(30);
+    expect(normSync({ again: 0 }).again).toBe(0);
+    expect(normSync({ again: 1 }).again).toBe(2);
+    expect(normSync({ again: 999 }).again).toBe(240);
+  });
+  it("저장 때 범위를 검사한다", () => {
+    const base = { from: "08:00", to: "19:00", batch: 40 };
+    expect(checkSync(normSync({ ...base, again: 1 }), { ...base, again: 1 })).toContain("다시 맞추기");
+    expect(checkSync(normSync({ ...base, again: 10 }), { ...base, again: 10 })).toBeNull();
+  });
+});

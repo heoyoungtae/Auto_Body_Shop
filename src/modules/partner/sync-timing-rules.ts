@@ -38,6 +38,9 @@ export type SyncTiming = {
   batch: number;
   /** 실패하면 간격 늘리기 */
   slow: boolean;
+  /** 관제 상세도 우리 칸도 그대로일 때 우리 칸을 다시 맞추는 간격(분, 대표 2026-12-22: 코드에 박혀 있던 30분을 설정으로).
+   *  관제나 우리 견적·칸 중 하나라도 바뀌면 이 간격과 상관없이 바로 맞춘다. 0 = 그대로일 땐 다시 맞추지 않음 */
+  again: number;
   /** 빠른 확인(대표 2026-12-12 "상품앱과 관제도 1초처럼", "상호 부담이 없어야"): 근무 시간에만, 진행 중인 차가 있을 때만,
    *  우리 서버 한 곳이 가벼운 주소 하나만 읽고 바뀐 것이 보이면 그 차·주문만 곧바로 읽는다. 초, 0=끔 */
   fast: FastSync;
@@ -71,6 +74,7 @@ export const SYNC_DEFAULTS: SyncTiming = {
   floor: { work: 5, off: 5 },
   batch: 40,
   slow: true,
+  again: 30,
   fast: FAST_DEFAULTS,
 };
 export const SYNC_LABEL: Record<SyncKind, string> = {
@@ -125,9 +129,18 @@ export function normSync(raw: unknown, legacy: LegacyEvery = {}): SyncTiming {
     floor: r.floor ? paceOf(r.floor, D.floor) : old("floor"),
     batch: Number.isFinite(b) && b >= 5 && b <= 200 ? b : D.batch,
     slow: typeof r.slow === "boolean" ? r.slow : D.slow,
+    again: againOf(r.again, D.again),
     fast: normFast(r.fast),
   };
 }
+
+/** 다시 맞추기 간격(분): 0 또는 SYNC_MIN~SYNC_MAX */
+const againOf = (v: unknown, d: number) => {
+  const n = Math.round(Number(v));
+  if (v === undefined || v === null || v === "" || !Number.isFinite(n) || n < 0) return d;
+  if (n === 0) return 0;
+  return Math.min(SYNC_MAX, Math.max(SYNC_MIN, n));
+};
 
 /** 저장 전 검사: 틀리면 까닭 글 */
 export function checkSync(t: SyncTiming, input: Record<string, unknown>): string | null {
@@ -144,6 +157,10 @@ export function checkSync(t: SyncTiming, input: Record<string, unknown>): string
   if (t.spState.work === 0 && t.spState.off === 0 && t.spDetail.work + t.spDetail.off > 0) return "상품화 주문 상태를 읽지 않으면 결과보고서도 다시 읽지 않습니다. 결과보고서 간격도 0으로 두세요";
   const b = Number(input.batch);
   if (!Number.isInteger(b) || b < 5 || b > 200) return "한 번에 읽는 주문 수는 5~200입니다";
+  if (input.again !== undefined) {
+    const n = Number(input.again);
+    if (!Number.isInteger(n) || (n !== 0 && (n < SYNC_MIN || n > SYNC_MAX))) return `관제 그대로일 때 다시 맞추기는 0(안 함) 또는 ${SYNC_MIN}~${SYNC_MAX}분입니다`;
+  }
   if (input.fast !== undefined) {
     const f = (input.fast ?? {}) as Record<string, unknown>;
     const bad = (k: "rsc" | "sp", name: string) => {

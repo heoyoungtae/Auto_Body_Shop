@@ -128,6 +128,7 @@ export function SyncCard({ info, canEdit }: { info: SyncInfo; canEdit: boolean }
             <TextField help="sync.from" name="from" type="time" required defaultValue={t.from} />
             <TextField help="sync.to" name="to" type="time" required defaultValue={t.to} />
             <NumberField help="sync.batch" name="batch" unit="건" min={5} max={200} required defaultValue={t.batch} />
+            <NumberField help="sync.again" name="again" unit="분" min={0} max={SYNC_MAX} required defaultValue={t.again} />
             <NumberField help="sync.fastHour" name="fast.hour" unit="번" min={FAST_LIMIT.hour[0]} max={FAST_LIMIT.hour[1]} required defaultValue={t.fast.hour} />
             <RadioRow
               help="sync.slow"

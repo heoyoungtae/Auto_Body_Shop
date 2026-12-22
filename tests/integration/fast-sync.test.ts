@@ -1,13 +1,15 @@
 // 관제·상품화 빠른 확인(대표 2026-12-12 "상호 부담이 없어야", "근무시간은 모두 퇴근한 시각까지"):
 // 작업 보드 한 번 → 바뀐 차만 상세, 처음은 기준만, 경과 분은 바뀜 아님, 모두 퇴근하면 쉼, 모양 다르면 멈춤
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { notification, portalOrder, repairOrder, vehicle, workDay, workStep } from "@/db/schema";
+import { notification, policySetting, portalOrder, repairOrder, vehicle, workDay, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
 import { rscSettings } from "@/modules/partner/rsc-service";
 import { fastSyncState, fastSyncTick, resetFastSync } from "@/modules/partner/fast-sync";
 import { punchedNow } from "@/modules/partner/sync-timing";
+import { askRscSync, takeRscSync } from "@/modules/partner/rsc-sync-queue";
+import { rscSyncRo } from "@/modules/partner/rsc-follow";
 import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -39,8 +41,9 @@ const detail = (plate: string) => ({
   movement_events: [],
 });
 
-async function setup() {
+async function setup(parts = false) {
   const now = new Date("2026-11-09T01:00:00Z");
+  if (parts) await db.insert(policySetting).values({ key: "simple.parts_task", value: 1, effectiveFrom: "2000-01-02", reason: "시험: 켬", changedBy: ids.owner });
   const { roId } = await approvedRepair(db, ids, now);
   const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
   const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
@@ -48,7 +51,9 @@ async function setup() {
   await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
   const wo = await createWorkOrder(db, boss(), roId, now);
   await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
-  return { plate: v.plateNo, woId: wo.id };
+  // 지시서를 만들면 '관제와 곧바로 맞추기'에 오른다(대표 2026-12-22). 아래 시험들은 이미 맞춘 뒤로 보고 비운다
+  takeRscSync();
+  return { plate: v.plateNo, woId: wo.id, roId };
 }
 
 describe("관제 빠른 확인", () => {
@@ -114,6 +119,57 @@ describe("관제 빠른 확인", () => {
     expect(await punchedNow(db, night)).toBe(true);
     await fastSyncTick(db, night, f);
     expect(calls.some((c) => c.includes("/api/kanban"))).toBe(true);
+  });
+
+  it("칸이 생기거나 바뀐 차는 작업 보드가 그대로여도 다음 확인 때 그 차만 관제와 맞춘다(대표 2026-12-22)", async () => {
+    const { plate, roId } = await setup();
+    const calls: string[] = [];
+    const f = (async (url: string, init?: RequestInit) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      calls.push(`${init?.method ?? "GET"} ${u.split("?")[0]}`);
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/kanban")) return json(board(plate, "대기", 5));
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 501, car_number: plate } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/501")) return json(detail(plate));
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    askRscSync(roId);
+    await fastSyncTick(db, new Date("2026-11-09T07:00:00Z"), f);
+    expect(calls.filter((c) => c.startsWith("GET /api/vehicles/501")).length).toBe(1);
+    expect(calls.every((c) => c.startsWith("GET") || c === "POST /api/auth/login")).toBe(true); // 읽기만
+    expect(takeRscSync()).toEqual([]); // 한 번 맞추면 비움
+    // 쉬는 시간엔 남겨 둔다
+    calls.length = 0;
+    resetFastSync();
+    askRscSync(roId);
+    await fastSyncTick(db, new Date("2026-11-08T07:00:00Z"), f); // 일요일
+    expect(calls.length).toBe(0);
+    expect(takeRscSync()).toEqual([roId]);
+  });
+
+  it("관제 상세가 그대로여도 우리 칸이 바뀌면 30분을 기다리지 않고 맞춘다(대표 2026-12-22 07구0708)", async () => {
+    const { plate, woId, roId } = await setup(true);
+    const f = (async (url: string) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 501, car_number: plate } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/501")) {
+        // 아직 안 끝난 관제 작업이 있어야 지시서가 열려 있다
+        const d = detail(plate);
+        d.parts[0].assigned_tasks.push({ id: 101, task_type: { name: "부착" }, status: "대기", started_at: null, work_started_at: null, completed_at: null, workspace_location: null } as never);
+        return json(d);
+      }
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    const t0 = new Date("2026-11-09T07:00:00Z");
+    expect((await rscSyncRo(db, roId, t0, f))?.ok).toBe(true);
+    // 변경 견적 승인처럼 관제에 없는 부품 칸이 더해지고 바로 시작(견적 승인 때 시작)
+    const [m] = await db.select({ seq: workStep.seq }).from(workStep).where(eq(workStep.workOrderId, woId)).orderBy(desc(workStep.seq)).limit(1);
+    const [cell] = await db.insert(workStep).values({ workOrderId: woId, seq: (m?.seq ?? 0) + 1, process: "parts", part: "기타 부품", lineIds: [], startedAt: t0 }).returning();
+    // 3분 뒤 같은 관제 상세: 예전엔 30분 동안 건너뛰어 '앱에만'이 안 됐다
+    expect((await rscSyncRo(db, roId, new Date(t0.getTime() + 3 * 60_000), f))?.ok).toBe(true);
+    const [after] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
+    expect(after.rscLocal).toBe(true);
   });
 
   it("작업 보드 모양이 다르면 빠른 확인만 한 시간 쉬고 대표에게 알린다", async () => {
