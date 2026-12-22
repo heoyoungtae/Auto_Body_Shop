@@ -701,6 +701,8 @@ export function ReportWindow({ roId, plate, phone = false, board = false, onClos
                 const t = tagOf(bigMedia);
                 return t ? `· ${TAG_NAME[t.stage] ?? STAGES[t.stage]}${t.sure ? "" : "(찍은 시각으로 맞춤)"} ` : "";
               })()}{bigMedia.src === "sp" ? "· 상품화 앱에서 받음" : bigMedia.by && names[bigMedia.by] ? `· ${names[bigMedia.by]}` : ""}
+              {/* 찍은 시각(대표 2026-12-22): 올린 사람 옆 괄호, 저장된 찍은 시각이 없으면 안 보임 */}
+              {bigMedia.takenAt && shotTime(bigMedia.takenAt) ? ` (${shotTime(bigMedia.takenAt)})` : ""}
             </span>
             {/* 누가 빼나 = 설정 › 작업장 태블릿 '사진 빼기'. 상품화 완료·출고 차는 아무도 못 뺌 */}
             {canDrop(bigMedia) && (
@@ -913,6 +915,14 @@ function Item({
 }
 
 type Media = WorkReportItem["media"][number];
+
+/** 찍은 시각 '12-21 14:32:00'(서울 시각) */
+function shotTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
 /** 길게 누르기로 보는 시간·손가락이 이만큼 움직이면(옆으로 밀기) 취소 */
 const HOLD_MS = 600;
 const HOLD_SLOP = 10;
