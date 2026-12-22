@@ -248,4 +248,13 @@ describe("전환·본래 서버로 전환(대표 2026-12-22)", () => {
     }
     expect(sw.slice(sw.indexOf("DOWN_PAGE"), sw.indexOf("self.addEventListener(\"fetch\""))).not.toMatch(/대기 서버/);
   });
+  it("집 스크립트는 root 로 돌며 abs 계정의 코드 폴더를 읽으므로 git 은 hgit(믿는 폴더 표시)로만 부른다(2026-12-22 대기 서버 코드가 멈춘 까닭)", () => {
+    const sh = readFileSync("deploy/minipc/standby-primary.sh", "utf8");
+    const code = sh.split("\n").filter((l) => !l.trimStart().startsWith("#")).join("\n");
+    expect(code).toMatch(/hgit\(\) \{ git -c safe\.directory=/);
+    // 사무실 대기 서버 안(sshs "git -C /opt/abs-standby/repo …")은 root 소유라 괜찮다. 집 쪽 git 은 모두 hgit
+    const bare = code.replace(/sshs "[^"]*"/g, "").match(/(^|[\s$(;&|])git (?!-c safe)/gm) ?? [];
+    expect(bare).toEqual([]);
+    expect(code).toMatch(/\[ -n "\$hv" \] && \[ ! -f "\$vm_mark" \]/);
+  });
 });
