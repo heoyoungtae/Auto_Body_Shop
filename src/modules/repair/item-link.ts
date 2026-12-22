@@ -173,7 +173,7 @@ export function linkProgress(x: LinkInput): { rows: LinkRow[]; issues: LinkIssue
   const rows: LinkRow[] = [];
   // 칸은 진행표에 한 번만(대표 2026-12-06 "중복해서 표시하지 않는다"): 처음 걸린 줄에 보이고, 뒤 줄은 '요1과 같은 칸'
   const shownAt = new Map<string, string>();
-  const tagOf = (c: LinkStep) => (c.stat === "follow" ? { tag: "진행만" } : c.stat === "common" ? { tag: `공통${c.panels ? ` ${c.panels}판` : ""}` } : c.stat === "rsc_only" ? { tag: "관제만", rscOnly: true } : {});
+  const tagOf = (c: LinkStep) => (c.stat === "follow" ? { tag: "자동" } : c.stat === "common" ? { tag: `공통${c.panels ? ` ${c.panels}판` : ""}` } : c.stat === "rsc_only" ? { tag: "관제만", rscOnly: true } : {});
   const view = (key: string, cs: LinkStep[]) => {
     const mine = cs.filter((c) => !shownAt.has(c.id)).sort(byFlow);
     const same = [...new Set(cs.filter((c) => shownAt.has(c.id)).map((c) => shownAt.get(c.id)!))];

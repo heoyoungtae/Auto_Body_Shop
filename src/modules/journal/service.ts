@@ -132,6 +132,11 @@ export async function buildJournal(db: Db, actor: Actor, userId: string, date: s
     .where(or(and(eq(workStep.startedBy, userId), inDay(workStep.startedAt)), and(eq(workStep.endedBy, userId), inDay(workStep.endedAt))));
   const steps: JournalStep[] = [];
   for (const { s, woNo, woId, plate } of stepRows) {
+    // 사람이 누르지 않은 칸은 업무일지에 넣지 않는다(대표 2026-12-22): 차체 탈거·장착 자동 칸, 관제 출고 때 회사 계정·관제가 닫은 끝.
+    // 시작만 누르고 끝은 출고로 닫힌 칸은 시작만 남긴다
+    if (s.stat === "follow") continue;
+    if (s.rscAuto && (!s.startedBy || s.startedBy === s.endedBy)) continue;
+    if (s.rscAuto) s.endedBy = null;
     const href = `/work/${woId}`;
     const ref = `${plate ?? ""} ${woNo}`.trim();
     if (s.startedBy === userId && s.startedAt && s.startedAt >= from && s.startedAt < to) entries.push({ at: s.startedAt, area: "수리", text: `공정 시작: ${procLabel(s.process)}`, ref, href });

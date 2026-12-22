@@ -18,7 +18,8 @@ import { boardChecks, partsBoard, type BoardCar } from "./parts-board";
 import { aheadOf, PART_TASKS } from "./parts-task";
 import { loadPartsTask } from "./parts-task-store";
 import { rscPartInfo } from "./rsc-part-tags";
-import { finishCells, mustBeforePass, mustFinishable, mustNotSpDone, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
+import { finishCells, mustBeforePass, mustFinishable, mustNotAuto, mustNotSpDone, reopenCells, reopenWorkOrder, startCells, WorkError } from "./work";
+import { autoLocked, syncBodyAuto } from "./body-auto-store";
 import { processLabel } from "./work-rules";
 import { mayFinishFor, mayTakeover, normTablet, TABLET_DEFAULTS, type TabletCfg } from "./tablet-rules";
 import { rscTap } from "./tablet-rsc";
@@ -110,7 +111,7 @@ export async function lockTest(db: Db) {
   };
 }
 
-export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null; rscLocal?: boolean; rscOnly?: boolean; mark?: "app" | "rsc" | null; /** 끝낼 때 저장한 작업 시간(근무시간 기준, 분) */ actualMinutes?: number | null; stdMinutes?: number };
+export type TabletCell = BoardCar["cells"][number] & { workplaceId: string | null; workplace: string | null; endedBy: string | null; endedName: string | null; rscLocal?: boolean; rscOnly?: boolean; /** 차체 탈거·장착 자동 칸(누르지 않음, 대표 2026-12-22) */ auto?: boolean; mark?: "app" | "rsc" | null; /** 끝낼 때 저장한 작업 시간(근무시간 기준, 분) */ actualMinutes?: number | null; stdMinutes?: number };
 export type TabletCar = Omit<BoardCar, "cells"> & { cells: TabletCell[] };
 
 /** 차마다 한 줄 보드(작업 보드와 같은 차·칸에 작업장·끝낸 사람을 더함) */
@@ -119,7 +120,7 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
   const ids = cars.flatMap((c) => c.cells.map((x) => x.id));
   if (!ids.length) return [];
   const extra = await db
-    .select({ id: workStep.id, workplaceId: workStep.workplaceId, endedBy: workStep.endedBy, rscLocal: workStep.rscLocal, rscTaskId: workStep.rscTaskId, stat: workStep.stat, actualMinutes: workStep.actualMinutes, stdMinutes: workStep.stdMinutes })
+    .select({ id: workStep.id, part: workStep.part, process: workStep.process, workplaceId: workStep.workplaceId, endedBy: workStep.endedBy, rscLocal: workStep.rscLocal, rscTaskId: workStep.rscTaskId, stat: workStep.stat, bodyManual: workStep.bodyManual, actualMinutes: workStep.actualMinutes, stdMinutes: workStep.stdMinutes })
     .from(workStep)
     .where(inArray(workStep.id, ids));
   const ex = new Map(extra.map((e) => [e.id, e]));
@@ -138,7 +139,7 @@ export async function tabletBoard(db: Db, now = new Date(), branchId?: string | 
       const endedBy = e?.endedBy ?? null;
       const rscOnly = !!c.rsc && e?.stat === "rsc_only";
       const mark: "app" | "rsc" | null = x.mark === "app" ? "app" : x.mark === "rsc" && ptCfg.rscOnlyMark ? "rsc" : null;
-      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null, rscLocal: !!e?.rscLocal, rscOnly, mark, actualMinutes: e?.actualMinutes ?? null, stdMinutes: e?.stdMinutes ?? 0 };
+      return { ...x, workplaceId: wp, workplace: wp ? (wpName.get(wp) ?? null) : null, endedBy, endedName: endedBy ? (nm.get(endedBy) ?? null) : null, rscLocal: !!e?.rscLocal, rscOnly, auto: !!e && autoLocked(e), mark, actualMinutes: e?.actualMinutes ?? null, stdMinutes: e?.stdMinutes ?? 0 };
     }),
   }));
 }
@@ -197,8 +198,9 @@ async function finishBefore(db: Db, t: Tap, cells: Step[], cfg: TabletCfg, now: 
 export async function finishForComplete(db: Db, actor: Actor, cells: Step[], now = new Date(), f?: typeof fetch) {
   const cfg = await loadTablet(db);
   const done: string[] = [];
+  // 차체 탈거·장착 자동 칸은 다른 칸을 끝내면 저절로 끝난다(대표 2026-12-22)
   for (const woId of [...new Set(cells.map((c) => c.workOrderId))])
-    done.push(...(await finishBefore(db, { tablet: actor, worker: actor, woId, cellId: "" }, cells.filter((c) => c.workOrderId === woId), cfg, now, f)));
+    done.push(...(await finishBefore(db, { tablet: actor, worker: actor, woId, cellId: "" }, cells.filter((c) => c.workOrderId === woId && !autoLocked(c)), cfg, now, f)));
   return done;
 }
 
@@ -229,6 +231,7 @@ export async function fillRscOnly(db: Db, cells: Step[], workerId: string, workp
 export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null; before?: string[] }, now = new Date(), f?: typeof fetch) {
   await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
+  mustNotAuto(c);
   // 앞 공정 기준(대표 2026-12-14): 시작 전인 앞 공정이 있으면 막고, 작업 중이면 확인 창에서 '대신 끝내고 시작'을 고른 때만
   let finished: string[] = [];
   if (!c.startedAt && !c.endedAt) {
@@ -268,6 +271,7 @@ export async function tabletStart(db: Db, t: Tap & { workplaceId: string | null;
 export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now = new Date(), f?: typeof fetch) {
   await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
+  mustNotAuto(c);
   const checks = await boardChecks(db, c.process, now);
   const cfg = await loadTablet(db);
   // 이어 받아 끝내기(대표 2026-12-11, 설정 › 작업장 태블릿): 남이 시작한 작업 중 칸. 시작 시각·시작한 사람은 그대로, 담당·끝낸 사람은 이어 받은 사람
@@ -289,6 +293,7 @@ export async function tabletFinish(db: Db, t: Tap & { takeover?: boolean }, now 
 async function otherNow(db: Db, t: Tap) {
   await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
+  mustNotAuto(c);
   if (c.process === "parts" || !c.startedAt || c.endedAt || !c.assignee || c.assignee === t.worker.id) throw new WorkError("다른 작업자가 작업 중인 칸이 아닙니다(화면을 새로 보세요)");
   const cfg = await loadTablet(db);
   return { c, cfg, from: c.assignee };
@@ -325,6 +330,7 @@ export async function tabletFinishFor(db: Db, t: Tap, now = new Date(), f?: type
 export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof fetch) {
   await mustNotSpDone(db, t.woId);
   const c = await cellOf(db, t.woId, t.cellId);
+  mustNotAuto(c);
   // 작업자 되돌리기 허용(설정 › 작업장 태블릿, 대표 2026-12-14). 공장장·대표는 늘
   if (!can(t.worker, "work.assign") && !(await loadTablet(db)).undoWorker) throw new WorkError("길게 눌러 되돌리기는 공장장·대표만 합니다(설정 › 작업장 태블릿). 공장장에게 부탁하세요");
   // 부품 칸은 끝(도착)도 대기로: 도착을 취소한다(대표 2026-12-10 "대기로 되돌리면 도착 취소")
@@ -334,6 +340,7 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof
     await rscTap(db, await loadTablet(db), t.woId, c, "reopen", t.worker.id, null, f, now);
     await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null, endedAt: null, endedBy: null, actualMinutes: null, actualSeconds: null, checks: [] }).where(eq(workStep.id, c.id));
     const undone = await unmarkArrived(db, c.lineIds);
+    await syncBodyAuto(db, t.woId, now, { actorId: t.worker.id, f }).catch(() => 0);
     const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
     await reopenWorkOrder(db, t.woId, now);
     await writeAudit(db, {
@@ -358,6 +365,8 @@ export async function tabletUnstart(db: Db, t: Tap, now = new Date(), f?: typeof
   if (c.process !== "parts" && c.assignee && c.assignee !== t.worker.id && !boss) throw new WorkError("다른 사람이 시작한 칸은 그 사람(또는 공장장)이 되돌립니다");
   await rscTap(db, await loadTablet(db), t.woId, c, "unstart", t.worker.id, null, f, now);
   await db.update(workStep).set({ startedAt: null, startedBy: null, assignee: null }).where(eq(workStep.id, c.id));
+  // 시작 되돌리기: 차체 자동 칸도 다시 정함(테크베이 차는 회사 관제 계정으로 시작 취소)
+  await syncBodyAuto(db, t.woId, now, { actorId: t.worker.id, f }).catch(() => 0);
   const [w] = await db.select({ docNo: workOrder.docNo }).from(workOrder).where(eq(workOrder.id, t.woId));
   await db.update(workOrder).set({ updatedAt: now }).where(eq(workOrder.id, t.woId));
   await writeAudit(db, {

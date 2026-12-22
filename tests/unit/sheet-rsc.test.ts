@@ -31,8 +31,8 @@ describe("작업자용 견적표 관제 공정", () => {
     expect(d1.groups.map((g) => g.part)).toEqual(["앞범퍼", "차체"]);
     expect(d1.groups[0].tasks.map((t) => `${t.done ? "✓" : "○"}${t.name}`)).toEqual(["○탈거", "○샌딩", "✓조색/도장", "○장착"]);
     expect(d1.groups[1].tasks).toEqual([
-      { name: "탈거", done: false, tag: "진행만" },
-      { name: "장착", done: false, tag: "진행만" },
+      { name: "탈거", done: false, tag: "자동" },
+      { name: "장착", done: false, tag: "자동" },
     ]);
     expect(d1.sameAs).toEqual([]);
   });

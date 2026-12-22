@@ -61,7 +61,8 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
   const set: string[] = opts.carTasks ? [...PART_TASKS, ...CAR_TASKS] : PART_TASKS;
   const tasks = (set as typeof PART_TASKS).filter((t) => cars.some((c) => c.cells.some((x) => x.process === t)));
   const jam = ptCfg.jam.on ? boardJam(cars, tasks, ptCfg.jam, now) : null;
-  const flat = cars.flatMap((c) => c.cells.filter((x) => set.includes(x.process)).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
+  // 차체 탈거·장착 자동 칸은 누구의 작업 중·대기에도 세지 않는다(대표 2026-12-22)
+  const flat = cars.flatMap((c) => c.cells.filter((x) => set.includes(x.process) && !x.auto).map((x) => ({ ...x, locked: (c.rsc && !rscOk) || locked(worker, x.process) })));
   const counts = tabletCounts(flat, worker, todayStart(now));
   // 칸 시간 = 작업 시간(대표 2026-12-17): 그 작업자 출퇴근 안에서 휴게·휴일 뺀 시간. 끝난 칸은 저장한 값
   const mins = await cellMinutes(db, cars.flatMap((c) => c.cells), ptCfg.hours, (iso) => isBusinessDay(cal, iso), now);
@@ -99,6 +100,9 @@ export async function tabletData(db: Db, branchId: string | null | undefined, cf
           const contWhy = !other ? null : !cont ? "set" : skill ? "skill" : lockRsc ? "rsc" : null;
           const forWhy: "set" | null = !other ? null : !finishFor ? "set" : null;
           // 역량 밖 칸도 내가 작업 중인 칸은 끝, 남의 작업 중 칸은 대신 끝냄(대표 2026-12-14 "대신 끝내기는 역량과 상관없이"). 새로 시작만 막는다
+          // 차체 탈거·장착 자동 칸(대표 2026-12-22): 누르기·길게 누르기 없음, '자동' 글자
+          if (x.auto)
+            return { id: x.id, process: t, state: st, locked: false, lockRsc: false, skill: false, rsc: c.rsc, auto: true, label: "자동", who: st === "done" ? (x.endedName ?? x.assigneeName) : x.assigneeName, mine: false, place: x.workplace, placeId: x.workplaceId, mins: null, waitMin: null, tap: "none" as const, mark: x.mark ?? null, rscOnly: false, undo: false };
           const k = !worker || blocked ? "none" : other ? "takeover" : tapKind(x, worker, { locked: lockRsc, boss, takeover: finishFor });
           return {
             id: x.id,

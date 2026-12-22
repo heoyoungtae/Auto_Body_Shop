@@ -61,6 +61,8 @@ export type TCell = {
   mark?: "app" | "rsc" | null;
   /** 관제만(실제 작업 아님): 다른 칸의 앞 공정으로 세지 않음 */
   rscOnly?: boolean;
+  /** 차체 탈거·장착 자동 칸(누르지 않음) */
+  auto?: boolean;
   /** 차 전체 줄의 차 단위 작업(외주·보정·재작업): 열 제목 대신 칸 안에 작업 이름 */
   label?: string;
 };
@@ -350,6 +352,10 @@ export function TabletScreen(p: {
       setMsg({ ok: false, text: "맨 위에서 내 이름을 먼저 누르세요" });
       return;
     }
+    if (cell.auto) {
+      setMsg({ ok: false, text: "차체 탈거·장착은 다른 파츠 칸으로 저절로 채웁니다(누르지 않음)" });
+      return;
+    }
     if (cell.lockRsc ?? (cell.rsc && cell.locked && !cell.skill)) {
       setMsg({ ok: false, text: "테크베이 차는 관제에서 누릅니다. 여기서 누르려면 내 계정에 관제 계정을 넣고, 대표가 설정 › 작업장 태블릿 '관제로 보내기'에서 이 작업자를 켜야 합니다" });
       return;
@@ -362,7 +368,7 @@ export function TabletScreen(p: {
     if (cell.tap === "start") {
       // 앞 공정이 남았으면 먼저 묻는다(대표 2026-12-14): 어떤 공정이 남았는지 보여 주고 '대신 끝내고 시작'
       const row = car.rows.find((r) => r.cells.some((x) => x?.id === cell.id));
-      const list = row && p.ahead ? aheadOf(p.ahead, row.cells, cell) : [];
+      const list = row && p.ahead ? aheadOf<TCell & { part?: string }>(p.ahead, row.cells, { ...cell, part }) : [];
       if (list.length) return setAhead({ car, cell, part, list });
       return startNow(car, cell, part, []);
     }

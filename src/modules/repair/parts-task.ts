@@ -161,6 +161,8 @@ export type PartsTaskCfg = {
   useLearned: boolean;
   /** 공정 칸 확인(작업 공정 띠·알림) 기준(대표 2026-12-15 "박힌 기준은 설정으로") */
   cellCheck: CellCheckCfg;
+  /** 차체 탈거·장착 자동(대표 2026-12-22) */
+  bodyAuto: BodyAutoCfg;
 };
 /**
  * 견적 줄 이름에 그 작업이 직접 적혔나(대표 2026-12-14 앱만 칸 기준). 탈부착 줄 = 탈거·장착, 부품(교환) 줄 = 부품, 판금 줄 = 판금, 도장 줄 = 조색/도장.
@@ -185,18 +187,28 @@ export const cellKey = (part: string | null, process: string) => `${part === WHO
  * 부품은 탈거와 함께 시작한다(관제가 입고 때 둘을 같이 시작) → 탈거·부품은 앞 공정 없음.
  * 판단: unstarted = 앞 공정이 시작 전일 때(block 막음 · warn 알리고 시작), started = 앞 공정이 작업 중일 때(ask '대신 끝내고 시작' 묻기 · block 막음 · warn 알리고 시작)
  */
-export type AheadCfg = { on: boolean; need: Record<string, Process[]>; unstarted: "block" | "warn"; started: "ask" | "block" | "warn" };
+export type AheadCfg = {
+  on: boolean;
+  need: Record<string, Process[]>;
+  unstarted: "block" | "warn";
+  started: "ask" | "block" | "warn";
+  /** 차체 판금·샌딩·도장의 앞 공정에 차체 탈거를 넣나(대표 2026-12-22 "차체의 탈거는 앞공정으로 보지 않는다"). 처음 값 false */
+  bodyDetach?: boolean;
+};
 export const DEFAULT_AHEAD: AheadCfg = {
   on: true,
+  bodyDetach: false,
   need: { detach: [], parts: [], sheet: ["detach"], putty: ["detach", "sheet"], paint: ["detach", "parts", "sheet", "putty"], assemble: ["detach", "parts", "sheet", "putty", "paint"] },
   unstarted: "block",
   started: "ask",
 };
 export type AheadItem<T> = { cell: T; started: boolean; block: boolean };
 /** 이 칸을 시작하기 전에 남은 앞 공정(같은 파츠 줄의 칸만 넘길 것). block = 기준이 막으라고 한 칸 */
-export function aheadOf<T extends { id: string; process: string; startedAt?: unknown; endedAt?: unknown; state?: string; stat?: string | null; rscOnly?: boolean }>(cfg: AheadCfg, row: (T | null)[], target: T): AheadItem<T>[] {
+export function aheadOf<T extends { id: string; process: string; part?: string | null; startedAt?: unknown; endedAt?: unknown; state?: string; stat?: string | null; rscOnly?: boolean }>(cfg: AheadCfg, row: (T | null)[], target: T): AheadItem<T>[] {
   if (!cfg.on) return [];
-  const need = cfg.need[target.process] ?? [];
+  // 차체 탈거는 차체 판금·샌딩·도장의 앞 공정이 아니다(대표 2026-12-22, 설정 › 앞 공정 기준). 차체 탈거·장착은 다른 파츠로 저절로 채운다
+  const bodyWork = isBodyPart(target.part ?? null) && BODY_WORK.includes(target.process as Process) && !cfg.bodyDetach;
+  const need = (cfg.need[target.process] ?? []).filter((p) => !(bodyWork && p === "detach"));
   const started = (c: T) => (c.state ? c.state === "now" : !!c.startedAt);
   const done = (c: T) => (c.state ? c.state === "done" : !!c.endedAt);
   return row
@@ -269,8 +281,15 @@ export type CellCheckCfg = {
 };
 export const CELL_CHECK_EVERY = [10, 15, 20, 30, 60, 120] as const;
 export const DEFAULT_CELL_CHECK: CellCheckCfg = { band: true, notify: ["plant_manager"], everyMin: 10, missing: true, extra: true, startedExtra: true };
+/**
+ * 차체 탈거·장착 자동(대표 2026-12-22 "차체의 탈거, 장착은 사람이 누를 필요가 없다", "차체의 탈거·장착은 떼는 부품의 모든 탈거·장착을 포함").
+ * 파츠가 2개 이상인 차의 차체 탈거·장착 칸은 사람이 누르지 않고 다른 파츠 칸으로 채운다(시각·작업자·장소). 관제가 차체 하나뿐인 차의 관제만 칸은 그대로.
+ * send = 테크베이 차는 채운 순간 관제에도 보냄(시작 = 그 작업자 관제 계정, 끝·취소 = 회사 관제 계정+작업자)
+ */
+export type BodyAutoCfg = { on: boolean; send: boolean };
+export const DEFAULT_BODY_AUTO: BodyAutoCfg = { on: true, send: true };
 export const DEFAULT_NOT_BUMPER = ["브라켓", "브래킷", "마크", "엠블럼", "엠블렘", "범퍼립", "프론트립"];
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, exPaintOnly: true, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, exPaintOnly: true, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK, bodyAuto: DEFAULT_BODY_AUTO };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
@@ -670,18 +689,25 @@ export const OLD_TO_NEW: Record<string, Process> = { detach: "detach", parts: "p
 
 // ── 칸 통계·평가 구분(대표 2026-12-07) ─────────────────────────────
 export type CellStat = "follow" | "common" | "rsc_only";
-export const STAT_LABEL: Record<CellStat, string> = { follow: "진행만", common: "공통", rsc_only: "관제만" };
+export const STAT_LABEL: Record<CellStat, string> = { follow: "자동", common: "공통", rsc_only: "관제만" };
 /** 평가·통계(효율·작업 시간)에서 빼는 칸 */
 export const noEval = (s: { stat?: string | null; rscAuto?: boolean }) => s.stat === "follow" || s.stat === "rsc_only" || !!s.rscAuto;
 const isBody = (p: string | null) => p === BODY_PART || p === WHOLE_CAR;
+export const isBodyPart = isBody;
+/** 차체에서 직접 하는 작업(판금·샌딩·도장): 차체 탈거 끝·차체 장착 시작의 근거 */
+export const BODY_WORK: Process[] = ["sheet", "putty", "paint"];
+/** 차체 탈거·장착 자동 칸인가(칸 구분 follow = 자동) */
+export const isBodyAutoCell = (c: { part: string | null; process: string; stat?: string | null }) => isBody(c.part) && (c.process === "detach" || c.process === "assemble") && c.stat === "follow";
 /**
  * 칸 하나의 구분과 판 수.
  * - 관제 칸(관제 번호 있음)인데 우리 규칙의 그 관제 파츠 칸(want)에 그 작업이 없으면 rsc_only(대표 2026-12-14 관제만, 12-19 공정 칸 규칙)
  * - 차체 샌딩·조색/도장 = common: 여러 판을 한 번에 → 판 수(도장 작업항목 수, 최소 1)로 판당 시간. 떼어낸 부품 칸은 개별 그대로
- * - 차체 탈거·장착도 우리 규칙 칸이면 실제 작업(대표 2026-12-19, 예전 '진행만' 없앰)
+ * - 차체 탈거·장착 = follow(자동): 파츠가 2개 이상인 차(bodyAuto)는 다른 파츠 칸으로 저절로 채우고 작업 시간·평가에서 뺀다(대표 2026-12-22 "이미 반영된 시간").
+ *   파츠가 줄어 차체만 남아도 이미 시작한 자동 칸은 자동 그대로(was)
  */
-export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, want?: ReadonlySet<string> | null): { stat: CellStat | null; panels: number | null } {
+export function cellStat(c: { part: string | null; process: string; rscTaskId?: number | null; statFixed?: boolean; startedAt?: Date | null; stat?: string | null }, kinds: LineKind[], cfg: CellStatCfg = DEFAULT_CELL_STATS, want?: ReadonlySet<string> | null, bodyAuto = false): { stat: CellStat | null; panels: number | null } {
   if (c.rscTaskId != null && !c.statFixed && cfg.rscOnly && want && !want.has(c.process)) return { stat: "rsc_only", panels: null };
+  if (isBody(c.part) && (c.process === "detach" || c.process === "assemble") && (bodyAuto || (c.stat === "follow" && !!c.startedAt))) return { stat: "follow", panels: null };
   if (isBody(c.part) && (c.process === "putty" || c.process === "paint") && cfg.common) return { stat: "common", panels: Math.max(1, kinds.filter((k) => k === "paint").length) };
   return { stat: null, panels: null };
 }

@@ -36,6 +36,17 @@ export function RscCard({ info, canEdit }: { info: Info; canEdit: boolean }) {
             </span>
           )}
         </p>
+        {saved && (
+          <p className="text-xs" title="관제가 먼저 출고한 차의 남은 칸·자동 합격 검사자·차체 자동 칸 끝으로 적는 직원입니다. 이 아이디를 자기 관제 계정(내 계정)으로 가진 직원을 찾아 씁니다(보기만)">
+            회사 계정 직원:{" "}
+            {info.company ? (
+              <b>{info.company.name}</b>
+            ) : (
+              <span className="text-[var(--danger)]">못 찾음 — 이 아이디를 내 계정의 관제 계정으로 넣은 직원이 한 사람 있어야 합니다</span>
+            )}
+            <span className="text-[var(--muted)]"> · 관제 먼저 출고한 차의 남은 칸·자동 합격 검사자·차체 자동 칸 끝을 이 직원으로 적음(보기만)</span>
+          </p>
+        )}
         {err && (
           <p className="text-xs text-[var(--danger)]">
             {info.lastError!.slice(25)}

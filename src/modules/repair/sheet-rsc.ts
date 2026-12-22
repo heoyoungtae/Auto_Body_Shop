@@ -17,7 +17,7 @@ export type SheetRsc = { groups: SheetGroup[]; /** 앞 번호에 이미 적은 �
 /** 관제와 짝지은 공정인가(관제 작업 번호가 하나라도) */
 export const rscReadable = (steps: readonly { rscTaskId: number | null }[]) => steps.some((s) => s.rscTaskId != null);
 
-const tagOf = (s: SheetStep) => (s.stat === "follow" ? "진행만" : s.stat === "common" ? `공통${s.panels ? ` ${s.panels}판` : ""}` : s.stat === "rsc_only" ? "관제만" : undefined);
+const tagOf = (s: SheetStep) => (s.stat === "follow" ? "자동" : s.stat === "common" ? `공통${s.panels ? ` ${s.panels}판` : ""}` : s.stat === "rsc_only" ? "관제만" : undefined);
 
 /**
  * 번호(진단 줄 id, 번호 없는 줄은 "loose")마다 적을 관제 공정.
