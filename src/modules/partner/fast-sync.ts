@@ -12,6 +12,7 @@ import { epHeld } from "./endpoint-conf";
 import { changedCars, countsPrint, fastWait, hourCount, kanbanPrints, type KanbanCar } from "./fast-sync-rules";
 import { RscError } from "./rsc";
 import { loadSync, workNow } from "./sync-timing";
+import { takeRscSync } from "./rsc-sync-queue";
 import type { SyncTiming } from "./sync-timing-rules";
 
 export type FastSide = {
@@ -199,6 +200,15 @@ export async function fastSyncTick(db: Db, now = new Date(), f?: typeof fetch) {
   m.busy = true;
   try {
     const { t, work } = await ctx(db, now);
+    // 칸이 생기거나 바뀐 차(작업 지시서 만들기·변경 견적 잇기)는 그 차만 관제를 읽어 맞춘다(대표 2026-12-22).
+    // 근무 시간에만(쉬는 시간엔 남겨 두었다가 근무 시간 첫 확인 때, 그 사이 3분 읽기가 우리 칸 지문으로 먼저 맞출 수 있음)
+    if (work) {
+      const asked = takeRscSync();
+      if (asked.length) {
+        const { rscSyncRo } = await import("./rsc-follow");
+        for (const roId of asked) await rscSyncRo(db, roId, now, f).catch(() => null);
+      }
+    }
     await rscSide(db, t, work, now, f).catch(() => {});
     await spSide(db, t, work, now, f).catch(() => {});
   } finally {

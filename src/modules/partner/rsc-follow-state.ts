@@ -83,7 +83,7 @@ export async function followMissing(db: Db): Promise<Record<string, MissingCar>>
 }
 
 /** 바뀐 것만 처리(대표 2026-12-11): 작업 지시서마다 맞춘 관제 차 번호(목록을 매번 안 읽게)와 마지막 상세 지문 */
-export type FollowCache = { listAt?: string; ids?: Record<string, number>; sig?: Record<string, { s: string; at: string }> };
+export type FollowCache = { listAt?: string; ids?: Record<string, number>; sig?: Record<string, { s: string; at: string; o?: string }> };
 export async function followCache(db: Db): Promise<FollowCache> {
   return (await stored(db)).followCache ?? {};
 }

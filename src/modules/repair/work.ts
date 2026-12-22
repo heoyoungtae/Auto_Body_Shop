@@ -3,6 +3,7 @@
 // 공정 방식(대표 2026-12-05): 간소화 '파츠×작업 공정'(simple.parts_task)이 켜져 있으면 관제와 같은 파츠×작업 칸으로 만들고(parts-task.ts),
 // 테크베이 차는 관제를 읽어 칸을 채우며, 다른 차는 작업자가 칸을 골라 잡는다(자동 배정 없음). 꺼져 있으면 예전 3묶음·12공정(백업 방식).
 // 모든 공정이 끝나면 수리 건은 검사 대기(STD-05)로 넘어간다. 간소화 '최종 검사 건너뛰기'면 바로 출고 대기.
+import { askRscSync } from "@/modules/partner/rsc-sync-queue";
 import { passIfPending } from "./quick-inspect";
 import { currentOut } from "./parts-out-rules";
 import { rolesFor } from "@/modules/auth/permissions";
@@ -209,6 +210,8 @@ async function makeWorkOrder(
         ),
       },
     });
+    // 칸이 생겼으니 테크베이 차면 관제와 곧바로 맞춘다(대표 2026-12-22, 빠른 확인 타이머가 따로 읽음)
+    askRscSync(roId);
     return { id: w.id, created: true };
   });
 }
@@ -404,6 +407,8 @@ export async function rebaseWorkOrder(
     `wo-rebase-${w.docNo}-${now.getTime()}`,
     `/work/${w.id}`,
   );
+  // 칸·줄이 바뀌었으니 테크베이 차면 관제와 곧바로 맞춘다(대표 2026-12-22 07구0708: 변경 견적 부품 칸이 30분 동안 '앱에만'이 안 됨)
+  askRscSync(roId);
   return { id: w.id, added, dropped };
 }
 
