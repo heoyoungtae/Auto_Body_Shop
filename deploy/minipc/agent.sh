@@ -291,6 +291,10 @@ if [ -f "$STATE/standby-ready" ] && { [ ! -f "$STATE/standby-sync.json" ] || [ -
   setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" sync >> "$HOME/standby.log" 2>&1 < /dev/null 9>&- &
 fi
 # 바로 보내기(새 파일·서버 설정이 바뀌면 몇 초 안에): 첫 사진 복사가 끝난 뒤 늘 하나 띄워 둔다
+# 2026-12-22 전 판의 바로 보내기는 첫 묶음 뒤로 새 파일을 못 봤다(큐 파일 바꿔치기). 그 판이 돌고 있으면(gen 없음) 멈추고 새 판으로 띄운다
+if pgrep -f 'standby-primary\.sh watch' >/dev/null && [ -f "$STATE/standby-watch.json" ] && [ "$(jq -r '.gen // 0' "$STATE/standby-watch.json" 2>/dev/null)" -lt 2 ]; then
+  pkill -f 'standby-primary\.sh watch'; pkill -f "inotifywait -m -r -q -e close_write,moved_to" ; sleep 1
+fi
 if [ -f "$STATE/standby-ready" ] && [ -f "$STATE/standby-files-at" ] && ! pgrep -f 'standby-primary\.sh watch' >/dev/null; then
   setsid nohup bash "$DEPLOY/minipc/standby-primary.sh" watch >> "$HOME/standby.log" 2>&1 < /dev/null 9>&- &
 fi

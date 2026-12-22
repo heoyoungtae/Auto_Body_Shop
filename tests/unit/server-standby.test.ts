@@ -257,4 +257,14 @@ describe("전환·본래 서버로 전환(대표 2026-12-22)", () => {
     expect(bare).toEqual([]);
     expect(code).toMatch(/\[ -n "\$hv" \] && \[ ! -f "\$vm_mark" \]/);
   });
+  it("바로 보내기 큐 파일은 inotifywait 가 연 채 쓰므로 옮기거나 새로 만들지 않고 읽은 곳만 옮긴다(2026-12-22 첫 묶음 뒤 멈춤)", () => {
+    const sh = readFileSync("deploy/minipc/standby-primary.sh", "utf8");
+    const w = sh.slice(sh.indexOf("\nwatch)"), sh.indexOf("\nhandover)"));
+    expect(w).not.toMatch(/mv -f "\$Q"/);
+    expect(w).not.toMatch(/: > "\$Q"[\s\S]*inotifywait[\s\S]*: > "\$Q"/);
+    expect(w).toMatch(/off=\$\(\(off \+ /);
+    expect(w).toMatch(/gen:2/);
+    // 옛 판(gen 없음)이 돌고 있으면 agent 가 멈추고 새로 띄운다
+    expect(readFileSync("deploy/minipc/agent.sh", "utf8")).toMatch(/\.gen \/\/ 0[\s\S]*-lt 2[\s\S]*pkill -f 'standby-primary\\\.sh watch'/);
+  });
 });
