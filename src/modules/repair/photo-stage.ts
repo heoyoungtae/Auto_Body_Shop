@@ -35,7 +35,7 @@ export function stageOfProcess(p: string): Stage {
   return "work";
 }
 
-export type StepSpan = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; /** 출고 때 관제가 저절로 완료한 칸 */ auto?: boolean; /** 관제 파츠 번호(같은 이름 파츠 구분, prefer 에 "p번호"로 맞춤) */ pid?: number | null };
+export type StepSpan = { id: string; process: string; part: string | null; startedAt: Date | null; endedAt: Date | null; /** 출고 때 관제가 저절로 완료한 칸 */ auto?: boolean; /** 관제 파츠 번호(같은 이름 파츠 구분, prefer 에 "p번호"로 맞춤) */ pid?: number | null; /** 이 칸을 한 사람(우리 칸 담당 id·관제에서 끝낸 사람 이름) — 사진 올린 사람과 맞춤 */ who?: readonly string[] };
 
 /** 사진 칸으로 쓰지 않는 공정: 부품(부품 기다림·도착, 사람이 차에서 하는 작업이 아님) */
 const NOT_PHOTO = new Set(["parts", "rework"]);
@@ -69,6 +69,13 @@ export type StageOpts = {
   allDone?: boolean;
   /** 사진을 올린 사람이 이 차의 출고 검사자(대표 2026-12-13 "출고검사 당사자가 공정이 완료된 뒤에 올린 사진"). 아니면 다 끝난 뒤 사진도 마지막 작업(장착) 사진 */
   inspector?: boolean;
+  /** 사진을 올린 사람(id·이름). 그 사람이 한 칸을 먼저 본다(대표 2026-12-22 "탈거 두 건이 동정일 샌딩 같은데") */
+  by?: readonly string[];
+  /** 올린 사람이 찍은 뒤 이 분 안에 시작한 같은 파츠 칸은 그 칸 사진(사진부터 찍고 칸을 늦게 누름, 설정) */
+  after?: number;
+  /** 올린 사람 칸을 찾을 칸들: 함께 누름(시작=끝)으로 trustSpans 에서 뺀 칸도 넣는다(출고 자동 완료만 뺌).
+   *  작업자는 일을 하고 칸 시작·끝을 같이 누르며 그때 사진을 찍는다(123나2239 김은주 장착 11:39~11:39·사진 11:39, 대표 2026-12-22 "정밀하게 검토") */
+  mine?: readonly StepSpan[];
 };
 
 /**
@@ -79,23 +86,52 @@ export type StageOpts = {
 export function stageAt(t: Date | null, steps: readonly StepSpan[], margin: number, prefer?: string | readonly string[] | null, o: StageOpts = {}): { stage: Stage; stepId: string | null } {
   if (!t) return { stage: "work", stepId: null };
   const ss = steps.filter((s) => s.startedAt && !NOT_PHOTO.has(s.process));
-  if (!ss.length) return { stage: "work", stepId: null };
+  // 누른 시각이 있는 칸 전부(함께 누름 포함, 출고 자동 완료 뺌): 첫 작업 시각·올린 사람 칸 찾기에 쓴다
+  const pressed = (o.mine ?? ss).filter((s) => s.startedAt && !NOT_PHOTO.has(s.process) && !s.auto);
+  if (!ss.length && !pressed.length) return { stage: "work", stepId: null };
   const tt = t.getTime();
   const m = margin * 60_000;
-  const first = Math.min(...ss.map((s) => s.startedAt!.getTime()));
+  const first = Math.min(...(pressed.length ? pressed : ss).map((s) => s.startedAt!.getTime()));
   if (tt < first) return { stage: "close", stepId: null };
-  const work = ss.filter((s) => WORK.has(s.process));
+  const work = (pressed.length ? pressed : ss).filter((s) => WORK.has(s.process));
   // 작업 전 사진: 탈거를 시작하고 차 앞에서 먼저 찍는 사진(판금·샌딩·도장 시작 전, before 분 안)
   const firstWork = work.length ? Math.min(...work.map((s) => s.startedAt!.getTime())) : Infinity;
   if (o.before && tt < first + o.before * 60_000 && tt < firstWork) return { stage: "close", stepId: null };
   // 출고 검사 사진: 장착까지 모든 작업이 끝난 뒤(여유 시간 지나) 출고 검사자가 올린 사진만. 그 밖은 아래에서 마지막에 끝난 작업(장착 등) 사진
-  const last = o.allDone !== false && ss.every((s) => s.endedAt) ? Math.max(...ss.map((s) => s.endedAt!.getTime())) : Infinity;
+  const last = ss.length && o.allDone !== false && ss.every((s) => s.endedAt) ? Math.max(...ss.map((s) => s.endedAt!.getTime())) : Infinity;
   if (o.inspector && tt > last + m) return { stage: "inspect", stepId: null };
   const want = new Set(prefer == null ? [] : typeof prefer === "string" ? [prefer] : prefer);
   // 관제 파츠 번호("p번호")가 맞으면 가장 먼저, 그다음 파츠 이름
   const score = (s: StepSpan) => (s.pid != null && want.has(`p${s.pid}`) ? 2 : want.has(s.part ?? "") ? 1 : 0);
   const pick = (xs: StepSpan[]) => [...xs].sort((a, b) => score(b) - score(a) || b.startedAt!.getTime() - a.startedAt!.getTime())[0];
   const now = ss.filter((s) => s.startedAt!.getTime() <= tt && tt <= (s.endedAt ? s.endedAt.getTime() + m : Infinity));
+  // 올린 사람의 칸 먼저(대표 2026-12-22): ① 찍은 때 하던 자기 칸 ② 찍고 after 분 안에 시작한 자기 칸(같은 파츠) ③ after 분 안에 끝낸 자기 칸(같은 파츠)
+  const by = new Set((o.by ?? []).filter(Boolean));
+  const mineOf = (s: StepSpan) => by.size > 0 && (s.who ?? []).some((w) => by.has(w));
+  const samePart = (s: StepSpan) => want.size === 0 || score(s) > 0;
+  if (by.size) {
+    const own = pressed.filter(mineOf);
+    const nowMine = own.filter((s) => s.startedAt!.getTime() <= tt && tt <= (s.endedAt ? s.endedAt.getTime() + m : Infinity));
+    if (nowMine.length) {
+      const s = pick(nowMine);
+      return { stage: stageOfProcess(s.process), stepId: s.id };
+    }
+    const a = (o.after ?? 0) * 60_000;
+    const soon = a > 0 ? own.filter((s) => samePart(s) && s.startedAt!.getTime() > tt && s.startedAt!.getTime() <= tt + a) : [];
+    if (soon.length) {
+      const top = Math.max(...soon.map(score));
+      const s = soon.filter((x) => score(x) === top).sort((x, y) => x.startedAt!.getTime() - y.startedAt!.getTime())[0];
+      return { stage: stageOfProcess(s.process), stepId: s.id };
+    }
+    if (!now.length) {
+      const before = a > 0 ? own.filter((s) => samePart(s) && s.endedAt && s.endedAt.getTime() <= tt && s.endedAt.getTime() >= tt - a) : [];
+      if (before.length) {
+        const top = Math.max(...before.map(score));
+        const s = before.filter((x) => score(x) === top).sort((x, y) => y.endedAt!.getTime() - x.endedAt!.getTime())[0];
+        return { stage: stageOfProcess(s.process), stepId: s.id };
+      }
+    }
+  }
   if (now.length) {
     const s = pick(now);
     return { stage: stageOfProcess(s.process), stepId: s.id };
