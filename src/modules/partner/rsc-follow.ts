@@ -197,10 +197,15 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   const steps = await db.select().from(workStep).where(eq(workStep.workOrderId, car.woId));
   // 관제 작업 이름이 바뀌어도 설정 › 테크베이 › 관제 따라가기 대응표에 새 이름을 적으면 따라간다(대표 2026-12-07 "예고 없는 업데이트")
   const { tasks, unknown } = canonTasks(d.tasks, o.map);
+  // 앱에만 칸을 관제 작업과 짝지을 땐 요청(요N)으로 확인한다(대표 2026-12-22)
+  const reqLines = steps.some((s) => s.rscLocal && s.rscTaskId == null)
+    ? await (await import("@/modules/repair/rsc-part-tags")).rscPartLines(db, car.woId, car.roId, [...new Set(tasks.map((t) => t.partId).filter((x): x is number => x != null))])
+    : undefined;
   const plan = planFollowParts(
-    steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee, rscTaskId: s.rscTaskId, rscLocal: s.rscLocal })),
+    steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, assignee: s.assignee, rscTaskId: s.rscTaskId, rscLocal: s.rscLocal, lineIds: s.lineIds })),
     tasks,
     d.events,
+    reqLines,
   );
   const { ups, links } = plan;
   // 모르는 작업 이름이 있으면 우리 칸을 지우지 않는다(관제가 이름을 바꿨을 수 있음). 대표에게 한 번 알린다
