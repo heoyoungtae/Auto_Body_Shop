@@ -150,7 +150,7 @@ export async function reworkNcFacts(db: Db, roId: string) {
   const { photoRecords } = await import("@/modules/repair/photo-records");
   const { followOpts } = await import("@/modules/partner/rsc-follow-state");
   const fo = await followOpts(db);
-  const recs = await photoRecords(db, "all", { margin: fo.photoMargin, burst: fo.photoBurst, before: fo.photoBefore }, 10, [r.id, ...(w?.priorRoId ? [w.priorRoId] : [])]).catch(() => []);
+  const recs = await photoRecords(db, "all", { margin: fo.photoMargin, burst: fo.photoBurst, before: fo.photoBefore, after: fo.photoAfter }, 10, [r.id, ...(w?.priorRoId ? [w.priorRoId] : [])]).catch(() => []);
   const photoRows = (id: string) =>
     recs
       .filter((x) => x.roId === id && x.photos.length)

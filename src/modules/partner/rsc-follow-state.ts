@@ -35,6 +35,8 @@ export type FollowOpts = {
   photoBurst: number;
   /** 사진 공정 나누기: 첫 작업 시작 뒤 이 분 안(판금·샌딩·도장 시작 전)에 찍은 사진은 '작업 전'(진단)(0~60, 대표 2026-12-13) */
   photoBefore: number;
+  /** 사진 공정 나누기: 올린 사람이 찍고 이 분 안에 시작한 같은 파츠 칸은 그 칸 사진(사진부터 찍고 칸을 늦게 누름, 0~180, 대표 2026-12-22) */
+  photoAfter: number;
   map: Record<string, string[]>;
   /** 관제 작업자 이름 → 우리 직원 id(이름이 같으면 따로 안 적어도 됨) */
   names: Record<string, string>;
@@ -52,7 +54,7 @@ export type FollowOpts = {
    */
   fixAhead: boolean;
 };
-export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, photoBefore: 10, map: FOLLOW_MAP_DEFAULT, names: {}, appBasis: true, fillDone: true, skipAuto: true, fixTo: ["plant_manager"], fixAhead: false };
+export const FOLLOW_DEFAULTS: FollowOpts = { on: true, every: 10, fallbackHours: 2, photos: true, photoEdge: 2400, photoKeepMonths: 3, photoMargin: 15, photoBurst: 3, photoBefore: 10, photoAfter: 60, map: FOLLOW_MAP_DEFAULT, names: {}, appBasis: true, fillDone: true, skipAuto: true, fixTo: ["plant_manager"], fixAhead: false };
 
 /** shape: 관제 모양이 바뀌었거나 로그인을 멈춰 둔 까닭(대표 2026-12-07). 있으면 기다리지 않고 바로 우리 앱 방식으로 */
 export type FollowState = { lastTry?: string | null; lastOk?: string | null; fails?: number; lastError?: string | null; alertedAt?: string | null; shape?: string | null };

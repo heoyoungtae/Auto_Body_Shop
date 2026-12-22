@@ -180,3 +180,41 @@ describe("사진 장소·작업자 = 그 공정의 관제 작업 기록(대표 2
     expect(stageAt(D("20:05"), two, 15, ["기타 부품"]).stepId).toBe("x3");
   });
 });
+
+// 46라1614(대표 2026-12-22 "탈거 두 건이 동정일 샌딩 같은데"): 샌딩부터 하고 사진을 찍은 뒤 샌딩 칸을 20분 늦게 누름
+describe("stageAt 올린 사람 칸 먼저", () => {
+  const T = (s: string) => new Date(`2026-12-22T${s}:00+09:00`);
+  const Y = (s: string) => new Date(`2026-12-21T${s}:00+09:00`);
+  const steps: StepSpan[] = [
+    { id: "d1", process: "detach", part: "차체", startedAt: Y("11:48"), endedAt: Y("12:08"), who: ["kim", "김은주"] },
+    { id: "d2", process: "detach", part: "기타 부품", startedAt: Y("11:48"), endedAt: Y("12:08"), who: ["kim", "김은주"] },
+    { id: "s1", process: "putty", part: "차체", startedAt: T("09:30"), endedAt: T("09:44"), who: ["dong", "동정일"] },
+    { id: "s2", process: "putty", part: "기타 부품", startedAt: T("09:30"), endedAt: T("09:44"), who: ["dong", "동정일"] },
+    { id: "p1", process: "paint", part: "차체", startedAt: T("10:02"), endedAt: T("11:18"), who: ["choi"] },
+  ];
+  const at = T("09:10");
+  it("올린 사람 정보가 없으면 지금처럼 앞에 끝난 작업(탈거)", () => {
+    expect(stageAt(at, steps, 15, ["기타 부품"])).toEqual({ stage: "detach", stepId: "d2" });
+  });
+  it("찍고 after 분 안에 시작한 자기 칸(같은 파츠)", () => {
+    expect(stageAt(at, steps, 15, ["기타 부품"], { by: ["dong"], after: 60 })).toEqual({ stage: "putty", stepId: "s2" });
+    expect(stageAt(at, steps, 15, ["차체"], { by: ["동정일"], after: 60 })).toEqual({ stage: "putty", stepId: "s1" });
+  });
+  it("after 분을 넘으면 자기 칸으로 보지 않음", () => {
+    expect(stageAt(at, steps, 15, ["기타 부품"], { by: ["dong"], after: 10 }).stage).toBe("detach");
+    expect(stageAt(at, steps, 15, ["기타 부품"], { by: ["dong"], after: 0 }).stage).toBe("detach");
+  });
+  it("다른 파츠 자기 칸만 있으면 쓰지 않음", () => {
+    expect(stageAt(at, steps, 15, ["앞범퍼"], { by: ["dong"], after: 60 }).stage).toBe("detach");
+  });
+  it("찍을 때 하던 자기 칸이 남의 칸보다 먼저", () => {
+    const busy: StepSpan[] = [...steps, { id: "x", process: "sheet", part: "기타 부품", startedAt: T("09:00"), endedAt: T("09:20"), who: ["lee"] }];
+    expect(stageAt(at, busy, 15, ["기타 부품"], { by: ["dong"], after: 60 }).stepId).toBe("s2");
+    expect(stageAt(at, busy, 15, ["기타 부품"], { by: ["lee"], after: 60 }).stepId).toBe("x");
+  });
+  it("바로 앞에 끝낸 자기 칸(같은 파츠)", () => {
+    expect(stageAt(T("09:50"), steps, 0, ["기타 부품"], { by: ["dong"], after: 60 })).toEqual({ stage: "putty", stepId: "s2" });
+    // 어제 끝낸 자기 탈거는 '바로 앞'이 아님 → 지금처럼 앞에 끝난 작업(샌딩)
+    expect(stageAt(T("09:50"), steps, 0, ["기타 부품"], { by: ["kim"], after: 60 })).toEqual({ stage: "putty", stepId: "s2" });
+  });
+});

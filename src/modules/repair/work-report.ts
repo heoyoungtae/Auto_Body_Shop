@@ -109,7 +109,7 @@ export async function loadWorkReport(db: Db, roId: string): Promise<WorkReportVi
   const { reportPhotoStages } = await import("./photo-records");
   const { followOpts } = await import("@/modules/partner/rsc-follow-state");
   const fo = await followOpts(db);
-  const tags = await reportPhotoStages(db, roId, { margin: fo.photoMargin, burst: fo.photoBurst, before: fo.photoBefore }).catch(() => ({}));
+  const tags = await reportPhotoStages(db, roId, { margin: fo.photoMargin, burst: fo.photoBurst, before: fo.photoBefore, after: fo.photoAfter }).catch(() => ({}));
   return {
     tags,
     locked,

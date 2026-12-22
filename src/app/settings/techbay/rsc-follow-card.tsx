@@ -69,6 +69,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
             <NumberField help="rsc.photoMargin" name="photoMargin" unit="분" min={0} max={120} required defaultValue={o.photoMargin} />
             <NumberField help="rsc.photoBurst" name="photoBurst" unit="분" min={0} max={30} required defaultValue={o.photoBurst} />
             <NumberField help="rsc.photoBefore" name="photoBefore" unit="분" min={0} max={60} required defaultValue={o.photoBefore} />
+            <NumberField help="rsc.photoAfter" name="photoAfter" unit="분" min={0} max={180} required defaultValue={o.photoAfter} />
           </div>
           <details className="rounded-md border border-[var(--line)]" open>
             <summary className="cursor-pointer px-3 py-1.5 text-xs text-[var(--accent)]">관제 작업 → 우리 공정</summary>
@@ -116,7 +117,7 @@ export function RscFollowCard({ info, canEdit }: { info: Info; canEdit: boolean 
           </li>
           <li>따라가기: {o.on ? "켬" : "끔"} · 읽는 간격은 동기화 시간 탭 · {o.fallbackHours}시간 못 읽으면 자동 배정으로</li>
           <li>
-            결과보고서 사진 받기: {o.photos ? "켬 · 주문 상태 읽기가 바뀐 것을 찾을 때만" : "끔"} · 원본 {o.photoKeepMonths ? `출고 뒤 ${o.photoKeepMonths}개월 보관 후` : "받을 때 바로"} 긴 쪽 {o.photoEdge}칸으로 줄임 · 첫 작업 시작 뒤 {o.photoBefore}분 안(판금·샌딩·도장 전) 사진은 작업 전 · 작업 끝난 뒤 {o.photoMargin}분까지 찍은 사진은 그 작업 사진 · 시작~끝 {o.photoBurst}분 안인 관제 시각은 안 씀
+            결과보고서 사진 받기: {o.photos ? "켬 · 주문 상태 읽기가 바뀐 것을 찾을 때만" : "끔"} · 원본 {o.photoKeepMonths ? `출고 뒤 ${o.photoKeepMonths}개월 보관 후` : "받을 때 바로"} 긴 쪽 {o.photoEdge}칸으로 줄임 · 첫 작업 시작 뒤 {o.photoBefore}분 안(판금·샌딩·도장 전) 사진은 작업 전 · 작업 끝난 뒤 {o.photoMargin}분까지 찍은 사진은 그 작업 사진 · 올린 사람이 찍고 {o.photoAfter}분 안에 시작한 자기 칸은 그 칸 사진 · 시작~끝 {o.photoBurst}분 안인 관제 시각은 안 씀
           </li>
           {tasks.map((t) => (
             <li key={t}>

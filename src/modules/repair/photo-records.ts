@@ -71,7 +71,7 @@ const SP_RESULT_LABEL: Record<string, string> = { pending: "부품대기", fail:
 export const spResultLabel = (r: string) => SP_RESULT_LABEL[r] ?? "미입력";
 const isVideoPath = (p: string) => /\.(mp4|mov)$/i.test(p);
 
-export type RecOpts = { margin: number; burst: number; /** 첫 작업 시작 뒤 이 분 안(판금·샌딩·도장 전) 사진은 작업 전 */ before: number };
+export type RecOpts = { margin: number; burst: number; /** 첫 작업 시작 뒤 이 분 안(판금·샌딩·도장 전) 사진은 작업 전 */ before: number; /** 올린 사람이 찍고 이 분 안에 시작한 같은 파츠 자기 칸은 그 칸 사진(없으면 0) */ after?: number };
 
 const CIRCLED = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 const ORDER: Stage[] = ["intake", ...FIX_STAGES];
@@ -118,9 +118,10 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
     db.select({ id: estimate.id, roId: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(and(inArray(estimate.repairOrderId, roIds), ne(estimate.status, "void"))),
   ]);
   const tbConsult = new Map(tb.map((x) => [x.c, x]));
-  const userIds = [...new Set(wos.map((s) => s.assignee).filter((x): x is string => !!x))];
-  const userName = new Map(userIds.length ? (await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, userIds))).map((u) => [u.id, u.name]) : []);
   const reports = new Map((await db.select({ roId: workReport.repairOrderId, items: workReport.items }).from(workReport).where(inArray(workReport.repairOrderId, roIds))).map((x) => [x.roId, x.items]));
+  // 칸 담당·사진 올린 사람 이름(관제에서 끝낸 사람 이름과 맞추려고)
+  const userIds = [...new Set([...wos.map((s) => s.assignee), ...[...reports.values()].flatMap((its) => its.flatMap((i) => i.media.map((m) => m.by)))].filter((x): x is string => !!x))];
+  const userName = new Map(userIds.length ? (await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, userIds))).map((u) => [u.id, u.name]) : []);
   const outAt = new Map<string, Date>();
   for (const x of outs) if (x.at && (!outAt.get(x.roId) || outAt.get(x.roId)! < x.at)) outAt.set(x.roId, x.at);
   // 견적 줄: 처음 줄(root) → 진단 줄, 최신 차수 줄로 부위별 금액
@@ -147,7 +148,8 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
     // 관제 작업 기록: 작업마다 관제 파츠 번호·작업 장소(공정 시작 때 고른 장소)·작업자(대표 2026-12-13)
     const logs: TaskLog[] = moves.filter((m) => m.roId === r.id && m.kind === "task").map((m) => ({ taskId: m.taskId, pid: m.pid, event: m.event, worker: m.worker, room: m.to, auto: m.auto, at: m.at }));
     const info = new Map(steps.filter((s) => s.rscTaskId != null).map((s) => [s.id, taskWhere(logs, s.rscTaskId!)]));
-    const spans: StepSpan[] = steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, auto: s.auto, pid: info.get(s.id)?.pid ?? null }));
+    // 칸을 한 사람: 우리 칸 담당(id·이름)·관제에서 끝낸 사람 이름 — 사진 올린 사람의 칸을 먼저 보려고(대표 2026-12-22)
+    const spans: StepSpan[] = steps.map((s) => ({ id: s.id, process: s.process, part: s.part, startedAt: s.startedAt, endedAt: s.endedAt, auto: s.auto, pid: info.get(s.id)?.pid ?? null, who: [s.assignee, s.assignee ? userName.get(s.assignee) : null, info.get(s.id)?.done].filter((x): x is string => !!x) }));
     const trust = trustSpans(spans, o.burst);
     // 장착까지 모든 작업 칸이 끝났나(시작 안 한 칸도 따짐, 재작업 칸은 빼고)
     const so: StageOpts = { before: o.before, allDone: steps.filter((s) => s.process !== "rework").every((s) => s.endedAt) };
@@ -210,7 +212,7 @@ export async function photoRecords(db: Db, filter: "open" | "out" | "all", o: Re
             if (shot) return { ...photo, ...(p.takenAt ? { at: p.takenAt, taken: true } : {}), stage: shot, how: "shot" as const, ...whereOf(at, p.step ?? null, pids, null) };
             // 결과보고서에만 있는 사진(태블릿에서 찍음): 찍은 시각으로 공정을 가린다
             if (!s && p.takenAt) {
-              const g = stageAt(p.takenAt, trust.spans, o.margin, prefer, { ...so, inspector: !!p.by && inspectors.has(p.by) });
+              const g = stageAt(p.takenAt, trust.spans, o.margin, prefer, { ...so, inspector: !!p.by && inspectors.has(p.by), by: p.by ? [p.by, userName.get(p.by) ?? ""] : [], after: o.after ?? 0 });
               return { ...photo, at: p.takenAt, taken: true, stage: g.stage, how: "time" as const, ...whereOf(p.takenAt, g.stepId, pids, null) };
             }
             // 공정 칸도 찍은 시각도 없는 결과보고서 사진: 정하지 못함

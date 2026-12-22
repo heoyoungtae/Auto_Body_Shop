@@ -234,7 +234,7 @@ export const photoRecordsList: ListDef<RecRow> = {
   allowed: () => true,
   load: async (db, _u, q) => {
     const o = await followOpts(db);
-    const rows = await photoRecords(db, pick(q.f, ["open", "out", "all"] as const, "open"), { margin: o.photoMargin, burst: o.photoBurst, before: o.photoBefore });
+    const rows = await photoRecords(db, pick(q.f, ["open", "out", "all"] as const, "open"), { margin: o.photoMargin, burst: o.photoBurst, before: o.photoBefore, after: o.photoAfter });
     const k = pick(q.k, PHOTO_KINDS.map((x) => x.v), "all");
     return rows.filter((r) => (k === "all" || r.kind === k) && (!q.miss || r.missing));
   },
