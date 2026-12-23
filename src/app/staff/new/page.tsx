@@ -4,7 +4,8 @@ import { AssistForm } from "../../_assist";
 import { CheckGroup, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
-import { Card, ErrorBox, PageTitle } from "../../_ui";
+import Link from "@/app/_link";
+import { buttonClass, Card, ErrorBox, PageTitle } from "../../_ui";
 import { registerStaffAction } from "../actions";
 import { ProfileFields } from "../profile-fields";
 
@@ -23,7 +24,15 @@ export default async function StaffNewPage({ searchParams }: { searchParams: Pro
   const manage = can(user, "account.manage");
   return (
     <>
-      <PageTitle help="staff.new" sub="로그인 계정과 근로자 명부를 한 번에 만듭니다.">
+      <PageTitle
+        help="staff.new"
+        sub="로그인 계정과 근로자 명부를 한 번에 만듭니다."
+        actions={
+          <Link href="/staff/daily/new" className={buttonClass("secondary")}>
+            일용근로자 등록
+          </Link>
+        }
+      >
         직원 등록
       </PageTitle>
       <ErrorBox message={error} />

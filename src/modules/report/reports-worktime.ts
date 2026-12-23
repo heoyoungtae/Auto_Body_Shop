@@ -21,6 +21,8 @@ import { deptOf, skillOf } from "@/modules/staff/people-basis";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { currentLevels } from "@/modules/staff/service";
 import { workerDays } from "@/modules/staff/punch";
+import { dailyHelpRows } from "@/modules/staff/daily";
+import { DAILY_HELPS, type DailyHelp, helpOfProcess, splitHelp } from "@/modules/staff/daily-rules";
 import { type Builder, type Ctx, type RChart, type RTable, type Row, m, round1, tsRange } from "./kit";
 import {
   type Dim,
@@ -347,7 +349,7 @@ export const worktimeReport: Builder = async (c) => {
     // 표준 대비 효율의 분모: 표준 시간이 있는 칸만 같은 방식(작업자 기준, 겹침 한 번)으로(대표 2026-12-20 '진행')
     const umStd = await unionMinutes(c, ctx, xs.filter((s) => s.std > 0), p, undefined, sh);
     const stdWork = [...umStd.values()].reduce((t, v) => t + v, 0);
-    return { hours: [...um.values()].reduce((t, v) => t + v, 0) / 60, ratio: attSum > 0 ? (workPunch / attSum) * 100 : null, stdWork };
+    return { hours: [...um.values()].reduce((t, v) => t + v, 0) / 60, ratio: attSum > 0 ? (workPunch / attSum) * 100 : null, stdWork, workPunch, attSum };
   };
   const [ua, ub] = await Promise.all([attRatio(a, c.p), attRatio(b, c.q)]);
   // 시간당 공임·효율도 작업 시간 칸과 같은 시간(작업자 기준, 겹침 한 번)으로 나눈다(대표 2026-12-20 "작업시간이 고쳐졌는데 왜 시간당 공임은 엇비슷한가?" → '진행')
@@ -371,8 +373,26 @@ export const worktimeReport: Builder = async (c) => {
     m("eff", "표준 대비 효율", "%", ka.eff, kb.eff, { better: "up", note: "표준 시간 합 ÷ 표준 있는 칸의 작업 시간(작업자 기준, 겹침 한 번). 같이 연 칸은 표준을 칸마다 받으므로 100%를 넘을 수 있습니다" }),
     m("outRate", "튄 칸 비율", "%", ka.outRate, kb.outRate, { better: "down", note: "분석한 칸 전체를 시간순으로 세웠을 때 유난히 오래 걸린 칸의 비율(정하는 법은 아래 '튄 칸' 표 ? 도움말)" }),
   ];
-  if (view === STAFF) return { kpis, views, ...(await staffPart(c, ctx, a)) };
+  // 일용직 보조 시간(대표 2026-12-23): 일용직은 공정 칸을 누르지 않고, 휴게 뺀 근무시간 전부를 고른 보조 공정의 작업 시간으로 본다.
+  // 칸 시간·중앙값·시간당 공임·효율은 그대로 두고 따로 보인다. 대상(부서·개인)·근무 구분을 고르면 넣지 않는다(일용직은 부서·정상/연장 구분이 없음)
+  const withDaily = !tg && sh === "all";
+  const [da, db] = withDaily ? await Promise.all([dailyHelp(c, a0, c.p), dailyHelp(c, b0, c.q)]) : [null, null];
+  if (da && db && (da.total > 0 || db.total > 0)) {
+    const mix = (u: typeof ua, d: typeof da) => (u.attSum + d.total > 0 ? ((u.workPunch + d.total) / (u.attSum + d.total)) * 100 : null);
+    kpis.splice(
+      3,
+      0,
+      m("dailyHours", "일용직 보조 시간", "시간", da.total / 60, db.total / 60, { note: "일용직 근무시간(휴게 뺌) 전부. 공정 칸 시간·중앙값·시간당 공임에는 넣지 않습니다" }),
+      m("attRatioAll", "근무시간 대비 작업(일용 포함)", "%", mix(ua, da), mix(ub, db), { note: "(정직원 작업 시간 + 일용직 보조 시간) ÷ (정직원 근무시간 + 일용직 근무시간). 일용직은 근무시간 전부가 작업 시간입니다" }),
+    );
+  }
+  if (view === STAFF) {
+    const sp = await staffPart(c, ctx, a);
+    if (da && da.total > 0) sp.tables.unshift(dailyTable(da, await unionMinutes(c, ctx, a, c.p, (s) => helpOfProcess(s.process) ?? "")));
+    return { kpis, views, ...sp };
+  }
   const part = await analysisPart(c, ctx, a, groupingOf(view), sh, ka.perHour);
+  if (da && da.total > 0) part.tables.push(dailyTable(da, await unionMinutes(c, ctx, a, c.p, (s) => helpOfProcess(s.process) ?? "")));
   // 인건비 대비 공임(대표 2026-12-20 '진행'): 개인 시급이 드러나므로 급여를 보는 사람(대표·회계)만
   if (can(c.actor, "payroll.view")) {
     const [la, lb] = await Promise.all([laborCost(c, ctx, a1, c.p), laborCost(c, ctx, b1, c.q)]);
@@ -386,6 +406,52 @@ export const worktimeReport: Builder = async (c) => {
   }
   return { kpis, views, ...part };
 };
+
+// ── 일용직 보조 시간 ────────────────────────────
+
+/** 기간 일용직 근무를 보조 공정별로 나눈다. 여러 공정을 고른 날은 그날 정직원이 그 공정 칸에서 일한 시간 비율로(없으면 똑같이) */
+async function dailyHelp(c: Ctx, xs: Step[], p: { from: string; to: string }) {
+  const rows = await dailyHelpRows(c.db, p.from, p.to < c.today ? p.to : c.today);
+  const byHelp = new Map<DailyHelp, number>();
+  if (!rows.length) return { byHelp, total: 0, days: 0, people: 0 };
+  const staffDay = new Map<string, Partial<Record<DailyHelp, number>>>();
+  for (const s of xs) {
+    const h = helpOfProcess(s.process);
+    if (!h) continue;
+    const d = seoulDate(s.endedAt);
+    const m0 = staffDay.get(d) ?? {};
+    m0[h] = (m0[h] ?? 0) + s.min;
+    staffDay.set(d, m0);
+  }
+  let total = 0;
+  for (const r of rows) {
+    total += r.minutes;
+    for (const [h, v] of splitHelp(r.minutes, r.helps, staffDay.get(r.workDate) ?? {})) byHelp.set(h, (byHelp.get(h) ?? 0) + v);
+  }
+  return { byHelp, total, days: new Set(rows.map((r) => r.workDate)).size, people: new Set(rows.map((r) => r.workerId)).size };
+}
+
+function dailyTable(d: Awaited<ReturnType<typeof dailyHelp>>, staffUm: Map<string, number>): RTable {
+  const staffOf = new Map<string, number>();
+  for (const [k, v] of staffUm) {
+    const g = k.slice(k.indexOf("|") + 1);
+    if (g) staffOf.set(g, (staffOf.get(g) ?? 0) + v);
+  }
+  const rows: Row[] = (Object.keys(DAILY_HELPS) as DailyHelp[]).map((h) => {
+    const st = staffOf.get(h) ?? 0;
+    const dy = d.byHelp.get(h) ?? 0;
+    return { cells: [DAILY_HELPS[h], H(st), H(dy), H(st + dy), st + dy > 0 ? round1((dy / (st + dy)) * 100) : null] };
+  });
+  return {
+    key: "daily",
+    title: `일용직 보조 시간(어림, ${d.people}명·${d.days}일)`,
+    help: "rep.t.wtDaily",
+    cols: [{ label: "공정" }, { label: "정직원 작업 시간", unit: "시간", num: true }, { label: "일용직 보조 시간", unit: "시간", num: true }, { label: "합계", unit: "시간", num: true }, { label: "일용직 몫", unit: "%", num: true }],
+    rows,
+    total: ["합계", H([...staffOf.entries()].filter(([g]) => g in DAILY_HELPS).reduce((t, [, v]) => t + v, 0)), H(d.total), H([...staffOf.entries()].filter(([g]) => g in DAILY_HELPS).reduce((t, [, v]) => t + v, 0) + d.total), null],
+    note: "일용직은 공정 칸을 누르지 않습니다. 휴게 뺀 근무시간 전부를 그날 고른 보조 공정에 넣고, 여러 공정을 고른 날은 그날 정직원이 그 공정 칸에서 일한 시간 비율로 나눕니다(그날 기록이 없으면 똑같이). 탈부착 = 탈거·장착, 도장 = 조색 포함. 공정 칸 시간·중앙값·시간당 공임·인력 판단 가동률에는 넣지 않습니다.",
+  };
+}
 
 // ── 인건비 대비 공임(대표·회계만) ────────────────────────────
 

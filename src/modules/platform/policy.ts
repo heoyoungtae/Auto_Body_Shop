@@ -815,6 +815,17 @@ export const DEFAULT_POLICY = {
     min: 0,
     max: 2,
   },
+  // 일용근로자·기간제(대표 2026-12-23 '추천대로 진행')
+  "tax.daily_deduct": { value: 150_000, unit: "원/일", label: "일용근로소득 근로소득공제", clause: "11.5", min: 0, max: 1_000_000 },
+  "tax.daily_rate": { value: 6000, unit: "÷1000 %(6000=6%)", label: "일용근로소득 세율", clause: "11.5", min: 0, max: 50_000 },
+  "tax.daily_credit": { value: 55_000, unit: "÷1000 %(55000=55%)", label: "일용근로소득 세액공제율", clause: "11.5", min: 0, max: 100_000 },
+  "tax.small_skip": { value: 1000, unit: "원 미만", label: "소액부징수(원천징수 안 함)", clause: "11.5", min: 0, max: 10_000 },
+  "hr.daily_regular_months": { value: 3, unit: "개월", label: "일용근로자 계속 고용 한도", clause: "11.5", min: 1, max: 12 },
+  "hr.daily_gap_days": { value: 30, unit: "일", label: "일용 고용이 끊겼다고 보는 날 수", clause: "11.5", min: 7, max: 180 },
+  "hr.daily_ins_days": { value: 8, unit: "일/월", label: "일용 국민연금·건강보험 가입 일수", clause: "11.5", min: 1, max: 31 },
+  "hr.daily_ins_hours": { value: 60, unit: "시간/월", label: "일용 국민연금 가입 시간", clause: "11.5", min: 1, max: 300 },
+  "ins.daily_pension_pay": { value: 2_200_000, unit: "원/월", label: "일용 국민연금 가입 소득", clause: "11.5", min: 0, max: 10_000_000 },
+  "hr.contract_end_notice_days": { value: 30, unit: "일 전", label: "기간제 계약 끝나기 전 알림", clause: "11.5", min: 1, max: 120 },
   // 고정 연장근로수당(포괄 약정 + 차액 정산, 대표 결정 2026-11-25)
   "pay.fixed_ot_max_hours": {
     value: 52,

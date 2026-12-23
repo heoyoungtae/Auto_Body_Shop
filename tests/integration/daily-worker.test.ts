@@ -1,0 +1,77 @@
+// 일용근로자(대표 2026-12-23 '추천대로 진행'): 등록(최저임금·주민번호 암호화)·근무 넣기(며칠·휴게·원천징수)·지급·신고 자료·권한
+import { beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import type { Db } from "@/db/client";
+import { dailyWork, dailyWorker } from "@/db/schema";
+import { addDailyWork, dailyMonth, dailyReport, listDailyWorkers, markDailyPaid, removeDailyWork, saveDailyWorker, type DailyWorkerInput } from "@/modules/staff/daily";
+import { seedShop, testDb } from "./db";
+
+let db: Db;
+let ids: Awaited<ReturnType<typeof seedShop>>;
+beforeEach(async () => {
+  db = await testDb();
+  ids = await seedShop(db);
+});
+const owner = () => ({ id: ids.owner, roles: ["owner" as const] });
+const tech = () => ({ id: ids.tech1, roles: ["technician" as const] });
+const input = (o: Partial<DailyWorkerInput> = {}): DailyWorkerInput => ({
+  name: "김일용",
+  phone: "010-1111-2222",
+  rrn: "900101-1234567",
+  address: "",
+  bank: "",
+  account: "",
+  holder: "",
+  hiredOn: "2026-12-01",
+  job: "",
+  jobCode: "",
+  payType: "daily",
+  payAmount: 200_000,
+  workStart: "09:00",
+  workEnd: "18:00",
+  breakStart: "12:00",
+  breakEnd: "13:00",
+  helps: ["putty", "paint"],
+  note: "",
+  ...o,
+});
+
+describe("일용근로자", () => {
+  it("등록: 주민번호는 암호화, 목록엔 가린 값, 최저임금 미만은 막음", async () => {
+    const id = await saveDailyWorker(db, owner(), input());
+    const [row] = await db.select().from(dailyWorker).where(eq(dailyWorker.id, id));
+    expect(row.rrnEnc).not.toContain("900101");
+    expect(row.job).toBe("작업 보조");
+    const [v] = await listDailyWorkers(db, owner());
+    expect(v.rrnMasked).toMatch(/^900101-1\*+$/);
+    await expect(saveDailyWorker(db, owner(), input({ payAmount: 50_000 }))).rejects.toThrow(/최저임금/);
+    await expect(saveDailyWorker(db, tech(), input())).rejects.toThrow();
+  });
+
+  it("근무 넣기: 며칠 한 번에, 일당·원천징수, 지급하면 못 지움, 신고 자료", async () => {
+    const id = await saveDailyWorker(db, owner(), input());
+    const r = await addDailyWork(db, owner(), { workerId: id, from: "2026-12-14", to: "2026-12-15", workStart: "09:00", workEnd: "18:00", helps: ["paint"], note: "" }, new Date("2026-12-15T09:00:00Z"));
+    expect(r.days).toBe(2);
+    const rows = await db.select().from(dailyWork).where(eq(dailyWork.workerId, id));
+    expect(rows).toHaveLength(2);
+    const d = rows[0];
+    expect(d.minutes).toBeGreaterThan(0);
+    expect(d.gross).toBeGreaterThan(0);
+    expect(d.net).toBeLessThanOrEqual(d.gross);
+    const m = await dailyMonth(db, owner(), "2026-12");
+    expect(m.rows.length).toBe(2);
+    await markDailyPaid(db, owner(), [d.id]);
+    await expect(removeDailyWork(db, owner(), d.id)).rejects.toThrow(/지급/);
+    await removeDailyWork(db, owner(), rows[1].id);
+    const rep = await dailyReport(db, owner(), "2026-12");
+    expect(rep).toHaveLength(1);
+    expect(rep[0].rrn).toBe("900101-1234567");
+    expect(rep[0].days).toBe(1);
+    await expect(dailyReport(db, tech(), "2026-12")).rejects.toThrow();
+  });
+
+  it("31일 넘게 한 번에 넣지 않음", async () => {
+    const id = await saveDailyWorker(db, owner(), input());
+    await expect(addDailyWork(db, owner(), { workerId: id, from: "2026-11-01", to: "2026-12-05", workStart: "09:00", workEnd: "18:00", helps: ["paint"], note: "" }, new Date("2026-12-15T09:00:00Z"))).rejects.toThrow(/31일/);
+  });
+});

@@ -386,6 +386,12 @@ export const MENU: MenuGroup[] = [
         href: "/staff/attendance",
         std: "STD-11.4",
       },
+      {
+        label: "일용직",
+        perm: ["leave.team", "staff.roster"],
+        href: "/staff/daily",
+        std: "STD-11.4",
+      },
       { label: "교육 훈련", href: "/training", std: "STD-11.2" },
       { label: "사내 교재", href: "/training/manuals", std: "STD-11.2" },
       { label: "인사평가", href: "/reviews", std: "STD-11.6" },

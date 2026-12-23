@@ -42,6 +42,10 @@ const BY_KEY: Partial<Record<PolicyKey, PolicyGroup>> = {
   "tax.child_one": "payroll",
   "tax.child_two": "payroll",
   "tax.child_more": "payroll",
+  "tax.daily_deduct": "payroll",
+  "tax.daily_rate": "payroll",
+  "tax.daily_credit": "payroll",
+  "tax.small_skip": "payroll",
 };
 export const policyGroup = (k: PolicyKey): PolicyGroup => BY_KEY[k] ?? BY_PREFIX[k.split(".")[0]] ?? "work";
 export const keysOfGroup = (g: PolicyGroup) => POLICY_KEYS.filter((k) => policyGroup(k) === g);
@@ -70,6 +74,13 @@ export const LEGAL_BASIS: Partial<Record<PolicyKey, LegalBasis>> = {
   "tax.group_ins_exempt": { law: "소득세법 시행령", jo: "17의4", article: "소득세법 제12조 제3호, 시행령 제17조의4(단체 보장성보험료 연 70만원)", via: "law", pick: /보장성보험[^.]{0,80}?연\s*(\d[\d천백,]*만\s*원)\s*이하/, unit: "won" },
   "tax.discount_exempt": { law: "소득세법", jo: "12", article: "소득세법 제12조 제3호(종업원 할인 금액, 시가 20%와 연 240만원 중 큰 금액, 2025년 지급분부터)", via: "law", pick: /할인[^.]{0,200}?연\s*(\d[\d천백,]*만\s*원)/, unit: "won" },
   "asset.immediate_max": { law: "법인세법 시행령", jo: "31", article: "법인세법 시행령 제31조 제4항(소액 자산 즉시 비용)", via: "law", pick: /거래단위별로[^.]{0,60}?(\d[\d천백,]*만\s*원)\s*이하/, unit: "won" },
+  "tax.daily_deduct": { law: "소득세법", jo: "47", article: "소득세법 제47조 제2항(일용근로자 근로소득공제 1일 15만원)", via: "law" },
+  "tax.daily_rate": { law: "소득세법", jo: "129", article: "소득세법 제129조 제1항 제4호(일용근로자 원천징수 세율 6%)", via: "law" },
+  "tax.daily_credit": { law: "소득세법", jo: "59", article: "소득세법 제59조 제3항(일용근로자 근로소득세액공제 55%)", via: "law" },
+  "tax.small_skip": { law: "소득세법", jo: "86", article: "소득세법 제86조(소액부징수 1천원 미만)", via: "law" },
+  "hr.daily_regular_months": { law: "소득세법 시행령", jo: "20", article: "소득세법 시행령 제20조 제1항(일용근로자: 같은 고용주에게 3개월 이상 계속 고용되지 않은 사람)", via: "law" },
+  "hr.daily_ins_days": { law: "국민연금법 시행령", article: "국민연금법 시행령 제2조(1개월 이상 계속, 월 8일 이상 근로하는 일용근로자)·건강보험 실무 기준", via: "law" },
+  "ins.daily_pension_pay": { law: "국민연금법 시행령", article: "보건복지부 고시(일용근로자 사업장가입자 소득 기준, 2025-07-01 시행 220만원)", via: "notice" },
   "wage.minimum_hourly": { law: "최저임금 고시", article: "고용노동부 최저임금 고시(매년 8월)", via: "auto" },
   "ins.pension_rate": { law: "국민연금법", article: "국민연금법 제88조(보험료율)", via: "notice" },
   "ins.pension_cap": { law: "국민연금법 시행령", article: "국민연금법 시행령 제5조(기준소득월액 상한, 매년 7월 고시)", via: "notice" },
