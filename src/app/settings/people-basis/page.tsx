@@ -95,7 +95,7 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
       {tab === "depts" && <DeptCard pb={pb} canEdit={canEdit} />}
       {tab === "numbers" && (
         <div className="space-y-4">
-          <div className="grid items-start gap-4 xl:grid-cols-2">
+          <div className="grid items-start gap-4 xl:grid-cols-[auto_minmax(0,1fr)]">
             <OwnerCard pb={pb} canEdit={canEdit} showHist={q.oh === "1"} isOwnerRole={user.roles.includes("owner")} />
             <NoOtPayCard pb={pb} canEdit={canEdit} />
           </div>
@@ -406,10 +406,10 @@ async function OwnerCard({ pb, canEdit, showHist, isOwnerRole }: { pb: PeopleBas
     <div className="min-w-0">
       <Card title="사업주(대표)" help={{ kind: "panel", id: "set.pbOwner" }} actions={pay.length ? histLink : undefined}>
         {canEdit ? (
-          <AssistForm id="pb-owner" action={saveOwnerAction} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <AssistForm id="pb-owner" action={saveOwnerAction} className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <InlineSelect help="pb.owner" name="ownerId" defaultValue={o?.userId ?? ""} options={[{ value: "", label: "지정 안 함" }, ...staff.map((u) => ({ value: u.id, label: u.name }))]} />
             <InlineMonth help="pb.ownerFrom" name="from" label="적용 시작 달" defaultValue={last?.from ?? ""} min={last?.from} />
-            <InlineAmount help="pb.ownerPay" name="amt" label="분석용 월 인건비" defaultValue={last?.amount} />
+            <InlineAmount help="pb.ownerPay" name="amt" label="분석용 월 인건비" defaultValue={last?.amount} narrow />
             <SubmitButton small>저장</SubmitButton>
           </AssistForm>
         ) : (
@@ -474,9 +474,9 @@ async function NoOtPayCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean 
       <Card title="연장수당 없는 직원(임원)" help={{ kind: "panel", id: "set.pbNoOt" }}>
         {sups.length > 0 && <p className="mb-2 text-sm">근로계약서 관리·감독자: {sups.map((u) => u.name).join(", ")}</p>}
         {canEdit ? (
-          <AssistForm id="pb-no-ot" action={saveNoOtPayAction} className="space-y-2">
+          <AssistForm id="pb-no-ot" action={saveNoOtPayAction} className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <InlineChecks help="pb.noOtPay" name="noOt" label="고른 사람" options={staff.map((u) => ({ value: u.id, label: u.name }))} defaultChecked={pb.noOtPay} />
-            <SubmitButton>저장</SubmitButton>
+            <SubmitButton small>저장</SubmitButton>
           </AssistForm>
         ) : (
           <p className="text-sm">{picked.map((u) => u.name).join(", ") || "없음"}</p>

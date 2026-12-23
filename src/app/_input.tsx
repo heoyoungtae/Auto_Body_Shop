@@ -1308,13 +1308,13 @@ export function InlineMonth({ help, name, label, required, defaultValue, labelCl
   const h = FIELD_HELP[help];
   return (
     <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
-      <input id={id} name={name} type="month" required={required} defaultValue={defaultValue} min={min} max={max} title={"hint" in h ? h.hint : undefined} onChange={(e) => onValue?.(e.currentTarget.value)} onClick={(e) => e.currentTarget.showPicker?.()} className={`h-9 w-[9.5rem] ${inlineBox}`} />
+      <input id={id} name={name} type="month" required={required} defaultValue={defaultValue} min={min} max={max} title={"hint" in h ? h.hint : undefined} onChange={(e) => onValue?.(e.currentTarget.value)} onClick={(e) => e.currentTarget.showPicker?.()} className={`h-9 w-[7.75rem] ${inlineBox}`} />
     </InlineShell>
   );
 }
 
 /** 한 줄 금액 칸: 치는 대로 천 단위 쉼표. compare 를 주면 칸 옆에 그 금액과 같음·차이를 바로 보인다(받은 청구서 대조) */
-export function InlineAmount({ help, name, label, required, placeholder, compare, onValue, labelClass, defaultValue }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; compare?: number; onValue?: (n: number | null) => void; labelClass?: string; /** 처음 금액(예: 청구서 남은 금액) */ defaultValue?: number }) {
+export function InlineAmount({ help, name, label, required, placeholder, compare, onValue, labelClass, defaultValue, narrow }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; compare?: number; onValue?: (n: number | null) => void; labelClass?: string; /** 처음 금액(예: 청구서 남은 금액) */ defaultValue?: number; /** 천만 원 안팎 금액: 칸을 숫자 폭에 맞춰 좁게 */ narrow?: boolean }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const ref = useRef<HTMLInputElement>(null);
@@ -1329,7 +1329,7 @@ export function InlineAmount({ help, name, label, required, placeholder, compare
   const diff = n != null && compare != null ? n - compare : 0;
   return (
     <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
-      <input ref={ref} id={id} name={name} required={required} inputMode="numeric" autoComplete="off" value={val} onChange={(e) => set(e.target.value)} placeholder={placeholder} title={"hint" in h ? h.hint : undefined} className={`h-9 w-28 text-right tabular-nums sm:w-36 ${inlineBox}`} />
+      <input ref={ref} id={id} name={name} required={required} inputMode="numeric" autoComplete="off" value={val} onChange={(e) => set(e.target.value)} placeholder={placeholder} title={"hint" in h ? h.hint : undefined} className={`h-9 text-right tabular-nums ${narrow ? "w-28" : "w-28 sm:w-36"} ${inlineBox}`} />
       원
       {n != null && compare != null && (diff === 0 ? <span className="text-xs text-[var(--ok)]">✓ 고른 금액과 같음</span> : <span className="text-xs font-medium text-[var(--warn)]">차이 {diff > 0 ? "+" : "−"}{Math.abs(diff).toLocaleString("ko-KR")}원</span>)}
     </InlineShell>
