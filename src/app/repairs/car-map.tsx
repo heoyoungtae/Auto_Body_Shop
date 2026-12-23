@@ -23,6 +23,7 @@ import {
 } from "@/modules/repair/body-map";
 import { ART_MASK } from "@/modules/repair/car-art-mask";
 import { inkOf, tireOf } from "@/modules/repair/car-paint";
+import { placePins } from "@/modules/repair/pin-place";
 import { lookNow } from "@/modules/repair/method-reg";
 
 /** 표시 모양: 색을 못 구분해도 손상 종류를 알 수 있게(상담 그림, 대표 결정 2026-11-19) */
@@ -31,8 +32,16 @@ export type MapPin = { key: string; part: string; view: View; cell: number; colo
 
 /** 그림 위 번호 원 크기 배율(대표 2026-12-15 "차량 이미지 위 원은 좀 더 커도, 전체적으로") — 모든 차 그림에 함께 */
 const PIN_SCALE = 1.5;
-/** 같은 자리 번호끼리 옆으로 비키는 간격(원 크기 따라) */
-const PIN_GAP = Math.round(13 * PIN_SCALE);
+/** 나눠 칠한 번호 바탕 반지름: 조각이 셋 이상이면 원을 조금 키운다(대표 2026-12-12 "색이 안보이면 원을 조금 키워도") */
+const pieR = (shape: PinShape, n: number) => (shape === "pill" ? 10.5 : n >= 3 ? 12 : 10.5);
+/** 그림 위에서 표시가 차지하는 반너비·반높이(배율·테두리 포함) — 서로 겹치지 않게 자리 잡을 때 */
+const pinHalf = (p: MapPin) => {
+  const shape = p.shape ?? "circle";
+  const r = p.pie ? pieR(shape, p.pie.length) + 1.8 : 9;
+  const k = { circle: 1, square: 0.9, rounded: 0.92, diamond: 1.18, hexagon: 1.05, pill: 1 }[shape];
+  const edge = p.pie ? 0 : 1;
+  return { hw: (r * (shape === "pill" ? 1.85 : k) + edge) * PIN_SCALE, hh: (r * k + edge) * PIN_SCALE };
+};
 
 /** 표시 바탕(가운데가 0,0, 반지름 r) */
 export function PinBack({ shape = "circle", r = 9, color, className }: { shape?: PinShape; r?: number; color: string; className?: string }) {
@@ -50,8 +59,7 @@ export function PinBack({ shape = "circle", r = 9, color, className }: { shape?:
 /** 작업 나눠 칠한 번호(대표 2026-12-12 "나눠 칠함"): 바탕색 따라 테두리(글자색), 작업 색 조각, 가운데 원에 숫자 */
 export function PinPie({ id, shape = "circle", colors, text, r: rr, dots = [] }: { id: string; shape?: PinShape; colors: string[]; text?: string; r?: number; /** 세부 부위에만 하는 작업 색: 오른쪽 위 작은 점(대표 2026-12-21 "부위를 탈부착하는 것처럼 보인다") */ dots?: string[] }) {
   const n = Math.max(1, colors.length);
-  // 조각이 셋 이상이면 원을 조금 키운다(대표 2026-12-12 "색이 안보이면 원을 조금 키워도")
-  const r = rr ?? (shape === "pill" ? 10.5 : n >= 3 ? 12 : 10.5);
+  const r = rr ?? pieR(shape, n);
   const R = r * 1.3;
   const wedge = (i: number) => {
     const a0 = (i / n) * 2 * Math.PI - Math.PI / 2;
@@ -105,6 +113,9 @@ const FACE_LABEL = { all: "전체", front: "앞", left: "운전석", top: "위",
 /** 면 안 좌표 → 전체 그림 좌표(오른쪽 옆은 좌우가 뒤집혀 있다) */
 const toMap = (v: ViewDef, x: number, y: number) => ({ x: v.x + (v.flip ? v.w - x : x), y: v.y + y });
 
+/** 한 면만 볼 때 보이는 범위 [x, y, 너비, 높이] */
+const faceBox = (v: ViewDef) => [v.x - 14, v.y - 30, v.w + 28, v.h + 40];
+
 export function CarMap({
   pins = [],
   fills = [],
@@ -155,7 +166,7 @@ export function CarMap({
   const frameDef = ALL_DEFS.find((d) => d.view === "frame");
   const showFrame = face === "frame" || (face === "all" && !!frameDef && marked(frameDef));
   const VIEW_DEFS = showFrame ? ALL_DEFS : ALL_DEFS.filter((d) => d.view !== "frame");
-  const vb = face === "all" ? `0 0 ${MAP_W} ${showFrame ? MAP_H_FRAME : MAP_H}` : (() => { const v = ALL_DEFS.find((d) => d.view === face)!; return `${v.x - 14} ${v.y - 30} ${v.w + 28} ${v.h + 40}`; })();
+  const vb = face === "all" ? `0 0 ${MAP_W} ${showFrame ? MAP_H_FRAME : MAP_H}` : (() => { const v = ALL_DEFS.find((d) => d.view === face)!; return faceBox(v).join(" "); })();
   const anyMarked = VIEW_DEFS.some(marked);
   const pick = (e: React.MouseEvent<SVGPathElement> | React.KeyboardEvent<SVGPathElement>, v: ViewDef, s: Shape) => {
     if (!onPick || (canPick && !canPick(s.part))) return;
@@ -385,23 +396,22 @@ export function CarMap({
 
         {/* 기호(전체 그림 좌표로 그려 글자가 뒤집히지 않게) */}
         {(() => {
-          const placed: { x: number; y: number }[] = [];
-          return pins.map((p) => {
+          const spots = pins.flatMap((p) => {
             const v = VIEW_DEFS.find((d) => d.view === p.view);
             const s = v?.shapes.find((x) => x.part === p.part);
-            if (!v || !s) return null;
+            if (!v || !s) return [];
             // 필러처럼 가는 부위는 칸 대신 정해 둔 자리(도어 선 위, 대표 2026-12-03)에, 바퀴 위 칸은 칸 안 판금 면(2026-12-04)에 올린다.
-            // 같은 자리(같은 칸이거나 옮긴 자리가 거의 같은 칸)에 기호가 여럿이면 옆으로 비켜 겹치지 않게
             const [px, py] = p.at ? [s.box[0] + s.box[2] * p.at[0], s.box[1] + s.box[3] * p.at[1]] : cellPoint(s, p.cell);
-            const at0 = toMap(v, px, py);
-            let n = 0;
-            while (placed.some((q) => Math.hypot(q.x - (at0.x + n * PIN_GAP), q.y - at0.y) < PIN_GAP + 1)) n++;
-            placed.push({ x: at0.x + n * PIN_GAP, y: at0.y });
-            const at = at0;
+            const [x, y, w, h] = faceBox(v);
+            return [{ p, ...toMap(v, px, py), ...pinHalf(p), area: [x, y, x + w, y + h] as [number, number, number, number] }];
+          });
+          // 기호가 서로 겹치면 크기만큼 비켜 놓는다(대표 2026-12-23)
+          const at = placePins(spots);
+          return spots.map(({ p }, i) => {
             return (
               <g
                 key={p.key}
-                transform={`translate(${at.x + n * PIN_GAP},${at.y}) scale(${PIN_SCALE})`}
+                transform={`translate(${at[i].x},${at[i].y}) scale(${PIN_SCALE})`}
                 className={p.onClick ? "cursor-pointer" : ""}
                 onClick={(e) => {
                   e.stopPropagation();
