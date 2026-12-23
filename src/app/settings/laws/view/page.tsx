@@ -1,0 +1,142 @@
+// 설정 › 법령 근거 › 한 법령: 최근 판, 앱이 근거로 쓰는 조문(새 글), 바뀐 조의 앞 판 글, 신구조문대비표, 그 조를 쓰는 앱 글
+import Link from "@/app/_link";
+import { getDb } from "@/db/runtime";
+import { lawKeyOf } from "@/modules/law/cite";
+import { LAW_REFS, lawDetail, type OldNew } from "@/modules/law/store";
+import { lawLink } from "@/modules/platform/policy-meta";
+import { seoulDate } from "@/modules/platform/time";
+import { AssistForm } from "../../../_assist";
+import { requireUser } from "../../../_lib/session";
+import { SubmitButton } from "../../../_submit";
+import { Badge, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle, Panels } from "../../../_ui";
+import { ackLawVersionAction } from "../actions";
+
+const joNum = (j: string) => j.split("의").map(Number);
+
+export default async function LawViewPage({ searchParams }: { searchParams: Promise<{ law?: string; notice?: string; error?: string }> }) {
+  const q = await searchParams;
+  const user = await requireUser();
+  const owner = user.roles.includes("owner");
+  const law = String(q.law ?? "").trim();
+  const db = await getDb();
+  const { versions, cur, prev, arts, prevArts } = law ? await lawDetail(db, law) : { versions: [], cur: null, prev: null, arts: [], prevArts: [] };
+  const refs = LAW_REFS.filter((r) => lawKeyOf(r.law) === lawKeyOf(law)).sort((a, b) => joNum(a.jo)[0] - joNum(b.jo)[0] || (joNum(a.jo)[1] ?? 0) - (joNum(b.jo)[1] ?? 0));
+  const changed = new Set((cur?.changedJos as string[] | undefined) ?? []);
+  const open = !!cur && !cur.first && !cur.ackedAt;
+  const oldNew = (cur?.oldNew as OldNew | null) ?? null;
+  const today = seoulDate();
+  const pending = !!cur?.effective && cur.effective > today;
+  return (
+    <>
+      <PageTitle help="settings.lawView" crumbs={[{ label: "법령 근거", href: "/settings/laws" }]} sub={cur ? `${cur.promulgated} 공포 · ${cur.effective} 시행${cur.kind ? ` · ${cur.kind}` : ""}` : "아직 받은 조문이 없습니다"}>
+        {law || "법령"}
+      </PageTitle>
+      {q.notice && <Notice>{q.notice}</Notice>}
+      <ErrorBox message={q.error} />
+      {open && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2 text-sm">
+          <span>
+            <b>개정됨</b> · {cur!.effective} 시행{pending ? "(시행 예정)" : ""} · 앱 근거 {changed.size ? `${changed.size}개 조 바뀜` : "조는 그대로"}
+            {oldNew?.exists ? " · 아래 신구조문대비표" : ""}
+          </span>
+          {owner && (
+            <AssistForm id="law-ack" action={ackLawVersionAction} guard={false}>
+              <input type="hidden" name="law" value={law} />
+              <SubmitButton variant="secondary">확인했음</SubmitButton>
+            </AssistForm>
+          )}
+        </div>
+      )}
+      <Panels>
+        <Card wide title={`앱 근거 조문 ${refs.length}개`} help={{ kind: "panel", id: "set.lawArticles" }}>
+          {refs.length === 0 ? (
+            <Empty>앱 글에 이 법령의 조 근거가 없습니다. 법규 대장·세법 확인으로만 지켜봅니다.</Empty>
+          ) : (
+            <ul className="space-y-3">
+              {refs.map((r) => {
+                const a = arts.find((x) => x.jo === r.jo);
+                const before = changed.has(r.jo) ? prevArts.find((x) => x.jo === r.jo) : undefined;
+                return (
+                  <li key={r.jo} id={`jo-${r.jo}`} className="scroll-mt-20 rounded-md border border-[var(--line)] p-2">
+                    <p className="font-medium">
+                      제{r.jo.replace("의", "조의")}
+                      {r.jo.includes("의") ? "" : "조"}
+                      {a?.title ? `(${a.title})` : ""} {changed.has(r.jo) && <Badge tone="warn">개정</Badge>}
+                    </p>
+                    {a ? <p className="mt-1 whitespace-pre-line text-sm">{a.body}</p> : <p className="mt-1 text-xs text-[var(--muted)]">조문을 아직 받지 못했습니다(다음 확인 때 받음).</p>}
+                    {before && (
+                      <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer text-[var(--muted)]">앞 판 글 보기</summary>
+                        <p className="mt-1 whitespace-pre-line text-[var(--muted)]">{before.body}</p>
+                      </details>
+                    )}
+                    <div className="mt-2 border-t border-[var(--line)] pt-1 text-xs text-[var(--muted)]">
+                      <p>이 조를 쓰는 앱 글 {r.places.length}곳{changed.has(r.jo) ? " — 새 조문과 맞는지 확인하세요" : ""}</p>
+                      <ul className="list-disc pl-5">
+                        {r.places.map((p, i) => (
+                          <li key={i}>
+                            <b>{p.where}</b>: {p.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+        {oldNew?.exists && (
+          <Card wide title="신구조문대비표" help={{ kind: "panel", id: "set.lawOldNew" }}>
+            <div className="overflow-x-auto">
+              <table className="w-full table-fixed text-sm">
+                <thead className="text-left text-xs text-[var(--muted)]">
+                  <tr>
+                    <th className="w-1/2 py-1 pr-2">현행(앞 판)</th>
+                    <th className="w-1/2 py-1">개정(새 판)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {oldNew.rows.map((r, i) => (
+                    <tr key={i} className="border-t border-[var(--line)] align-top">
+                      <td className="whitespace-pre-line py-1 pr-2 text-[var(--muted)]">{r.old}</td>
+                      <td className="whitespace-pre-line py-1">{r.new}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+        <Card title="받은 판" help={{ kind: "panel", id: "set.lawVersions" }}>
+          {versions.length === 0 ? (
+            <Empty>아직 받은 판이 없습니다. OC 값을 넣으면 다음 확인 때 받습니다.</Empty>
+          ) : (
+            <ul className="divide-y divide-[var(--line)] text-sm">
+              {versions.map((v) => (
+                <li key={v.id} className="py-1.5">
+                  {v.promulgated} 공포 · {v.effective} 시행 {v.kind && <span className="text-xs text-[var(--muted)]">· {v.kind}</span>}{" "}
+                  {v.first ? <Badge>기준</Badge> : v.ackedAt ? <Badge tone="ok">확인함</Badge> : <Badge tone="warn">확인 필요</Badge>}
+                  <span className="block text-xs text-[var(--muted)]">받은 때 {fmtTime(v.fetchedAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {cur?.reason && (
+            <details className="mt-2 text-xs">
+              <summary className="cursor-pointer text-[var(--muted)]">개정 이유·주요 내용</summary>
+              <p className="mt-1 whitespace-pre-line">{cur.reason}</p>
+            </details>
+          )}
+          {prev && <p className="mt-2 text-xs text-[var(--muted)]">앞 판: {prev.promulgated} 공포 · {prev.effective} 시행</p>}
+          <p className="mt-2 text-xs">
+            <a href={lawLink(law)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
+              국가법령정보센터에서 전체 보기
+            </a>{" "}
+            · <Link href="/settings/laws" className="text-[var(--accent)]">법령 근거 목록</Link>
+          </p>
+        </Card>
+      </Panels>
+    </>
+  );
+}

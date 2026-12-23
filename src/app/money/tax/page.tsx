@@ -1,9 +1,10 @@
 import Link from "@/app/_link";
+import { PolicyCandBar } from "@/app/_policy-cand-bar";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { taxCalendar, taxOverview } from "@/modules/money/tax-profile";
 import { entertainStatus } from "@/modules/money/entertain";
-import { keysFor, lawWatchStatus, LAW_API_GUIDE } from "@/modules/money/law-watch";
+import { keysFor, lawWatchStatus } from "@/modules/money/law-watch";
 import { BIZ_FORMS, entityCompare, REGIONS, RELIEF_KINDS } from "@/modules/money/tax-rules";
 import { DEFAULT_POLICY, isPolicyKey, loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
@@ -12,7 +13,7 @@ import { TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card, Panels, Empty, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
-import { ackLawAction, checkLawsAction, saveLawKeyAction } from "./actions";
+import { ackLawAction } from "./actions";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 const num = (v: string | undefined) => {
@@ -37,7 +38,6 @@ export default async function TaxPage({
   const pol = await loadPolicy(db, today);
   const law = await lawWatchStatus(db);
   const ent = await entertainStatus(db, today);
-  const owner = user.roles.includes("owner");
   const profit = num(q.profit);
   const salary = num(q.salary);
   const reliefRate = !o.rec
@@ -68,6 +68,7 @@ export default async function TaxPage({
       </PageTitle>
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
+      <PolicyCandBar groups={["tax", "money"]} back="/money/tax" owner={user.roles.includes("owner")} />
       {/* 패널을 한 틀에 놓아 화면 폭만큼 나란히(빈 공간 없애기 2026-12-01) */}
       <Panels min="30rem">
         <Card title="사업 형태와 감면" help={{ kind: "panel", id: "tax.summary" }}>
@@ -213,7 +214,7 @@ export default async function TaxPage({
               </div>
             )}
             <p className="text-sm">
-              {law.hasKey ? "매달 1일 확인합니다." : "OC 값이 없어 확인하지 않습니다."}
+              {law.hasKey ? "매일 새벽 확인합니다." : "OC 값이 없어 확인하지 않습니다."}
               {law.lastAt && (
                 <span className="text-xs text-[var(--muted)]">
                   {" "}
@@ -221,32 +222,13 @@ export default async function TaxPage({
                 </span>
               )}
             </p>
-            {owner && (
-              <div className="mt-2 grid gap-2">
-                <AssistForm id="law-key" action={saveLawKeyAction} className="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
-                  <TextField help="tax.lawKey" name="lawKey" type="password" autoComplete="off" required={!law.hasKey} />
-                  <SubmitButton variant="secondary">{law.hasKey ? "바꾸기" : "저장"}</SubmitButton>
-                </AssistForm>
-                {law.hasKey && (
-                  <div className="flex flex-wrap gap-2">
-                    <AssistForm id="law-check" action={checkLawsAction} guard={false}>
-                      <SubmitButton variant="secondary">지금 확인</SubmitButton>
-                    </AssistForm>
-                    <AssistForm id="law-clear" action={saveLawKeyAction} guard={false}>
-                      <input type="hidden" name="intent" value="clear" />
-                      <SubmitButton variant="danger">OC 값 지우기</SubmitButton>
-                    </AssistForm>
-                  </div>
-                )}
-                <p className="text-xs text-[var(--muted)]">
-                  OC 값은{" "}
-                  <a href={LAW_API_GUIDE} target="_blank" rel="noreferrer" className="text-[var(--accent)]">
-                    국가법령정보 공동활용
-                  </a>
-                  에서 회원 가입 후 &lsquo;OPEN API 사용 신청&rsquo;을 하면 받습니다(무료).
-                </p>
-              </div>
-            )}
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              OC 값 넣기·지금 확인·바뀐 조문과 신구조문대비표는{" "}
+              <Link href="/settings/laws" className="text-[var(--accent)]">
+                설정 › 법령 근거
+              </Link>
+              에서 합니다.
+            </p>
           </Card>
         </div>
       </Panels>

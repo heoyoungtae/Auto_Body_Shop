@@ -20,7 +20,7 @@ import { scheduleDailyAlerts } from "@/modules/schedule/service";
 import { syncHolidays } from "./holidays";
 import { ntsMonthly } from "./biz-reg";
 import { supplierNtsDaily } from "@/modules/purchase/supplier-nts";
-import { checkLaws } from "@/modules/money/law-watch";
+import { candidateReminders, checkLaws } from "@/modules/money/law-watch";
 import { legalDailyAlerts } from "@/modules/quality/legal";
 import { corrDailyAlerts } from "@/modules/quality/corr";
 import { envDailyAlerts } from "@/modules/safety/environment";
@@ -66,6 +66,7 @@ export const JOBS: Record<string, JobFn> = {
     const goal = await goalDailyJob(db, now);
     const tr = await trainingDailyAlerts(db, now);
     const law = await checkLaws(db, now);
+    const lawRemind = await candidateReminders(db, now);
     const nts = await ntsMonthly(db, now);
     const supNts = await supplierNtsDaily(db, now);
     const cbIdle = await carbookIdleJob(db, now);
@@ -75,12 +76,14 @@ export const JOBS: Record<string, JobFn> = {
     const redTag = await redTagDailyAlerts(db, now);
     const bills = await billDailyJob(db, now);
     const comp = await competencyRscDaily(db, now);
-    return `만료 세션 ${removed.length}건 정리 · ${due} · ${purged} · ${equip} · 재접수 부적합 소급 ${ncRw.made}장 · ${nc} · ${cs} · ${wage.message} · ${wi} · ${stock} · ${sch} · ${hol.message} · ${legal} · ${env} · ${goal} · ${tr} · ${law.message} · ${nts} · ${supNts} · ${cbIdle} · ${corr} · ${dayClose} · ${lp} · ${redTag} · ${bills} · ${comp}`;
+    return `만료 세션 ${removed.length}건 정리 · ${due} · ${purged} · ${equip} · 재접수 부적합 소급 ${ncRw.made}장 · ${nc} · ${cs} · ${wage.message} · ${wi} · ${stock} · ${sch} · ${hol.message} · ${legal} · ${env} · ${goal} · ${tr} · ${law.message} · ${lawRemind} · ${nts} · ${supNts} · ${cbIdle} · ${corr} · ${dayClose} · ${lp} · ${redTag} · ${bills} · ${comp}`;
   },
   /** 매일 16:00: 내일 입고 예약 전날 안내(STD-01 7단계), 내 차 수첩 알림(정기검사·보증·소모품·보험), 오늘부터 게시하는 홈페이지 공지 알림 */
   /** 12:00·17:00: 급하지 않은 알림 묶음(간소화 simple.notice_digest, 꺼져 있으면 아무것도 안 함) */
   digest_noon: async (db, _today, now) => digestNotices(db, "noon", now),
   digest_eve: async (db, _today, now) => digestNotices(db, "eve", now),
+  /** 매일 04:30: 법령 개정 확인·근거 조문 받기(법제처 Open API). 못 돌았으면 07:00 daily 가 한 번 더 한다 */
+  law_watch: async (db, _today, now) => (await checkLaws(db, now)).message,
   /** 매일 03:00: 새 파일 바이러스 검사, 일요일은 전체 다시 검사(백신이 있는 미니 PC 만) */
   virus_scan: async (db, _today, now) => virusSweep(db, now),
   reminders: async (db, _today, now) => `${await sendReminders(db, now)} · ${await carbookAlertsJob(db, now)} · ${await noticeNotifyJob(db, now)}`,

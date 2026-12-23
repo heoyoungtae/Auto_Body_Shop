@@ -1177,6 +1177,13 @@
       "when": 1796820720000,
       "tag": "0167_daily_musts",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1796820780000,
+      "tag": "0168_law_store",
+      "breakpoints": true
     }
   ]
 }

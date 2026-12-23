@@ -1,4 +1,5 @@
 import Link from "@/app/_link";
+import { PolicyCandBar } from "@/app/_policy-cand-bar";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { seoulDate } from "@/modules/platform/time";
@@ -48,6 +49,7 @@ export default async function PayrollPage({
       </PageTitle>
       <ErrorBox message={q.error} />
       {q.notice && <Notice>{q.notice}</Notice>}
+      <PolicyCandBar groups={["payroll"]} back="/payroll" owner={user.roles.includes("owner")} />
       {can(user, "payroll.prepare") && (
         <Card title="급여 계산" help={{ kind: "panel", id: "pay.prepare" }}>
           <AssistForm

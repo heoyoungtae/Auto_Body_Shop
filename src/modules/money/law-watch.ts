@@ -1,11 +1,11 @@
-// 세법·보험 법령 개정 감시(제안서 4단계 "정책값 자동 갱신").
-// 법제처 국가법령정보 공동활용 Open API(lawSearch.do)로 매달 1일 아래 법령의 최근 공포일·시행일을 보고,
-// 지난번과 달라졌으면 대표·회계에게 "정책값을 확인하세요" 할 일과 알림을 남긴다.
+// 법령 개정 감시(제안서 4단계 "정책값 자동 갱신", 2026-12-23 대표 "법령도 자동 갱신").
+// 법제처 국가법령정보 공동활용 Open API(lawSearch.do)로 매일 새벽 한 번 세법·보험 법령, 앱 글 속 근거 법령, 법규 대장 법령의 최근 판을 보고,
+// 새 판이면 그 본문을 받아 근거 조문을 저장(modules/law/store)하고 대표(세법·보험은 회계도)에게 알린다. 신구조문대비표가 있으면 알림에 붙인다.
 // 세율·요율 숫자를 법령 본문에서 자동으로 뽑아 바꾸지는 않는다(조문 형식이 해마다 달라 잘못 바꿀 위험이 큼).
 // API 사용자 ID(OC)는 대표가 세금·절세 화면에서 넣고 암호화해 둔다. 응답 형식은 개발 환경에서 접속이 막혀 실제로 시험하지 못했다 [확인 필요].
-import { eq } from "drizzle-orm";
+import { eq, gte } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, legalItem } from "@/db/schema";
+import { appConfig, legalItem, payrollRun } from "@/db/schema";
 import { officialLawNames } from "@/modules/quality/legal-rules";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { writeAudit } from "@/modules/platform/audit";
@@ -15,6 +15,8 @@ import { seoulDate } from "@/modules/platform/time";
 import { LEGAL_BASIS, pickValue } from "@/modules/platform/policy-meta";
 import { changePolicy, DEFAULT_POLICY, isPolicyKey, loadPolicy, type PolicyKey } from "@/modules/platform/policy";
 import { josa } from "@/modules/platform/josa";
+import { lawKeyOf } from "@/modules/law/cite";
+import { fillMissingArticles, notifyLawVersion, refJos, refLaws, syncLawVersion } from "@/modules/law/store";
 
 export const LAW_API = "https://www.law.go.kr/DRF/lawSearch.do";
 /** 법령 본문(조문) 조회 */
@@ -59,6 +61,10 @@ type Cfg = {
   lastAt?: string | null;
   lastStatus?: string | null;
   lastMessage?: string | null;
+  /** 앱 근거 법령 중 법제처에서 못 찾은 이름 */
+  notFound?: string[];
+  /** 본문을 못 받은 법령(까닭) */
+  syncFail?: string[];
 };
 
 async function loadCfg(db: Db): Promise<Cfg> {
@@ -83,6 +89,8 @@ export async function lawWatchStatus(db: Db) {
     pending: c.pending ?? [],
     legalPending: c.legalPending ?? [],
     candidates: c.candidates ?? [],
+    notFound: c.notFound ?? [],
+    syncFail: c.syncFail ?? [],
   };
 }
 
@@ -108,6 +116,16 @@ const d8 = (s: unknown) => {
   return /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6)}` : "";
 };
 
+/**
+ * 법제처가 사용자 확인에 실패하면 {"result":"사용자 정보 검증에 실패하였습니다.","msg":"…서버장비의 IP주소 및 도메인주소를 등록해 주세요."}를 준다
+ * (2026-12-23 대표 PC 브라우저로 확인: OC=test 도 이렇게 거절됨). 그 글을 그대로 알린다
+ */
+export function lawApiRefusal(body: unknown): string | null {
+  const b = body as { result?: unknown; msg?: unknown; LawSearch?: unknown };
+  if (!b || typeof b !== "object" || b.LawSearch || typeof b.result !== "string") return null;
+  return `법제처 거절: ${b.result}${typeof b.msg === "string" ? ` ${b.msg}` : ""} (open.law.go.kr 마이페이지에서 등록한 서버 IP·도메인이 지금 서버 주소와 같은지 확인)`;
+}
+
 /** lawSearch.do JSON 에서 이름이 꼭 맞는 법령의 가장 최근 공포일·시행일. 형식이 다르면 null */
 export function parseLawSearch(body: unknown, name: string, loose = false): LawStamp | null {
   const k = (s: string) => (loose ? s.replace(/[\s·ㆍ]/g, "") : s);
@@ -127,15 +145,24 @@ export function parseLawSearch(body: unknown, name: string, loose = false): LawS
 
 export type LawWatchResult = { status: "skipped" | "nokey" | "done" | "failed"; message: string; changed?: string[] };
 
-/** 매달 1일(또는 '지금 확인'). 처음 한 번은 기준만 저장하고 알리지 않는다 */
+/** 한 번에 새로 받을 법령 본문 수(처음 기준을 잡을 때 법제처·서버 부담을 나눈다. 나머지는 다음 확인 때) */
+export const LAW_BODY_PER_RUN = 12;
+
+/** 근거 조: 앱 글 속 근거 + 정책값 근거 조 */
+function josFor(name: string) {
+  const extra = Object.values(LEGAL_BASIS).filter((b) => b && lawKeyOf(b.law) === lawKeyOf(name) && b.jo).map((b) => b!.jo!);
+  return [...new Set([...refJos(name), ...extra])];
+}
+
+/** 매일 한 번(새벽 law_watch, 못 돌았으면 아침 daily 때. '지금 확인'은 언제나). 처음 한 번은 기준만 저장하고 알리지 않는다 */
 export async function checkLaws(
   db: Db,
   now = new Date(),
   opts: { force?: boolean; actorId?: string | null; f?: typeof fetch; /** 법규 대장 법령의 정식 이름들 */ legalNames?: string[] } = {},
 ): Promise<LawWatchResult> {
   const today = seoulDate(now);
-  if (!opts.force && today.slice(8) !== "01") return { status: "skipped", message: "법령 확인 시기 아님" };
   const cfg = await loadCfg(db);
+  if (!opts.force && cfg.lastAt && seoulDate(new Date(cfg.lastAt)) === today && cfg.lastStatus === "done") return { status: "skipped", message: "오늘 법령 확인 끝남" };
   const finish = async (r: LawWatchResult, extra: Partial<Cfg> = {}) => {
     await saveCfg(db, { ...cfg, ...extra, lastAt: now.toISOString(), lastStatus: r.status, lastMessage: r.message }, opts.actorId ?? null);
     return r;
@@ -160,6 +187,8 @@ export async function checkLaws(
     } catch (e) {
       return finish({ status: "failed", message: `국가법령정보 접속 안 됨(${law.name}: ${e instanceof Error ? e.message : String(e)})` });
     }
+    const refused = lawApiRefusal(body);
+    if (refused) return finish({ status: "failed", message: refused });
     const s = parseLawSearch(body, law.name);
     if (!s) return finish({ status: "failed", message: `${law.name}${josa(law.name, "을")} 찾지 못함(OC 값·신청 승인 확인)` });
     found[law.name] = s;
@@ -184,7 +213,7 @@ export async function checkLaws(
   const legalPending = [...(cfg.legalPending ?? []).filter((p) => !legalChanged.some((c) => c.name === p.name)), ...legalChanged];
   if (legalChanged.length) {
     await writeAudit(db, { actorId: opts.actorId ?? null, action: "law.legalChanged", entityType: "config", entityId: CFG, after: { changed: legalChanged.map((c) => c.name) } });
-    for (const role of ["safety", "owner"] as const)
+    for (const role of ["safety"] as const)
       await notifyRole(db, role, `법규 대장 법령이 바뀌었습니다: ${legalChanged.map((c) => c.name).join(", ")}. 영향을 보고 개정 확인을 기록하세요`, `legal-law-${today}-${role}`, "/legal/revcheck");
   }
   const first = !cfg.seen || !Object.keys(cfg.seen).length;
@@ -221,15 +250,63 @@ export async function checkLaws(
       }
     }
   }
-  if (changed.length) {
-    await writeAudit(db, { actorId: opts.actorId ?? null, action: "law.changed", entityType: "config", entityId: CFG, after: { changed } });
-    for (const role of ["owner", "accounting"] as const)
-      await notifyRole(db, role, `세법·보험 법령이 바뀌었습니다: ${changed.join(", ")}. 세금·절세 화면에서 정책값을 확인하세요`, `law-changed-${today}-${role}`, "/money/tax#law");
+  if (changed.length) await writeAudit(db, { actorId: opts.actorId ?? null, action: "law.changed", entityType: "config", entityId: CFG, after: { changed } });
+
+  // 앱 글 속 근거 법령도 찾는다(못 찾은 이름은 건너뜀)
+  const refFound: Record<string, LawStamp> = {};
+  const notFound: string[] = [];
+  for (const name of refLaws()) {
+    if (found[name] || legalFound[name]) continue;
+    const qs = new URLSearchParams({ OC: oc, target: "law", type: "JSON", query: name, display: "20" });
+    try {
+      const res = await f(`${LAW_API}?${qs}`, { signal: AbortSignal.timeout(20_000) });
+      const st = res.ok ? parseLawSearch(JSON.parse(await res.text()), name, true) : null;
+      if (st) refFound[name] = st;
+      else notFound.push(name);
+    } catch {
+      notFound.push(name);
+    }
   }
-  return finish(
-    { status: "done", changed, message: first ? `기준 저장(${WATCHED_LAWS.length}개 법령)` : changed.length ? `바뀐 법령: ${changed.join(", ")}` : "바뀐 법령 없음" },
-    { seen: found, pending, legalSeen: legalFound, legalPending, candidates },
-  );
+  // 새 판이면 본문을 받아 근거 조문을 저장하고, 기준 판이 아니면 알린다
+  const all: Record<string, LawStamp> = { ...legalFound, ...refFound, ...found };
+  const watched = new Set(WATCHED_LAWS.map((l) => l.name));
+  let bodies = 0;
+  let later = 0;
+  const newVersions: string[] = [];
+  const syncFail: string[] = [];
+  for (const [name, st] of Object.entries(all)) {
+    const jos = josFor(name);
+    if (!jos.length && !watched.has(name)) continue; // 근거 조가 없는 법규 대장 법령은 판만 본다(위 legalSeen)
+    try {
+      const fresh = await (async () => {
+        if (bodies >= LAW_BODY_PER_RUN) return null;
+        const r = await syncLawVersion(db, name, st, oc, f, jos);
+        if (r.saved) bodies++;
+        return r;
+      })();
+      if (fresh == null) {
+        later++;
+        continue;
+      }
+      if (fresh.saved && !fresh.first) {
+        newVersions.push(name);
+        await notifyLawVersion(db, name, st, { changed: fresh.changed, hasOldNew: fresh.hasOldNew }, watched.has(name) ? ["accounting"] : []);
+        await writeAudit(db, { actorId: opts.actorId ?? null, action: "law.version", entityType: "law", entityId: name, after: { mst: st.mst, effective: st.effective, changedJos: fresh.changed } });
+      } else if (!fresh.saved && bodies < LAW_BODY_PER_RUN) await fillMissingArticles(db, name, oc, f);
+    } catch (e) {
+      syncFail.push(`${name}(${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+  const parts = [
+    first ? `기준 저장(${WATCHED_LAWS.length}개 법령)` : changed.length ? `바뀐 세법·보험 법령: ${changed.join(", ")}` : "바뀐 세법·보험 법령 없음",
+    `법령 ${Object.keys(all).length}개 확인`,
+    newVersions.length ? `새 판 ${newVersions.join(", ")}` : "",
+    bodies ? `본문 ${bodies}개 받음` : "",
+    later ? `본문 ${later}개는 다음 확인 때` : "",
+    notFound.length ? `못 찾은 법령: ${notFound.join(", ")}` : "",
+    syncFail.length ? `본문 못 받음: ${syncFail.join(", ")}` : "",
+  ].filter(Boolean);
+  return finish({ status: "done", changed, message: parts.join(" · ") }, { seen: found, pending, legalSeen: legalFound, legalPending, candidates, notFound, syncFail });
 }
 
 /** 대표·회계 할 일: 바뀐 법령이 있으면, 또는 대표에게 확인 실패를 알림 */
@@ -267,7 +344,10 @@ export function lawText(body: unknown): string {
   return out.join(" ").replace(/\s+/g, " ");
 }
 
-/** 새 값 후보 적용(대표): 법령 시행일(지났으면 오늘)부터 그 값으로. value 를 넘기면 그 값(직접 확인 후보) */
+/**
+ * 새 값 후보 적용(대표): 늘 법령 시행일부터(시행일이 지났어도, 대표 2026-12-23). value 를 넘기면 그 값(직접 확인 후보).
+ * 시행일이 지났으면 그 달 이후 만든 급여대장을 돌려준다(다시 계산할 것). 대표·회계에게도 알린다.
+ */
 export async function applyCandidate(db: Db, actor: { id: string; roles: string[] }, key: string, value?: number, today = seoulDate()) {
   if (!actor.roles.includes("owner")) throw new UserError("정책값은 대표만 바꿉니다");
   const c = await loadCfg(db);
@@ -276,8 +356,15 @@ export async function applyCandidate(db: Db, actor: { id: string; roles: string[
   const v = value ?? cand.value;
   if (v == null) throw new UserError("조문에서 숫자를 읽지 못한 후보입니다. 조문을 보고 값을 적어 주세요");
   const k: PolicyKey = key;
-  await changePolicy(db, actor.id, { key: k, value: v, effectiveFrom: cand.effective > today ? cand.effective : today, reason: `${cand.law} 개정(${cand.effective} 시행)에 따라 ${LEGAL_BASIS[k]?.article ?? ""}` }, today);
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(cand.effective) ? cand.effective : today;
+  await changePolicy(db, actor.id, { key: k, value: v, effectiveFrom: from, reason: `${cand.law} 개정(${cand.effective} 시행)에 따라 ${LEGAL_BASIS[k]?.article ?? ""}` }, today, { allowPast: true });
   await saveCfg(db, { ...c, candidates: (c.candidates ?? []).filter((x) => x.key !== key) }, actor.id);
+  if (from >= today) return { from, redo: [] as string[] };
+  const redo = (await db.select({ ym: payrollRun.ym }).from(payrollRun).where(gte(payrollRun.ym, from.slice(0, 7)))).map((r) => r.ym).sort();
+  const label = DEFAULT_POLICY[k].label;
+  const msg = `${label}${josa(label, "을")} 지난 시행일 ${from}부터 적용했습니다${redo.length ? `. 옛 값으로 계산된 급여대장(${redo.join(", ")})을 다시 계산하세요` : ""}`;
+  for (const role of ["owner", "accounting"] as const) await notifyRole(db, role, msg, `policy-late-${k}-${from}-${role}`, redo.length ? "/payroll" : `/settings/policies?key=${k}`);
+  return { from, redo };
 }
 
 /** 후보 넘기기(값이 그대로라고 확인함) */
@@ -303,4 +390,21 @@ export async function candidateTodos(db: Db, actor: { roles: string[] }) {
       action: actor.roles.includes("owner") ? (c.value != null ? "적용" : "확인") : "보기",
     };
   });
+}
+
+/** 새 값 후보 시행일 알림(대표, 시행 7일 전·전날·당일, 대표 2026-12-23). 매일 daily 작업에서 */
+export async function candidateReminders(db: Db, now = new Date()) {
+  const today = seoulDate(now);
+  const { candidates } = await lawWatchStatus(db);
+  let n = 0;
+  for (const c of candidates) {
+    if (!isPolicyKey(c.key) || !/^\d{4}-\d{2}-\d{2}$/.test(c.effective)) continue;
+    const d = Math.round((Date.parse(`${c.effective}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+    if (d !== 7 && d !== 1 && d !== 0) continue;
+    const label = DEFAULT_POLICY[c.key].label;
+    const when = d === 0 ? "오늘" : d === 1 ? "내일" : "7일 뒤";
+    await notifyRole(db, "owner", `${when}(${c.effective}) ${c.law} 시행: ${label} 새 값을 아직 적용하지 않았습니다`, `policy-cand-${c.key}-${c.effective}-${d}`, `/settings/policies?key=${encodeURIComponent(c.key)}`);
+    n++;
+  }
+  return `새 값 후보 시행일 알림 ${n}건`;
 }

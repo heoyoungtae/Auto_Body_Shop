@@ -1,4 +1,5 @@
 import Link from "@/app/_link";
+import { PolicyCandBar } from "@/app/_policy-cand-bar";
 import { getDb } from "@/db/runtime";
 import { canDailyWork, canRegisterDaily, dailyMonth, listDailyWorkers } from "@/modules/staff/daily";
 import { DAILY_HELPS, DAILY_PAY_TYPES } from "@/modules/staff/daily-rules";
@@ -68,6 +69,7 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
       </PageTitle>
       <ErrorBox message={sp.error} />
       {sp.notice && <Notice>{sp.notice}</Notice>}
+      <PolicyCandBar groups={["payroll"]} back={back} owner={user.roles.includes("owner")} />
       <div className="mt-4 space-y-4">
         <Card title="일용직 근무 넣기" help={{ kind: "panel", id: "daily.add" }}>
           {active.length === 0 ? (

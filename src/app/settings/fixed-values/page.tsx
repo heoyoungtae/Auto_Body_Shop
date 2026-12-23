@@ -6,7 +6,6 @@ import { LMS_MAX, SMS_MAX } from "@/modules/messaging/rules";
 import { CASH_RECEIPT_MUST, SIMPLE_RECEIPT_MAX } from "@/modules/money/rules";
 import { DILIGENT_REPORT_REVENUE } from "@/modules/money/tax-rules";
 import { RULES_DUTY_HEADCOUNT } from "@/modules/platform/features";
-import { lawLink } from "@/modules/platform/policy-meta";
 import { MAX_DOC_BYTES, MAX_IMAGE_BYTES } from "@/modules/platform/storage";
 import { MAX_BRAND_BYTES } from "@/modules/platform/brand-assets";
 import { PAGE_SIZE } from "@/modules/listq/core";
@@ -18,6 +17,7 @@ import { WEEKLY_OVERTIME_MAX } from "@/modules/staff/leave-rules";
 import { MAX_VIDEO_BYTES } from "@/modules/staff/training-rules";
 import { INVOICE_LEGAL_DAY } from "@/modules/money/ledger-rules";
 import { requireUser } from "../../_lib/session";
+import { StdText } from "../../_std-text";
 import { Card, PageTitle } from "../../_ui";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -56,13 +56,7 @@ function Table({ rows }: { rows: Row[] }) {
           <span className="min-w-0">
             {r.name}
             <span className="block text-xs text-[var(--muted)]">
-              {r.law ? (
-                <a href={lawLink(r.law)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
-                  {r.basis}
-                </a>
-              ) : (
-                r.basis
-              )}{" "}
+              {r.law ? <StdText text={r.basis} /> : r.basis}{" "}
               · {r.use}
             </span>
           </span>
@@ -77,7 +71,7 @@ export default async function FixedValuesPage() {
   await requireUser();
   return (
     <>
-      <PageTitle help="settings.fixedValues" sub="법이 정한 값과 서버를 지키는 한도입니다. 공업사가 바꾸지 않으므로 보기만 합니다. 법이 바뀌면 앱을 고쳐 반영합니다.">
+      <PageTitle help="settings.fixedValues" sub="법이 정한 값과 서버를 지키는 한도입니다. 공업사가 바꾸지 않으므로 보기만 합니다. 근거를 누르면 설정 › 법령 근거의 조문이 열립니다.">
         법정 값·시스템 한도
       </PageTitle>
       <div className="grid items-start gap-4 xl:grid-cols-2">

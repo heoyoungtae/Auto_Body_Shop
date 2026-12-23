@@ -53,6 +53,7 @@ import { dailyTodos } from "@/modules/staff/daily";
 import { promoteTodos } from "@/modules/staff/leave-promote";
 import { taxTodos } from "@/modules/money/tax-profile";
 import { candidateTodos, lawTodos } from "@/modules/money/law-watch";
+import { lawVersionTodos } from "@/modules/law/store";
 import { policyCheckTodos } from "@/modules/platform/policy-check";
 import { entertainTodos } from "@/modules/money/entertain";
 import { reviewTodos } from "@/modules/staff/review";
@@ -717,6 +718,7 @@ export async function myTodos(
     ...(can(user, "payroll.view") ? await lawTodos(db, user) : []),
     ...(await entertainTodos(db, user, today)),
     ...(await candidateTodos(db, user)),
+    ...(await lawVersionTodos(db, user)),
     ...(await policyCheckTodos(db, user, today)),
     ...(await reviewTodos(db, user, today)),
     ...(await exitTodos(db, user, today)),

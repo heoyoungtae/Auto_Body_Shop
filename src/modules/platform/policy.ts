@@ -1277,6 +1277,8 @@ export async function changePolicy(
   actorId: string,
   input: PolicyChangeInput,
   today = seoulDate(),
+  /** 법령 개정 새 값 후보를 늦게 적용할 때만: 지난 시행일부터(대표 2026-12-23 "시행일 이후 변경하지 않으면?") */
+  opts: { allowPast?: boolean } = {},
 ) {
   if (!isPolicyKey(input.key)) throw new PolicyError("알 수 없는 정책값");
   const def: Def = DEFAULT_POLICY[input.key];
@@ -1288,7 +1290,7 @@ export async function changePolicy(
     throw new PolicyError(`${def.label}: ${def.max} 이하여야 합니다`);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveFrom) ||
-    input.effectiveFrom < today
+    (input.effectiveFrom < today && !opts.allowPast)
   ) {
     throw new PolicyError("시행일은 오늘 이후 날짜여야 합니다");
   }

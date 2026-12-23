@@ -70,7 +70,9 @@ export async function simplifyAction(form: FormData) {
 export async function policyCandidateAction(form: FormData) {
   const user = await requireUser();
   const key = s(form, "key");
-  const url = `/settings/policies?key=${encodeURIComponent(key)}`;
+  // 관련 화면 경고 띠에서 누르면 그 화면으로 돌아간다(앱 안 주소만)
+  const back = s(form, "back");
+  const url = back.startsWith("/") && !back.startsWith("//") ? back : `/settings/policies?key=${encodeURIComponent(key)}`;
   let msg = "";
   try {
     if (s(form, "intent") === "dismiss") {
@@ -78,8 +80,8 @@ export async function policyCandidateAction(form: FormData) {
       msg = "후보를 넘겼습니다(값 그대로)";
     } else {
       const v = s(form, "value").replace(/[,\s]/g, "");
-      await applyCandidate(await getDb(), user, key, v ? Number(v) : undefined);
-      msg = "새 값을 시행일부터 적용했습니다";
+      const r = await applyCandidate(await getDb(), user, key, v ? Number(v) : undefined);
+      msg = r.redo.length ? `새 값을 법 시행일 ${r.from}부터 적용했습니다. 다시 계산할 급여대장: ${r.redo.join(", ")}` : `새 값을 법 시행일 ${r.from}부터 적용했습니다`;
     }
   } catch (e) {
     redirect(errorUrl(url, userMessage(e)));
