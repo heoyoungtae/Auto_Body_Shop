@@ -153,7 +153,7 @@ function parseDay(v: string): Date | null {
 }
 
 function openCalendar(inp: HTMLInputElement) {
-  const type = inp.type;
+  const type = kindOf(inp);
   const p = openPop(inp, "pick-cal");
   p.setAttribute("role", "dialog");
   p.setAttribute("aria-label", type === "month" ? "달 고르기" : "날짜 고르기");
@@ -315,18 +315,23 @@ function openTime(inp: HTMLInputElement) {
   };
 }
 
+/** 칸 종류: 앱 자체 칸(type=text + data-pick="month" 등, 대표 2026-12-23 "내장 브라우저 기능은 안쓴다")은 data-pick 을 따른다 */
+const kindOf = (el: HTMLInputElement) => el.dataset.pick ?? el.type;
+/** 앱 자체 칸은 손가락 화면에서도 앱 달력(브라우저 달력이 없으므로) */
+const appOnly = (el: Field) => el instanceof HTMLInputElement && !!el.dataset.pick;
+
 function pickable(t: EventTarget | null): Field | null {
   if (t instanceof HTMLSelectElement) {
     if (t.multiple || t.size > 1 || t.disabled) return null;
     return t;
   }
-  if (t instanceof HTMLInputElement && DATE_TYPES.has(t.type) && !t.disabled && !t.readOnly) return t;
+  if (t instanceof HTMLInputElement && DATE_TYPES.has(kindOf(t)) && !t.disabled && !t.readOnly) return t;
   return null;
 }
 
 function open(el: Field) {
   if (el instanceof HTMLSelectElement) openSelect(el);
-  else if (el.type === "time") openTime(el);
+  else if (kindOf(el) === "time") openTime(el);
   else openCalendar(el);
 }
 
@@ -335,7 +340,7 @@ export function Pickers() {
     const down = (e: MouseEvent) => {
       if (pop && e.target instanceof Node && pop.contains(e.target)) return;
       const el = pickable(e.target);
-      if (!el || e.button !== 0 || !finePointer()) {
+      if (!el || e.button !== 0 || (!finePointer() && !appOnly(el))) {
         if (pop && e.target !== owner) closePick();
         return;
       }
@@ -352,7 +357,7 @@ export function Pickers() {
     };
     const key = (e: KeyboardEvent) => {
       const el = pickable(e.target);
-      if (!el || !finePointer() || owner === el) return;
+      if (!el || (!finePointer() && !appOnly(el)) || owner === el) return;
       // 브라우저 목록·달력을 여는 키(Alt+↓, F4, 고르기 칸의 스페이스·Enter)는 앱 것을 연다
       const opener = (e.altKey && e.key === "ArrowDown") || e.key === "F4" || (el instanceof HTMLSelectElement && (e.key === " " || e.key === "Enter"));
       if (!opener) return;
