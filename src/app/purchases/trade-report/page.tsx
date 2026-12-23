@@ -1,3 +1,4 @@
+import { appPick } from "@/app/_pick-props";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -301,7 +302,7 @@ export default async function TradeReportPage({
                         {r.expiryIds.length > 0 && (
                           <label className="mt-1 flex items-center gap-1 text-xs text-[var(--muted)]">
                             유효기간
-                            <input data-assist="grid" type="date" name={`expOn${i}`} aria-label={`${r.name} 유효기간`} className={`${box} w-auto min-w-0`} />
+                            <input data-assist="grid" {...appPick("date")} name={`expOn${i}`} aria-label={`${r.name} 유효기간`} className={`${box} w-auto min-w-0`} />
                           </label>
                         )}
                       </td>

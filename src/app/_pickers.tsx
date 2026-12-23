@@ -162,9 +162,9 @@ function openCalendar(inp: HTMLInputElement) {
   const max = parseDay(inp.max);
   const cur = () => parseDay(inp.value);
   let view = cur() ?? today;
-  const timeOf = () => (/T(\d{2}:\d{2})/.exec(inp.value)?.[1] ?? "09:00");
+  const timeOf = () => (/[T ](\d{2}:\d{2})/.exec(inp.value)?.[1] ?? "09:00");
   const choose = (d: Date) => {
-    const v = type === "month" ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}` : type === "datetime-local" ? `${ymd(d)}T${timeOf()}` : ymd(d);
+    const v = type === "month" ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}` : type === "datetime-local" ? `${ymd(d)}${inp.dataset.pick ? " " : "T"}${timeOf()}` : ymd(d);
     closePick();
     setValue(inp, v);
     inp.focus();
@@ -315,6 +315,31 @@ function openTime(inp: HTMLInputElement) {
   };
 }
 
+/** 앱 자체 칸에 숫자로 친 값을 모양에 맞춤: 20261223·2026.12.23 → 2026-12-23, 202612 → 2026-12, 930·0930 → 09:30 */
+export function shapePick(kind: string, raw: string): string {
+  const v = raw.trim();
+  if (!v) return "";
+  const d = v.replace(/\D/g, "");
+  const p2 = (x: string) => x.padStart(2, "0");
+  if (kind === "date") {
+    const m = /^(\d{4})\D*(\d{1,2})\D*(\d{1,2})$/.exec(v) ?? (d.length === 8 ? [v, d.slice(0, 4), d.slice(4, 6), d.slice(6)] : null);
+    return m ? `${m[1]}-${p2(m[2])}-${p2(m[3])}` : v;
+  }
+  if (kind === "month") {
+    const m = /^(\d{4})\D*(\d{1,2})$/.exec(v) ?? (d.length === 6 ? [v, d.slice(0, 4), d.slice(4)] : null);
+    return m ? `${m[1]}-${p2(m[2])}` : v;
+  }
+  if (kind === "time") {
+    const m = /^(\d{1,2})\D+(\d{2})$/.exec(v) ?? (d.length === 3 || d.length === 4 ? [v, d.slice(0, d.length - 2), d.slice(-2)] : null);
+    return m ? `${p2(m[1])}:${m[2]}` : v;
+  }
+  if (kind === "datetime-local") {
+    const m = /^(\d{4})\D*(\d{1,2})\D*(\d{1,2})\D+(\d{1,2})\D*(\d{2})$/.exec(v) ?? (d.length === 12 ? [v, d.slice(0, 4), d.slice(4, 6), d.slice(6, 8), d.slice(8, 10), d.slice(10)] : null);
+    return m ? `${m[1]}-${p2(m[2])}-${p2(m[3])} ${p2(m[4])}:${m[5]}` : v;
+  }
+  return v;
+}
+
 /** 칸 종류: 앱 자체 칸(type=text + data-pick="month" 등, 대표 2026-12-23 "내장 브라우저 기능은 안쓴다")은 data-pick 을 따른다 */
 const kindOf = (el: HTMLInputElement) => el.dataset.pick ?? el.type;
 /** 앱 자체 칸은 손가락 화면에서도 앱 달력(브라우저 달력이 없으므로) */
@@ -367,12 +392,21 @@ export function Pickers() {
     const away = (e: Event) => {
       if (pop && !(e.target instanceof Node && pop.contains(e.target))) closePick();
     };
+    // 앱 자체 칸에서 벗어나면 친 값을 모양에 맞춘다
+    const out = (e: FocusEvent) => {
+      const t = e.target;
+      if (!(t instanceof HTMLInputElement) || !t.dataset.pick) return;
+      const v = shapePick(t.dataset.pick, t.value);
+      if (v !== t.value) setValue(t, v);
+    };
+    document.addEventListener("focusout", out, true);
     document.addEventListener("mousedown", down, true);
     document.addEventListener("keydown", key, true);
     window.addEventListener("scroll", away, true);
     window.addEventListener("resize", closePick);
     window.addEventListener("blur", closePick);
     return () => {
+      document.removeEventListener("focusout", out, true);
       document.removeEventListener("mousedown", down, true);
       document.removeEventListener("keydown", key, true);
       window.removeEventListener("scroll", away, true);

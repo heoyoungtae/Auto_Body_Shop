@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "rea
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import Link from "@/app/_link";
+import { appPick } from "./_pick-props";
 
 const DAYS = "일월화수목금토";
 const dow = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? DAYS[new Date(`${v}T00:00:00Z`).getUTCDay()] : "");
@@ -30,21 +31,14 @@ function DayInput({ name, label, value, onChange }: { name: string; label: strin
       {/* data-assist="group": 조회줄 ? 도움말(② 기간 세트)이 이 칸들을 설명한다 */}
       <input
         data-assist="group"
-        type="date"
+        {...appPick("date")}
+        inputMode="none"
         name={name}
         value={value}
         aria-label={label}
         title={`${label}(누르면 달력)`}
         onChange={(e) => onChange(e.currentTarget.value)}
-        onClick={(e) => {
-          // 마우스 화면은 앱 달력(_pickers.tsx)이 열린다. 여기서 브라우저 달력까지 열면 달력이 두 개 겹쳐 떴다(대표 2026-12-17 "달력이 이중?").
-          // 손가락 화면(휴대폰·태블릿)은 앱 달력을 쓰지 않으므로 브라우저 달력을 연다.
-          if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-          try {
-            e.currentTarget.showPicker?.();
-          } catch {}
-        }}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:hidden"
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
       />
     </span>
   );
