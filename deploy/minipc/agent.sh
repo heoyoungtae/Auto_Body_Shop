@@ -306,7 +306,8 @@ status=$(jq -c --argjson p "$(cat "$STATE/pending.json" 2>/dev/null || echo '[]'
   --argjson kept "$(cat "$STATE/kept.json" 2>/dev/null || echo '[]')" --arg skip "$(head -c 40 "$STATE/skip" 2>/dev/null)" \
   --argjson tunnelReady "$([ -n "${TUNNEL_TOKEN:-}" ] && echo true || echo false)" --argjson cfReady "$([ -n "${CF_API_TOKEN:-}" ] && echo true || echo false)" \
   --argjson vault "$(jq -c 'if type == "object" then . else {} end' "$STATE/vault.json" 2>/dev/null || echo '{}')" \
-  '. + {lastRestore: $lastRestore, offsite: $offsite, vault: $vault} + {pending: $p, kept: $kept, skip: $skip} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
+  --argjson buildFail "$(jq -c 'if type == "object" then . else null end' "$STATE/build-fail.json" 2>/dev/null || echo null)" \
+  '. + {lastRestore: $lastRestore, offsite: $offsite, vault: $vault, buildFail: $buildFail} + {pending: $p, kept: $kept, skip: $skip} + $w + {appMs: $appMs, rxBytes: $rxBytes, txBytes: $txBytes, netSec: $netSec, siteHost: $siteHost, dnsIp: $dnsIp, certUntil: $certUntil, http80: $http80, tunnelReady: $tunnelReady, cfReady: $cfReady}' <<<"$status")
 post() { curl -fsS -m 30 -X POST -H "Authorization: Bearer $JOBS_TOKEN" -H 'Content-Type: application/json' -d "$1" "$URL" 2>/dev/null; }
 events=$(history_events)
 # 오류 줄 모으기(대표 2026-11-20 '오류 기록'): 지난번 뒤로 새로 생긴 줄 중 오류만 골라 50줄까지 보낸다.
@@ -422,6 +423,21 @@ if [ -f "$STATE/auto.json" ] && [ "$(jq -r '.on' "$STATE/auto.json" 2>/dev/null)
     nm=$((10#${n%:*} * 60 + 10#${n#*:})); tm=$((10#${t%:*} * 60 + 10#${t#*:}))
     # 정한 시각부터 1시간 안에, 오늘 아직 안 했으면 한 번(앞 차례가 길어 그 분을 놓쳐도 이어서 한다)
     [ "$nm" -ge "$tm" ] && [ $((nm - tm)) -lt 60 ] && [ "$(cat "$STATE/auto_day" 2>/dev/null)" != "$today" ] && want=1
+  fi
+fi
+# 새 버전 만들기 실패(대표 2026-12-23, update.sh 가 build-fail.json 을 남김). GitHub 맨 끝이 아직 실패한 그 버전일 때만:
+# 인터넷·메모리(일시적)로 처음 실패했으면 10분 뒤 저절로 한 번 더(bf_retry), 그 밖이거나 두 번째면 예약 자동 올리기도 쉰다(bf_block)
+bf_retry=""; bf_block=""; bf_ver=""
+if [ -f "$STATE/build-fail.json" ]; then
+  bf_ver=$(jq -r '.ver // ""' "$STATE/build-fail.json" 2>/dev/null); bf_kind=$(jq -r '.kind // ""' "$STATE/build-fail.json" 2>/dev/null)
+  bf_n=$(jq -r '.count // 1' "$STATE/build-fail.json" 2>/dev/null); bf_at=$(date -d "$(jq -r '.at // ""' "$STATE/build-fail.json" 2>/dev/null)" +%s 2>/dev/null || echo 0)
+  bf_tip=$(timeout 20 sudo -u "$OWNER" git -C "$REPO" ls-remote origin "refs/heads/$(g rev-parse --abbrev-ref HEAD)" 2>/dev/null | cut -c1-7)
+  if [ -n "$bf_ver" ] && [ "$bf_tip" = "$bf_ver" ]; then
+    if { [ "$bf_kind" = net ] || [ "$bf_kind" = mem ]; } && [ "$bf_n" = 1 ]; then
+      [ $(($(date +%s) - bf_at)) -ge 600 ] && bf_retry=1
+    else
+      bf_block=1
+    fi
   fi
 fi
 
@@ -566,13 +582,20 @@ elif [ "$(jq -r '.update // false' <<<"${res:-null}" 2>/dev/null)" = true ]; the
   if wait "$upid"; then ok=true; else ok=false; fi
   msg=$(tail -n 1 "$HOME/update.log")
   result=$(jq -nc --argjson ok $ok --arg m "$msg" '{result:{ok:$ok,message:$m}}')
+elif [ -n "$bf_retry" ]; then
+  # 인터넷·메모리 문제로 만들기에 실패한 버전을 10분 뒤 한 번 더(또 실패하면 update.sh 가 2번째로 남겨 막힘)
+  echo "$(TZ=Asia/Seoul date '+%F %R') 새 버전 만들기 실패(일시적) 뒤 저절로 한 번 더: $bf_ver" >> "$HOME/update.log"
+  bash "$DEPLOY/minipc/update.sh" >> "$HOME/update.log" 2>&1
+  result='{}'
 elif [ -n "$want" ]; then
   # 예약 자동 올리기(새 버전이 없으면 update.sh 가 '이미 최신'만 남긴다)
   echo "$today" > "$STATE/auto_day"
   # 되돌린 버전은 건너뛴다(대표 2026-12-02): GitHub 맨 끝이 아직 그 버전이면 쉬고, 그 뒤로 고친 새 버전이 나오면 올린다
   skip=$(head -c 40 "$STATE/skip" 2>/dev/null); tip=""
   [ -n "$skip" ] && tip=$(timeout 20 sudo -u "$OWNER" git -C "$REPO" ls-remote origin "refs/heads/$(g rev-parse --abbrev-ref HEAD)" 2>/dev/null | cut -f1)
-  if [ -n "$skip" ] && [ "$tip" = "$skip" ]; then
+  if [ -n "$bf_block" ]; then
+    echo "$(TZ=Asia/Seoul date '+%F %R') 예약 자동 올리기 쉼: 만들기에 실패한 버전($bf_ver) 뒤로 새 버전이 아직 없음" >> "$HOME/update.log"
+  elif [ -n "$skip" ] && [ "$tip" = "$skip" ]; then
     echo "$(TZ=Asia/Seoul date '+%F %R') 예약 자동 올리기 쉼: 되돌린 버전(${skip:0:7}) 뒤로 새 버전이 아직 없음" >> "$HOME/update.log"
   else
     bash "$DEPLOY/minipc/update.sh" >> "$HOME/update.log" 2>&1

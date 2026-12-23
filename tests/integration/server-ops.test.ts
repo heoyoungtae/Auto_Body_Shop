@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { notification } from "@/db/schema";
+import { errorLog, notification } from "@/db/schema";
 import { agentReport, progressPct, requestModeChange, requestRollback, requestUpdate, serverHealth, serverOpsView, setAutoUpdate } from "@/modules/platform/server-ops";
 import { seedShop, testDb } from "./db";
 
@@ -278,5 +278,37 @@ describe("서버 상태·지금 새 버전 올리기", () => {
     expect(notes.filter((n) => n.includes("저절로 되돌렸습니다"))).toHaveLength(1);
     expect(notes.some((n) => n.includes("예약 자동 새 버전 올리기 실패"))).toBe(false);
     expect((await serverOpsView(db, t(701).getTime())).history.map((e) => e.how)).toEqual(["auto-rollback", "nightly"]);
+  });
+
+  it("새 버전 만들기 실패(대표 2026-12-23): 오류 기록에 한 번, 일시적이면 10분 뒤 다시, 그 밖이면 더 새 버전이 나올 때까지 막는다", async () => {
+    const owner = { id: ids.owner, roles: ["owner" as const] };
+    const base = { host: "abs-server", place: "home", mode: "direct", version: "abc1234", latest: "def5678", behind: 1 };
+    const fail = (kind: string, count: number, min: number) => ({ ver: "def5678", at: t(min).toISOString(), kind, count, tail: ["npm error network ETIMEDOUT", "x".repeat(500)] });
+    await agentReport(db, { status: { ...base, buildFail: fail("net", 1, 0) } }, t(0));
+    await agentReport(db, { status: { ...base, buildFail: fail("net", 1, 0) } }, t(1)); // 같은 실패는 한 번만 기록
+    let v = await serverOpsView(db, t(1).getTime());
+    expect(v.buildFail).toMatchObject({ kind: "net", label: "인터넷 연결 문제", retry: true, blocked: false });
+    expect(v.buildFail?.tail[1]).toHaveLength(300);
+    await expect(requestUpdate(db, owner, t(1))).rejects.toThrow(/10분 뒤/);
+    let errs = await db.select().from(errorLog).where(eq(errorLog.kind, "system"));
+    expect(errs.map((e) => e.message)).toEqual(["새 버전 만들기 실패(인터넷 연결 문제): 10분 뒤 저절로 한 번 더 해 봄"]);
+
+    await agentReport(db, { status: { ...base, buildFail: fail("net", 2, 11) } }, t(11));
+    v = await serverOpsView(db, t(11).getTime());
+    expect(v.buildFail).toMatchObject({ retry: false, blocked: true, count: 2 });
+    await expect(requestUpdate(db, owner, t(11))).rejects.toThrow(/막아 두었습니다/);
+    errs = await db.select().from(errorLog).where(eq(errorLog.kind, "system"));
+    expect(errs).toHaveLength(2);
+
+    // 더 새 버전이 나오면 풀린다(실패한 버전은 건너뜀)
+    await agentReport(db, { status: { ...base, latest: "aaa9999", behind: 2, buildFail: fail("net", 2, 11) } }, t(12));
+    expect((await serverOpsView(db, t(12).getTime())).buildFail).toBeNull();
+    await requestUpdate(db, owner, t(12));
+
+    // 코드 문제는 처음부터 막고, 틀린 모양은 버린다
+    await agentReport(db, { status: { ...base, latest: "bbb1111", buildFail: { ver: "bbb1111", at: t(20).toISOString(), kind: "weird", count: 1, tail: [] } } }, t(20));
+    expect((await serverOpsView(db, t(20).getTime())).buildFail).toMatchObject({ kind: "code", blocked: true });
+    await agentReport(db, { status: { ...base, buildFail: { ver: "nope", at: "x" } } }, t(21));
+    expect((await serverOpsView(db, t(21).getTime())).status?.buildFail).toBeNull();
   });
 });
