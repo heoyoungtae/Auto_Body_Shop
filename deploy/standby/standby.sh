@@ -153,7 +153,9 @@ state)
   memtotal=$(awk '/^MemTotal:/{print $2}' /proc/meminfo); memavail=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)
   ot=none
   if grep -q '^STANDBY_TUNNEL_TOKEN=.' "$D/.env" 2>/dev/null; then
-    ot=off; grep -q 'Registered tunnel connection' < <(dc logs --since 24h otunnel 2>/dev/null) && [ -n "$(dc ps -q --status running otunnel 2>/dev/null)" ] && ot=on
+    # 붙었는지는 cloudflared 가 스스로 알려 주는 준비 상태(/ready)로 본다. 예전엔 '지난 24시간 기록에 붙음 줄'을 찾아서,
+    # 하루 넘게 끊김 없이 붙어 있으면 오히려 '아직 붙지 않음'으로 보였다(2026-12-23 대표)
+    ot=off; [ -n "$(dc ps -q --status running otunnel 2>/dev/null)" ] && curl -fsS -m 3 -o /dev/null http://127.0.0.1:20241/ready 2>/dev/null && ot=on
   fi
   # 사무실이 주인일 때 집이 따라 받는 상태
   follow=null

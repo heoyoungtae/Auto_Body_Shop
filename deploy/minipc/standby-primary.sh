@@ -207,9 +207,9 @@ watch)
   off=0
   qsize() { stat -c %s "$Q" 2>/dev/null || echo 0; }
   me=$(stat -c %Y "$0" 2>/dev/null)
-  sent=0; sentAt=""; err=""
-  wout() { jq -nc --arg at "$(date -u +%FT%TZ)" --arg sentAt "$sentAt" --argjson sent "$sent" --argjson pending "$(tail -c +$((off + 1)) "$Q" 2>/dev/null | sort -u | grep -c .)" --arg err "$err" \
-    '{at:$at, sentAt:$sentAt, sent:$sent, pending:$pending, err:$err, gen:2}' > "$W"; }
+  sent=0; lastN=0; sentAt=""; err=""
+  wout() { jq -nc --arg at "$(date -u +%FT%TZ)" --arg sentAt "$sentAt" --argjson sent "$sent" --argjson lastN "$lastN" --argjson pending "$(tail -c +$((off + 1)) "$Q" 2>/dev/null | sort -u | grep -c .)" --arg err "$err" \
+    '{at:$at, sentAt:$sentAt, sent:$sent, lastN:$lastN, pending:$pending, err:$err, gen:2}' > "$W"; }
   inotifywait -m -r -q -e close_write,moved_to --format '%w%f' "$src" "$envd" >> "$Q" 2>/dev/null &
   ipid=$!
   trap 'kill $ipid 2>/dev/null' EXIT
@@ -243,7 +243,7 @@ watch)
       if [ -s "$list" ]; then
         dst=$(T=20 sshs "docker volume inspect -f '{{.Mountpoint}}' deploy_files" 2>/dev/null)
         if [ -n "$dst" ] && timeout 30m rsync -a --numeric-ids --partial --files-from="$list" -e "$(rsh)" "$src/" "root@$SIP:$dst/" 2>> "$STATE/standby-init.log"; then
-          sent=$((sent + $(grep -c . "$list")))
+          lastN=$(grep -c . "$list"); sent=$((sent + lastN))
         else ok=0; err="사진·첨부 파일을 보내지 못함(5분 점검이 다시 보냄)"; grep -F "$src/" "$batch" | sort -u >> "$Q"
         fi
       fi

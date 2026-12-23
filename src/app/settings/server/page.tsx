@@ -977,7 +977,8 @@ function standbyFilesText(a: NonNullable<Awaited<ReturnType<typeof standbyView>>
   if (!w) return `5분마다 보냄 · ${check}${vm}`;
   return [
     "바로 보냄 켜짐",
-    w.sentAt ? `마지막으로 보낸 것 ${fmtTime(w.sentAt)}(${w.sent}개)` : "켜진 뒤 새 파일 없음",
+    // 마지막 한 번에 보낸 수만(대표 2026-12-23). 옛 판은 수가 없어 시각만
+    w.sentAt ? `마지막으로 보낸 것 ${fmtTime(w.sentAt)}${w.lastN != null ? `(${w.lastN}개)` : ""}` : "켜진 뒤 새 파일 없음",
     w.pending > 0 ? `보낼 것 ${w.pending}개 남음` : "남은 것 없음",
     w.err,
     check,

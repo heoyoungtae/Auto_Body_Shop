@@ -40,7 +40,8 @@ services:
     restart: unless-stopped
     logging: *log
     network_mode: host
-    command: tunnel --no-autoupdate run
+    # 준비 상태(/ready)를 이 가상 PC 안에서만 연다(standby.sh state 가 붙었는지 읽음)
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:20241 run
     environment:
       TUNNEL_TOKEN: ${STANDBY_TUNNEL_TOKEN:-}
 

@@ -57,7 +57,7 @@ export type StandbyAgent = {
   watch: StandbyWatch | null; // 바로 보내기(새 파일·서버 설정이 바뀌면 몇 초 안에). 안 돌면 null
   progress: StandbyProgress | null; // 사진·첨부 파일 통째 복사 중이면 진행률
 };
-export type StandbyWatch = { at: string; sentAt: string; sent: number; pending: number; err: string };
+export type StandbyWatch = { at: string; sentAt: string; sent: number; lastN?: number; pending: number; err: string };
 export type StandbyProgress = { pct: number; total: number };
 export type StandbyRequest = { at: string; by: string | null; taken: string | null };
 export type StandbyResult = { at: string; ok: boolean; login: boolean; message: string };
@@ -164,7 +164,7 @@ export function cleanStandby(x: unknown): StandbyAgent | null {
     sync,
     watch:
       o.watch && typeof o.watch === "object"
-        ? (({ at, sentAt, sent, pending, err }: Record<string, unknown>) => ({ at: iso(at), sentAt: iso(sentAt), sent: n(sent, 1e9), pending: n(pending, 1e9), err: s(err, 120) }))(o.watch as Record<string, unknown>)
+        ? (({ at, sentAt, sent, lastN, pending, err }: Record<string, unknown>) => ({ at: iso(at), sentAt: iso(sentAt), sent: n(sent, 1e9), ...(typeof lastN === "number" ? { lastN: n(lastN, 1e9) } : {}), pending: n(pending, 1e9), err: s(err, 120) }))(o.watch as Record<string, unknown>)
         : null,
     progress:
       o.progress && typeof o.progress === "object"
