@@ -93,3 +93,23 @@ describe("도색 없이 판금·견적 줄 없는 요청(대표 2026-12-24 88라
     expect(p.open).toBe(1);
   });
 });
+
+describe("요청서대로(대표 2026-12-24 50도8376)", () => {
+  it("1열은 앞도어, 2열은 뒷도어", () => {
+    const r = resolveCheck(["조수석 1열 도어 긁힘 - 도색", "조수석 2열 도어 긁힘 - 도색"].map((content) => ({ type: "판금/도색", content })), {});
+    expect(r.lines.map((l) => l.items.map((i) => i.part))).toEqual([["r_f_door"], ["r_r_door"]]);
+  });
+  it("내캐치(차 안 문 손잡이)는 도어 판이 아니라 그 손잡이 도장 + 손잡이 탈부착(외캐치와 같은 단가)", () => {
+    const p = run(["조수석 2열 도어 내캐치 도장면 면 까짐 - 복원"]);
+    const names = p.reqs[0].lines.map((l) => l.name);
+    expect(names).toEqual(["조수석 뒷도어(내캐치) 도장", "조수석 뒷도어(내캐치) 탈부착"]);
+    expect(p.reqs[0].won).toBe(120_000);
+  });
+  it("같은 판 요청 둘이면 세트 탈부착은 한 번, 다른 줄이 맡은 요청은 확인 필요로 묻지 않는다", () => {
+    const p = run(["조수석 앞도어 하단 찍힘 - 판금", "조수석 앞도어 상단 긁힘 - 부분도색"]);
+    const names = p.reqs.flatMap((r) => r.lines.map((l) => l.name));
+    expect(names.filter((n) => n.includes("캐치/트림")).length).toBe(1);
+    expect(p.open).toBe(0);
+    expect(p.reqs[1].why).toBeNull();
+  });
+});

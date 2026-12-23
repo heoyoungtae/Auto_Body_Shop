@@ -13,6 +13,7 @@ import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
+import { KeepWordsAsk } from "./_keep-words";
 import { Badge, buttonClass, Card, fmtTime } from "../../_ui";
 import { CopyButton } from "../../money/bank/copy-button";
 import { techbayAction } from "../../portal-orders/actions";
@@ -486,6 +487,7 @@ export function BaseRulesCard({
                               />
                             )}
                             <TextField help="set.ruleAdd" name="add" defaultValue={draft ? draft.add : (r.added ?? []).join(", ")} />
+                            <KeepWordsAsk had={r.added ?? []} />
                             <TextField help="set.ruleTry" name="try" defaultValue={tryText} />
                             {tryResult && <TryView r={tryResult} />}
                             <div className="flex flex-wrap gap-2">

@@ -182,7 +182,8 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   /** 탈부착: 작은 부품은 몰딩 탈부착, 범퍼·미러 등은 '탈부착(도장할 때)', 없으면 탈부착(교환) 공임 */
   const detach = (d: Damage, cat: LineCategory = "detach"): LineDraft | null => {
     const name = partName(d.part, d.subPart);
-    if (smallPartOf(d.subPart)) return labor(d, "detach", "RI-molding", `${name} 탈부착`);
+    // 손잡이(캐치)는 외캐치와 같은 손잡이 탈부착 공임(대표 2026-12-24 "외캐치 탈부착과 같지 않을까")
+    if (smallPartOf(d.subPart)) return labor(d, "detach", /캐치/.test(d.subPart ?? "") && t["RI-handle"] != null ? "RI-handle" : "RI-molding", `${name} 탈부착`);
     const g = partGroup(d.part);
     // 램프는 헤드·리어 따로(도장 때 함께 떼는 줄과 같은 공임 코드)
     if (g === "lamp") return labor(d, cat, d.part.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp", `${partName(d.part, null)} 탈부착`);
@@ -275,6 +276,8 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
       for (const it of r.items ?? []) {
         const k = lineKeyOf({ laborCode: it.code, name: it.name });
         if (out.some((l) => l.damageId === d.id && lineKeyOf(l) === k)) continue;
+        // 세트 탈부착은 한 판에 한 번: 같은 판에 요청이 둘이어도 손잡이·트림은 한 번 떼었다 붙인다(대표 2026-12-24 '요청서에 맞게')
+        if (it.code && isSetCode(it.code) && !smallPartOf(d.subPart) && out.some((l) => l.laborCode === it.code && byId.get(l.damageId ?? "")?.part === d.part)) continue;
         if (detached.has(d.part) && itemDetachesPart(it, d.part)) continue;
         if (it.code && isSetCode(it.code)) {
           // 세트는 기본 공임 기준표의 고정 금액(대표 "기본 항목으로"): 업체 단가표에 따로 정한 값이 있으면 그 값, 없으면 기본 금액
