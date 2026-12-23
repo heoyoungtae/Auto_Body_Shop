@@ -14,14 +14,14 @@ import { writeAudit } from "@/modules/platform/audit";
 import { nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyUser } from "@/modules/platform/notify";
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, readStored, sniffImage, storeFile } from "@/modules/platform/storage";
+import { readStored, storeFile } from "@/modules/platform/storage";
+import { QNA_FILE_MAX, qnaKindOfPath, sniffQnaFile } from "./qna-files";
 
 export class QnaError extends UserError {}
 type Actor = { id: string; roles: readonly Role[] };
 
 // ── 설정(회사 설정 app_config 'staff_qna') ──
 const KEY = "staff_qna";
-export const QNA_PHOTO_MAX = 6;
 
 export const QNA_DEFAULT_TOPICS = ["앱 오류·멈춤", "앱 사용법", "화면·자료 찾기", "기타"];
 
@@ -166,22 +166,30 @@ export async function askQuestion(db: Db, actor: Actor, input: AskInput, now = n
   return { id: r.id, docNo, blocked: !!blocked };
 }
 
-/** 질문한 사람이 답 전까지 사진을 붙인다(최대 6장) */
-export async function addQuestionPhoto(db: Db, actor: Actor, id: string, bytes: Uint8Array) {
+/** 질문한 사람이 답 전까지 첨부를 붙인다(최대 6개, 대표 2026-12-24 "다른 파일도 받아라"·"한글HWP도"). 칸 이름은 예전대로 photos */
+export async function addQuestionFile(db: Db, actor: Actor, id: string, bytes: Uint8Array, name: string) {
   const q = await row(db, id);
-  if (q.askerId !== actor.id) throw new QnaError("질문한 사람이 사진을 붙입니다");
-  if (q.status !== "waiting" && q.status !== "review") throw new QnaError("답이 온 질문에는 사진을 붙일 수 없습니다. 더 물을 것은 '이어서 묻기'로 올리세요");
-  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new QnaError("사진이 비었거나 너무 큽니다(6MB까지)");
-  const type = sniffImage(bytes);
-  if (!type) throw new QnaError("사진 파일만 붙일 수 있습니다(JPG·PNG·WEBP)");
-  if (q.photos.length >= QNA_PHOTO_MAX) throw new QnaError(`사진은 ${QNA_PHOTO_MAX}장까지입니다`);
-  const path = await storeFile(`qa/${q.docNo}`, bytes, IMAGE_TYPES[type]);
+  if (q.askerId !== actor.id) throw new QnaError("질문한 사람이 첨부를 붙입니다");
+  if (q.status !== "waiting" && q.status !== "review") throw new QnaError("답이 온 질문에는 첨부를 붙일 수 없습니다. 더 물을 것은 '이어서 묻기'로 올리세요");
+  if (q.photos.length >= QNA_FILE_MAX) throw new QnaError(`첨부는 ${QNA_FILE_MAX}개까지입니다`);
+  const r = sniffQnaFile(bytes, name);
+  if ("error" in r) throw new QnaError(r.error);
+  const path = await storeFile(`qa/${q.docNo}`, bytes, r.ext);
   await db.update(staffQuestion).set({ photos: [...q.photos, path], updatedAt: new Date() }).where(eq(staffQuestion.id, id));
 }
-export async function removeQuestionPhoto(db: Db, actor: Actor, id: string, path: string) {
+export async function removeQuestionFile(db: Db, actor: Actor, id: string, path: string) {
   const q = await row(db, id);
-  if (q.askerId !== actor.id) throw new QnaError("질문한 사람이 사진을 뺍니다");
+  if (q.askerId !== actor.id) throw new QnaError("질문한 사람이 첨부를 뺍니다");
+  if (q.status !== "waiting" && q.status !== "review") throw new QnaError("답이 온 질문의 첨부는 뺄 수 없습니다");
   await db.update(staffQuestion).set({ photos: q.photos.filter((p) => p !== path), updatedAt: new Date() }).where(eq(staffQuestion.id, id));
+}
+/** 직원 화면: 볼 수 있는 질문의 첨부 하나(/qna/{id}/file/{n}). qa 폴더는 /api/files 로 열지 않는다 */
+export async function questionFile(db: Db, actor: Actor, id: string, n: number) {
+  const q = await row(db, id);
+  if (!canSeeQuestion(actor, q)) throw new QnaError("볼 수 없는 질문입니다");
+  const path = q.photos[n];
+  if (!path) throw new QnaError("그 첨부가 없습니다");
+  return { path, bytes: await readStored(path) };
 }
 
 /** 질문한 사람: 답을 받고 '해결됐어요'(도움 됨)·'도움 안 됨'·(답하지 않음이면) '확인했어요'로 닫는다 */
@@ -256,7 +264,8 @@ export async function claudeInbox(db: Db, key: QnaKey, now = new Date()) {
         /** 이 직원이 할 수 있는 업무(권한표). 여기 없는 업무는 답하지 않는다 */
         perms: PERM_KEYS.filter((k) => can({ roles: roleOf(q.askerId) }, k)).map((k) => PERMS[k].label),
       },
-      photos: q.photos.map((_, i) => `/api/qna/questions/${q.id}/photos/${i}`),
+      /** 첨부(사진·PDF·동영상·엑셀·한글·워드·글). 주소로 받는다 */
+      files: q.photos.map((p, i) => ({ url: `/api/qna/questions/${q.id}/photos/${i}`, kind: qnaKindOfPath(p), ext: p.split(".").pop() ?? "" })),
       parent: p ? { docNo: p.docNo, title: p.title, body: p.body, answer: p.answer } : null,
       draft: q.status === "review" ? { answer: q.draft, basis: q.draftBasis, at: q.draftAt?.toISOString() ?? null } : null,
     };
@@ -275,12 +284,12 @@ export async function claudeInbox(db: Db, key: QnaKey, now = new Date()) {
   };
 }
 
-/** Claude 창구: 질문 사진 한 장(답 기다림·답 준비 중일 때만) */
+/** Claude 창구: 질문 첨부 하나(답 기다림·답 준비 중일 때만) */
 export async function claudePhoto(db: Db, id: string, n: number) {
   const q = await row(db, id);
   if (q.status !== "waiting" && q.status !== "review") throw new QnaError("답이 끝난 질문입니다");
   const path = q.photos[n];
-  if (!path) throw new QnaError("그 사진이 없습니다");
+  if (!path) throw new QnaError("그 첨부가 없습니다");
   return { path, bytes: await readStored(path) };
 }
 

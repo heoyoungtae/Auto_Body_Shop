@@ -6,8 +6,9 @@ import { AssistForm } from "../../_assist";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
-import { PhotoStrip } from "../../photo-strip";
-import { qnaAction, removeQnaPhotoAction, uploadQnaPhotoAction } from "../actions";
+import { QnaAttach } from "../_attach";
+import { qnaAction, removeQnaFileAction, uploadQnaFileAction } from "../actions";
+import { QNA_ACCEPT, QNA_FILE_BYTES, QNA_FILE_MAX, QNA_KIND_LABEL, QNA_KINDS_TEXT, qnaKindOfPath } from "@/modules/staff/qna-files";
 
 /** 개발자 Q&A 한 건: 질문·사진, 개발자 답, 해결됐어요·이어서 묻기 */
 export default async function QuestionPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
@@ -71,7 +72,14 @@ export default async function QuestionPage({ params, searchParams }: { params: P
           )}
           {(q.photos.length > 0 || (mine && open)) && (
             <div className="mt-3">
-              <PhotoStrip fields={{ id: q.id }} upload={uploadQnaPhotoAction} remove={removeQnaPhotoAction} photos={q.photos} editable={mine && open} label="질문" />
+              <QnaAttach
+                max={mine && open ? QNA_FILE_MAX : q.photos.length}
+                accept={QNA_ACCEPT}
+                kinds={QNA_KINDS_TEXT}
+                maxBytes={QNA_FILE_BYTES}
+                shown={q.photos.map((p, i) => ({ href: `/qna/${q.id}/file/${i}`, image: qnaKindOfPath(p) === "image", label: `${QNA_KIND_LABEL[qnaKindOfPath(p)]} ${i + 1}.${p.split(".").pop()}`, path: mine && open ? p : undefined }))}
+                live={{ id: q.id, upload: uploadQnaFileAction, remove: removeQnaFileAction }}
+              />
             </div>
           )}
           {children.length > 0 && (
