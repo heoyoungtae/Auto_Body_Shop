@@ -48,7 +48,7 @@ export default async function QnaPage({ searchParams }: { searchParams: Promise<
             {rows.map(({ q: r, asker }) => (
               <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
                 <Badge tone={QNA_TONE[r.status as QnaStatus]}>{QNA_STATUS[r.status as QnaStatus]}</Badge>
-                {r.urgent && r.status !== "answered" && r.status !== "closed" && <Badge tone="danger">급함</Badge>}
+                {r.urgent && ["waiting", "review", "owner"].includes(r.status) && <Badge tone="danger">급함</Badge>}
                 <span className="text-xs text-[var(--muted)]">{r.topic}</span>
                 <Link href={`/qna/${r.id}`} className="min-w-0 font-medium text-[var(--accent)]">
                   {r.title}

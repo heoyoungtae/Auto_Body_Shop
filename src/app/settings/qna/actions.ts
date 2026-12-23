@@ -10,7 +10,7 @@ import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../.
 export async function saveQnaSettingsAction(form: FormData) {
   const user = await requireUser(["owner"]);
   try {
-    await saveQnaSettings(await getDb(), user, { mode: String(form.get("mode") ?? ""), topics: String(form.get("topics") ?? ""), ownerTopics: form.getAll("ownerTopics").map(String), urgentTopics: form.getAll("urgentTopics").map(String) });
+    await saveQnaSettings(await getDb(), user, { mode: String(form.get("mode") ?? ""), topics: String(form.get("topics") ?? ""), ownerTopics: form.getAll("ownerTopics").map(String), urgentTopics: form.getAll("urgentTopics").map(String), blockWords: String(form.get("blockWords") ?? ""), declineText: { security: String(form.get("decline.security") ?? ""), privacy: String(form.get("decline.privacy") ?? ""), scope: String(form.get("decline.scope") ?? "") } });
   } catch (e) {
     redirect(errorUrl("/settings/qna", userMessage(e)));
   }

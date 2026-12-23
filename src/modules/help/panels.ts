@@ -2837,7 +2837,7 @@ export const PANEL_HELP = {
   },
   "qna.settings": {
     title: "답 등록 방식·분야",
-    body: "Claude 답을 바로 등록할지 대표 확인 뒤 등록할지, 질문할 때 고르는 분야, 대표가 직접 답할 분야를 정합니다.",
+    body: "Claude 답을 바로 등록할지 대표 확인 뒤 등록할지, 질문할 때 고르는 분야, 대표가 직접 답할 분야, 거를 낱말과 답하지 않을 때 글을 정합니다.",
   },
   "qna.keys": {
     title: "Claude 열쇠",

@@ -8,7 +8,7 @@ import { and, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, appUser, errorLog, staffQuestion, userRole } from "@/db/schema";
 import { randomToken, sha256 } from "@/modules/auth/crypto";
-import { can } from "@/modules/auth/permissions";
+import { can, PERM_KEYS, PERMS } from "@/modules/auth/permissions";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { nextDocNo } from "@/modules/platform/docno";
@@ -40,8 +40,21 @@ export type QnaConfig = {
   keys: QnaKey[];
   /** 고르면 늘 급함(대표에게 바로 알림)인 분야(대표 2026-12-24 "응급조치는 앱에 대한 것") */
   urgentTopics: string[];
+  /** 거를 낱말: 질문에 들어 있으면 Claude 에게 보내지 않고 대표에게 넘긴다(대표 2026-12-24 "보안·기밀·개인정보는 대답하지 않는다") */
+  blockWords: string[];
+  /** Claude 가 답하지 않을 때 질문한 직원에게 보이는 글(까닭별) */
+  declineText: Record<QnaDecline, string>;
 };
-const EMPTY: QnaConfig = { mode: "review", topics: QNA_DEFAULT_TOPICS, ownerTopics: ["근태·급여"], urgentTopics: ["앱 오류·멈춤"], keys: [] };
+/** 답하지 않는 까닭(대표 2026-12-24): 앱 보안·기밀, 개인정보, 그 직원 권한 밖 */
+export const QNA_DECLINE = { security: "앱 보안·기밀", privacy: "개인정보", scope: "권한 밖" } as const;
+export type QnaDecline = keyof typeof QNA_DECLINE;
+export const QNA_DECLINE_TEXT: Record<QnaDecline, string> = {
+  security: "앱 보안·서버·비밀번호 같은 기밀에 관한 질문에는 답하지 않습니다. 꼭 필요하면 대표에게 직접 물어 주세요.",
+  privacy: "고객·직원의 개인정보에 관한 질문에는 답하지 않습니다. 업무에 필요하면 해당 화면의 권한을 가진 담당자에게 물어 주세요.",
+  scope: "지금 계정의 권한 밖 업무에 관한 질문이라 답하지 않습니다. 그 업무를 맡은 담당자나 대표에게 물어 주세요.",
+};
+export const QNA_BLOCK_WORDS = ["비밀번호", "암호", "열쇠", "토큰", "서버 주소", "관리자 계정", "해킹", "보안 설정", "주민등록번호", "주민번호", "계좌번호", "개인정보", "다른 직원 급여", "연봉"];
+const EMPTY: QnaConfig = { mode: "review", topics: QNA_DEFAULT_TOPICS, ownerTopics: ["근태·급여"], urgentTopics: ["앱 오류·멈춤"], keys: [], blockWords: QNA_BLOCK_WORDS, declineText: QNA_DECLINE_TEXT };
 
 export async function loadQnaConfig(db: Db): Promise<QnaConfig> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
@@ -54,10 +67,10 @@ async function saveQnaConfig(db: Db, cfg: QnaConfig, by: string | null) {
     .onConflictDoUpdate({ target: appConfig.key, set: { data: cfg, updatedBy: by, updatedAt: new Date() } });
 }
 
-const lines = (s: string) => [...new Set(String(s ?? "").split(/[\n,]/).map((x) => x.trim()).filter(Boolean))].slice(0, 20);
+const lines = (s: string, max = 20) => [...new Set(String(s ?? "").split(/[\n,]/).map((x) => x.trim()).filter(Boolean))].slice(0, max);
 
 /** 대표만. 답 등록 방식·분야 목록·대표에게 넘길 분야 */
-export async function saveQnaSettings(db: Db, actor: Actor, input: { mode: string; topics: string; ownerTopics: string[]; urgentTopics: string[] }) {
+export async function saveQnaSettings(db: Db, actor: Actor, input: { mode: string; topics: string; ownerTopics: string[]; urgentTopics: string[]; blockWords: string; declineText: Partial<Record<QnaDecline, string>> }) {
   if (!can(actor, "qna.answer")) throw new QnaError("직원 Q&A 설정은 대표가 바꿉니다");
   const cfg = await loadQnaConfig(db);
   const mode: QnaMode = input.mode === "direct" ? "direct" : "review";
@@ -65,7 +78,9 @@ export async function saveQnaSettings(db: Db, actor: Actor, input: { mode: strin
   if (!topics.length) throw new QnaError("분야를 하나 이상 적어 주세요");
   const ownerTopics = input.ownerTopics.filter((t) => topics.includes(t));
   const urgentTopics = input.urgentTopics.filter((t) => topics.includes(t));
-  await saveQnaConfig(db, { ...cfg, mode, topics, ownerTopics, urgentTopics }, actor.id);
+  const blockWords = lines(input.blockWords, 60);
+  const declineText = Object.fromEntries((Object.keys(QNA_DECLINE) as QnaDecline[]).map((k) => [k, clean(input.declineText[k], 500) || QNA_DECLINE_TEXT[k]])) as Record<QnaDecline, string>;
+  await saveQnaConfig(db, { ...cfg, mode, topics, ownerTopics, urgentTopics, blockWords, declineText }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "qna.settings", entityType: "app_config", entityId: KEY, before: { mode: cfg.mode, topics: cfg.topics, ownerTopics: cfg.ownerTopics }, after: { mode, topics, ownerTopics, urgentTopics } });
 }
 
@@ -108,10 +123,16 @@ export async function findQnaKey(db: Db, token: string, now = new Date()): Promi
 }
 
 // ── 질문 ──
-export const QNA_STATUS = { waiting: "답 기다림", review: "대표 확인 대기", owner: "대표 답 필요", answered: "답함", closed: "해결됨" } as const;
+export const QNA_STATUS = { waiting: "답 기다림", review: "대표 확인 대기", owner: "대표 답 필요", answered: "답함", declined: "답하지 않음", closed: "해결됨" } as const;
 export type QnaStatus = keyof typeof QNA_STATUS;
-export const QNA_TONE: Record<QnaStatus, "neutral" | "ok" | "warn" | "danger" | "accent"> = { waiting: "warn", review: "accent", owner: "danger", answered: "ok", closed: "neutral" };
-export const QNA_SOURCE: Record<string, string> = { claude: "Claude 답", claude_edited: "Claude 답(대표가 고침)", owner: "대표 답" };
+export const QNA_TONE: Record<QnaStatus, "neutral" | "ok" | "warn" | "danger" | "accent"> = { waiting: "warn", review: "accent", owner: "danger", answered: "ok", declined: "neutral", closed: "neutral" };
+export const QNA_SOURCE: Record<string, string> = { claude: "Claude 답", claude_edited: "Claude 답(대표가 고침)", owner: "대표 답", declined: "답하지 않음" };
+
+/** 거를 낱말이 들어 있으면 그 낱말(띄어쓰기 무시) */
+export function blockedWord(words: string[], ...texts: string[]) {
+  const hay = texts.join(" ").replace(/\s+/g, "");
+  return words.find((w) => w.trim() && hay.includes(w.replace(/\s+/g, ""))) ?? null;
+}
 
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/\r/g, "").trim().slice(0, max);
 
@@ -154,16 +175,18 @@ export async function askQuestion(db: Db, actor: Actor, input: AskInput, now = n
     parentId = p.id;
   }
   const docNo = await nextDocNo(db, "QA", now);
-  const toOwner = cfg.ownerTopics.includes(topic);
+  // 보안·기밀·개인정보 낱말이 있으면 Claude 에게 보내지 않는다(Claude 창구 목록에 안 나옴)
+  const blocked = blockedWord(cfg.blockWords, title, body);
+  const toOwner = cfg.ownerTopics.includes(topic) || !!blocked;
   const alwaysUrgent = cfg.urgentTopics.includes(topic);
   const urgent = !!input.urgent || alwaysUrgent;
   const errorRefs = alwaysUrgent ? await recentErrors(db, actor.id, clean(input.errorCode, 40), now) : [];
   const [r] = await db
     .insert(staffQuestion)
-    .values({ docNo, askerId: actor.id, topic, title, body, screen: clean(input.screen, 200) || null, urgent, errorRefs, parentId, status: toOwner ? "owner" : "waiting", claudeNote: toOwner ? `'${topic}' 분야는 설정에서 대표가 답하도록 정했습니다` : null, createdAt: now, updatedAt: now })
+    .values({ docNo, askerId: actor.id, topic, title, body, screen: clean(input.screen, 200) || null, urgent, errorRefs, parentId, status: toOwner ? "owner" : "waiting", claudeNote: blocked ? `거를 낱말 '${blocked}'이(가) 있어 Claude 에게 보내지 않았습니다(설정 › 직원 Q&A)` : toOwner ? `'${topic}' 분야는 설정에서 대표가 답하도록 정했습니다` : null, createdAt: now, updatedAt: now })
     .returning({ id: staffQuestion.id });
   await writeAudit(db, { actorId: actor.id, action: "qna.ask", entityType: "staff_question", entityId: docNo, after: { topic, title } });
-  if (toOwner) await notifyRole(db, "owner", `직원 질문(대표 답 필요): ${title}`, `qna-owner-${r.id}`, `/qna/${r.id}`, { actorId: actor.id });
+  if (toOwner) await notifyRole(db, "owner", `직원 질문(대표 답 필요${blocked ? "·거른 질문" : ""}): ${title}`, `qna-owner-${r.id}`, `/qna/${r.id}`, { actorId: actor.id });
   // 급함: Claude 가 1시간마다 읽기 전에 대표가 Claude 에게 바로 답하게 할 수 있도록 알린다
   else if (urgent) await notifyRole(db, "owner", `급한 직원 질문: ${title} — Claude 에게 바로 답하게 하려면 Claude 대화창에 알려 주세요`, `qna-urgent-${r.id}`, `/qna/${r.id}`, { actorId: actor.id });
   return { id: r.id, docNo, toOwner };
@@ -191,7 +214,7 @@ export async function removeQuestionPhoto(db: Db, actor: Actor, id: string, path
 export async function closeQuestion(db: Db, actor: Actor, id: string, helpful: boolean, now = new Date()) {
   const q = await row(db, id);
   if (q.askerId !== actor.id && !can(actor, "qna.answer")) throw new QnaError("질문한 사람이 닫습니다");
-  if (q.status !== "answered") throw new QnaError("답을 받은 뒤에 닫을 수 있습니다");
+  if (q.status !== "answered" && q.status !== "declined") throw new QnaError("답을 받은 뒤에 닫을 수 있습니다");
   await db.update(staffQuestion).set({ status: "closed", helpful, closedAt: now, updatedAt: now }).where(eq(staffQuestion.id, id));
   await writeAudit(db, { actorId: actor.id, action: "qna.close", entityType: "staff_question", entityId: q.docNo, after: { helpful } });
 }
@@ -231,7 +254,7 @@ export async function ownerAnswer(db: Db, actor: Actor, id: string, input: { ans
 export async function returnToClaude(db: Db, actor: Actor, id: string, note: string, now = new Date()) {
   if (!can(actor, "qna.answer")) throw new QnaError("대표가 돌려보냅니다");
   const q = await row(db, id);
-  if (q.status !== "review" && q.status !== "owner") throw new QnaError("확인 대기·대표 답 필요인 질문만 돌려보냅니다");
+  if (q.status !== "review" && q.status !== "owner" && q.status !== "declined") throw new QnaError("확인 대기·대표 답 필요·답하지 않음인 질문만 돌려보냅니다");
   await db.update(staffQuestion).set({ status: "waiting", claudeNote: clean(note, 1000) ? `대표: ${clean(note, 1000)}` : q.claudeNote, updatedAt: now }).where(eq(staffQuestion.id, id));
   await writeAudit(db, { actorId: actor.id, action: "qna.return", entityType: "staff_question", entityId: q.docNo });
 }
@@ -286,9 +309,16 @@ export async function claudeInbox(db: Db, key: QnaKey) {
   const parentIds = rows.map((r) => r.q.parentId).filter(Boolean) as string[];
   const parents = parentIds.length ? await db.select().from(staffQuestion).where(inArray(staffQuestion.id, parentIds)) : [];
   await writeAudit(db, { actorId: null, action: "qna.claude_read", entityType: "staff_question", entityId: null, after: { key: key.label, n: rows.length } });
+  const roleOf = (u: string) => roles.filter((r) => r.u === u).map((r) => r.r as Role);
   return {
     mode: cfg.mode,
     ownerTopics: cfg.ownerTopics,
+    /** 답하지 않을 질문(대표 2026-12-24). 걸리면 { decline: 까닭, note } 로 보낸다 */
+    declineRules: {
+      security: "앱 보안·기밀: 서버·접속 주소·비밀번호·열쇠·보안 설정·약점, 코드 속 비밀값, 회사 기밀(원가·이윤·거래 조건 등)",
+      privacy: "개인정보: 고객·직원의 연락처·주소·주민번호·계좌·급여·건강 등, 다른 사람에 관한 정보",
+      scope: "권한 밖: asker.perms 에 없는 업무를 하는 방법이나 그 화면의 자료(앱 사용법 설명도 권한 안 업무만)",
+    },
     questions: rows.map(({ q, asker }) => {
       const p = parents.find((x) => x.id === q.parentId);
       return {
@@ -301,7 +331,12 @@ export async function claudeInbox(db: Db, key: QnaKey) {
         body: q.body,
         screen: q.screen,
         askedAt: q.createdAt.toISOString(),
-        asker: { name: asker, roles: roles.filter((r) => r.u === q.askerId).map((r) => ROLE_LABEL[r.r as Role] ?? r.r) },
+        asker: {
+          name: asker,
+          roles: roleOf(q.askerId).map((r) => ROLE_LABEL[r] ?? r),
+          /** 이 직원이 할 수 있는 업무(권한표). 여기 없는 업무는 답하지 않는다 */
+          perms: PERM_KEYS.filter((k) => can({ roles: roleOf(q.askerId) }, k)).map((k) => PERMS[k].label),
+        },
         ownerNote: q.claudeNote,
         photos: q.photos.map((_, i) => `/api/qna/questions/${q.id}/photos/${i}`),
         parent: p ? { docNo: p.docNo, title: p.title, body: p.body, answer: p.answer } : null,
@@ -323,10 +358,24 @@ export async function claudePhoto(db: Db, id: string, n: number) {
  * Claude 가 답을 넣는다. needOwner 면 답하지 않고 대표에게 넘긴다(note 에 까닭).
  * 설정이 review 면 초안으로(대표 알림), direct 면 바로 등록(질문자 알림).
  */
-export async function claudeAnswer(db: Db, key: QnaKey, id: string, input: { answer?: string; basis?: string; needOwner?: boolean; note?: string }, now = new Date()) {
+export async function claudeAnswer(db: Db, key: QnaKey, id: string, input: { answer?: string; basis?: string; needOwner?: boolean; decline?: string; note?: string }, now = new Date()) {
   const q = await row(db, id);
   if (q.status !== "waiting") throw new QnaError(`답 기다림인 질문만 답할 수 있습니다(지금: ${QNA_STATUS[q.status as QnaStatus] ?? q.status})`);
   const note = clean(input.note, 1000) || null;
+  if (input.decline) {
+    const why = input.decline as QnaDecline;
+    if (!(why in QNA_DECLINE)) throw new QnaError("decline 은 security·privacy·scope 가운데 하나입니다");
+    const cfg = await loadQnaConfig(db);
+    await db
+      .update(staffQuestion)
+      .set({ status: "declined", answer: cfg.declineText[why] ?? QNA_DECLINE_TEXT[why], answerBasis: `답하지 않음: ${QNA_DECLINE[why]}`, answerSource: "declined", answeredAt: now, claudeNote: note, updatedAt: now })
+      .where(eq(staffQuestion.id, id));
+    await writeAudit(db, { actorId: null, action: "qna.decline", entityType: "staff_question", entityId: q.docNo, after: { key: key.label, why, note } });
+    await notifyUser(db, q.askerId, `질문에 답이 왔습니다: ${q.title}`, `qna-answer-${q.id}-${now.getTime()}`, `/qna/${q.id}`, { always: true });
+    // 보안·개인정보를 묻는 질문은 대표가 알아야 한다(권한 밖은 알리지 않음, 알림 줄이기)
+    if (why !== "scope") await notifyRole(db, "owner", `Claude 가 답하지 않은 질문(${QNA_DECLINE[why]}): ${q.title}`, `qna-decline-${q.id}`, `/qna/${q.id}`);
+    return { status: "declined" as const };
+  }
   if (input.needOwner) {
     if (!note) throw new QnaError("대표에게 넘기는 까닭(note)을 적어 주세요");
     await db.update(staffQuestion).set({ status: "owner", claudeNote: note, draft: clean(input.answer, 6000) || null, draftBasis: clean(input.basis, 1000) || null, draftAt: input.answer ? now : null, updatedAt: now }).where(eq(staffQuestion.id, id));

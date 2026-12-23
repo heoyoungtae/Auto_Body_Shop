@@ -1,6 +1,6 @@
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
-import { loadQnaConfig, QNA_MAX_DAYS, QNA_MODES, qnaKeyState } from "@/modules/staff/qna";
+import { loadQnaConfig, QNA_DECLINE, QNA_MAX_DAYS, QNA_MODES, qnaKeyState, type QnaDecline } from "@/modules/staff/qna";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, RadioRow, TextAreaField } from "../../_input";
 import { requireUser } from "../../_lib/session";
@@ -31,6 +31,10 @@ export default async function QnaSettingsPage({ searchParams }: { searchParams: 
             <TextAreaField help="qna.topics" name="topics" required rows={4} defaultValue={cfg.topics.join("\n")} />
             <CheckGroup help="qna.ownerTopics" name="ownerTopics" options={cfg.topics.map((t) => ({ value: t, label: t }))} defaultChecked={cfg.ownerTopics} />
             <CheckGroup help="qna.urgentTopics" name="urgentTopics" options={cfg.topics.map((t) => ({ value: t, label: t }))} defaultChecked={cfg.urgentTopics} />
+            <TextAreaField help="qna.blockWords" name="blockWords" rows={4} defaultValue={cfg.blockWords.join("\n")} />
+            {(Object.keys(QNA_DECLINE) as QnaDecline[]).map((k) => (
+              <TextAreaField key={k} help="qna.declineText" name={`decline.${k}`} label={`답하지 않을 때 글: ${QNA_DECLINE[k]}`} rows={2} defaultValue={cfg.declineText[k]} />
+            ))}
             {owner ? <SubmitButton>저장</SubmitButton> : <Notice>대표만 바꿀 수 있습니다.</Notice>}
           </AssistForm>
         </Card>

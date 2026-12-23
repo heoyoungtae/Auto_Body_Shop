@@ -39,7 +39,7 @@ export default async function QuestionPage({ params, searchParams }: { params: P
     <>
       <PageTitle help="qna.detail" sub={`${q.docNo} · ${q.topic} · ${names.get(q.askerId) ?? "-"} · ${fmtTime(q.createdAt)}`}>
         {q.title} <Badge tone={QNA_TONE[status]}>{QNA_STATUS[status]}</Badge>
-        {q.urgent && status !== "answered" && status !== "closed" && (
+        {q.urgent && (status === "waiting" || status === "review" || status === "owner") && (
           <>
             {" "}
             <Badge tone="danger">급함</Badge>
@@ -83,15 +83,21 @@ export default async function QuestionPage({ params, searchParams }: { params: P
         </Card>
 
         <Card title="답" help={{ kind: "panel", id: "qna.answer" }}>
-          {(status === "answered" || status === "closed") && (
+          {(status === "answered" || status === "closed" || status === "declined") && (
             <>
               <div className="whitespace-pre-wrap rounded-md bg-[var(--surface-2)] p-3 text-sm">{q.answer}</div>
               <dl className="mt-2 text-sm">
                 {q.answerBasis && row("근거", q.answerBasis)}
                 {row("답한 이", `${QNA_SOURCE[q.answerSource ?? ""] ?? ""}${q.answeredBy ? ` · 확인 ${nm(q.answeredBy)}` : ""} · ${fmtTime(q.answeredAt)}`)}
-                {status === "closed" && row("결과", `${q.helpful ? "해결됨" : "도움 안 됨"} · ${fmtTime(q.closedAt)}`)}
+                {status === "closed" && row("결과", `${q.answerSource === "declined" ? "확인함" : q.helpful ? "해결됨" : "도움 안 됨"} · ${fmtTime(q.closedAt)}`)}
               </dl>
               <div className="mt-3 flex flex-wrap items-center gap-2">
+                {status === "declined" && mine && (
+                  <AssistForm id={`qna-ack-${q.id}`} action={qnaAction} guard={false}>
+                    {hidden("solved")}
+                    <SubmitButton variant="secondary">확인했어요</SubmitButton>
+                  </AssistForm>
+                )}
                 {status === "answered" && mine && (
                   <>
                     <AssistForm id={`qna-solved-${q.id}`} action={qnaAction} guard={false}>
@@ -104,7 +110,7 @@ export default async function QuestionPage({ params, searchParams }: { params: P
                     </AssistForm>
                   </>
                 )}
-                {(mine || owner) && (
+                {(mine || owner) && status !== "declined" && (
                   <Link href={`/qna/new?parent=${q.id}`} className={buttonClass("secondary")}>
                     이어서 묻기
                   </Link>
@@ -122,22 +128,23 @@ export default async function QuestionPage({ params, searchParams }: { params: P
           {status === "waiting" && <p className="text-sm text-[var(--muted)]">Claude 가 읽어 가면 답합니다(영업일 1시간마다). 답이 오면 알림이 갑니다.</p>}
           {status === "review" && !owner && <p className="text-sm text-[var(--muted)]">Claude 가 답을 썼고 대표가 확인하고 있습니다.</p>}
           {status === "owner" && !owner && <p className="text-sm text-[var(--muted)]">대표가 답합니다.</p>}
-          {q.claudeNote && (status === "owner" || status === "review" || status === "waiting") && owner && (
+          {q.claudeNote && (status === "owner" || status === "review" || status === "waiting" || status === "declined") && owner && (
             <p className="mb-2 rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">
-              <b>{status === "waiting" ? "Claude 에게 남긴 말" : "Claude 메모"}:</b> {q.claudeNote}
+              <b>{status === "waiting" ? "Claude 에게 남긴 말" : "메모"}:</b> {q.claudeNote}
             </p>
           )}
 
-          {owner && (status === "review" || status === "owner" || status === "waiting") && (
+          {owner && (status === "review" || status === "owner" || status === "waiting" || status === "declined") && (
             <div className="space-y-3">
               <AssistForm id={`qna-answer-${q.id}`} action={qnaAction} className="space-y-3">
                 {hidden("answer")}
                 {status === "review" && <p className="text-sm text-[var(--muted)]">Claude 초안({fmtTime(q.draftAt)})입니다. 그대로 두거나 고친 뒤 등록하세요.</p>}
-                <TextAreaField help="qna.answerText" name="answer" required rows={8} defaultValue={q.draft ?? ""} />
+                <TextAreaField help="qna.answerText" name="answer" required rows={8} defaultValue={status === "declined" ? "" : (q.draft ?? "")} />
                 <TextField help="qna.basis" name="basis" defaultValue={q.draftBasis ?? ""} />
+                {status === "declined" && <p className="text-sm text-[var(--muted)]">Claude 가 답하지 않은 질문입니다. 대표가 답해도 되는 것이면 아래에 답을 써서 등록하세요.</p>}
                 <SubmitButton>{status === "review" ? "확인하고 등록" : "답 등록"}</SubmitButton>
               </AssistForm>
-              {(status === "review" || status === "owner") && (
+              {(status === "review" || status === "owner" || status === "declined") && (
                 <details>
                   <summary className="cursor-pointer text-sm text-[var(--accent)]">Claude 에게 다시 답하게 돌려보내기</summary>
                   <AssistForm id={`qna-return-${q.id}`} action={qnaAction} className="mt-2 space-y-2">

@@ -420,6 +420,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "qna.owner_answer": "직원 Q&A 대표 답",
   "qna.return": "직원 Q&A Claude 에게 돌려보냄",
   "qna.need_owner": "직원 Q&A Claude 가 대표에게 넘김",
+  "qna.decline": "직원 Q&A Claude 가 답하지 않음(보안·개인정보·권한 밖)",
   "qna.claude_answer": "직원 Q&A Claude 답 등록",
   "qna.claude_draft": "직원 Q&A Claude 답 초안",
   "qna.settings": "직원 Q&A 설정 변경",
