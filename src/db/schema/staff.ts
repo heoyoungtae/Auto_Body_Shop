@@ -571,10 +571,10 @@ export const dailyWork = pgTable(
 );
 
 /**
- * 직원 Q&A(대표 2026-12-23): 직원이 앱·작업·규정을 묻고, Claude 가 앱·표준서·설정을 보고 답한다.
- * status: waiting 답 기다림 · review 대표 확인 대기(Claude 답 초안) · owner 대표 답 필요(Claude 가 근거 없음)
- *       · answered 답함 · closed 해결됨(질문자가 닫음)
- * shared: 대표가 '모든 직원에게 보이기'를 켜면 다른 직원도 읽는다(자주 묻는 질문). 끄면 질문자·대표만.
+ * 개발자 Q&A(대표 2026-12-23·24): 직원이 앱에 관해 개발자에게 묻고, Claude 가 열쇠로 읽어 개발자와 정한 답을 넣는다.
+ * status: waiting 답 기다림 · review 답 준비 중(초안은 개발자만, 앱 화면에 안 보임) · answered 답함 · declined 답하지 않음 · closed 해결됨(질문자가 닫음)
+ * 번호: 질문 docNo(QA-YYMM-NNNN), 답 번호 = 질문 번호 + '-A'(질문 하나에 답 하나, 더 물으면 새 질문).
+ * shared: 개발자가 답을 등록할 때 모두에게 보이게 하면 다른 직원도 읽는다(자주 묻는 질문). 아니면 질문자만.
  */
 export const staffQuestion = pgTable(
   "staff_question",
@@ -584,7 +584,7 @@ export const staffQuestion = pgTable(
     askerId: uuid("asker_id")
       .notNull()
       .references(() => appUser.id),
-    /** 분야(설정 › 직원 Q&A 의 분야 목록) */
+    /** 분야(이 창구 설정의 분야 목록) */
     topic: text("topic").notNull().default("앱 사용법"),
     title: text("title").notNull(),
     body: text("body").notNull(),

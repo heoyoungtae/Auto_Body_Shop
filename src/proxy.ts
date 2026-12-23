@@ -42,7 +42,7 @@ function route(req: NextRequest): NextResponse {
   if (why === "foreign" && read && (onHomepage || route.kind === "rewrite" || path.startsWith("/site"))) why = null;
   // 읽기 전용 개발자 창구(대표 2026-12-19): 개발자 열쇠를 단 요청만 외국에서도 창구까지 간다(열쇠 확인은 창구가 한다)
   if (why === "foreign" && path === "/api/dev/query" && /^Bearer absdev_/.test(req.headers.get("authorization") ?? "")) why = null;
-  // 직원 Q&A Claude 창구(대표 2026-12-23): Claude 열쇠를 단 요청만 외국에서도 창구까지 간다(열쇠 확인은 창구가 한다)
+  // 개발자 Q&A Claude 창구(대표 2026-12-23): Claude 열쇠를 단 요청만 외국에서도 창구까지 간다(열쇠 확인은 창구가 한다)
   if (why === "foreign" && path.startsWith("/api/qna/") && /^Bearer absqna_/.test(req.headers.get("authorization") ?? "")) why = null;
   if (!why) {
     if (route.kind === "app") {

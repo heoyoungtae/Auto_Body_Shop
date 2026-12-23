@@ -1,4 +1,4 @@
-// 직원 Q&A Claude 창구: 답 기다리는 질문 읽기(대표 2026-12-23). 열쇠는 설정 › 직원 Q&A 에서 발급
+// 개발자 Q&A Claude 창구: 답 기다림·답 준비 중 질문 읽기(대표 2026-12-23). 열쇠는 설정 › 서버 › Claude 열쇠에서 발급
 import { claudeInbox } from "@/modules/staff/qna";
 import { denied, qnaKeyOf } from "../_key";
 

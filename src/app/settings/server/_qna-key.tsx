@@ -1,5 +1,5 @@
 "use client";
-// Claude 열쇠 발급: 앱 비밀번호를 다시 넣으면 열쇠가 한 번만 보이고, 가리면 다시 볼 수 없다
+// 개발자 Q&A Claude 열쇠 발급: 앱 비밀번호를 다시 넣으면 열쇠가 한 번만 보이고, 가리면 다시 볼 수 없다
 import { useActionState, useEffect, useState } from "react";
 import { NumberField, PasswordField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";

@@ -4828,7 +4828,7 @@ export const FIELD_HELP = {
   "qna.topic": {
     label: "분야",
     hint: "가장 가까운 것 하나",
-    detail: "분야 목록은 설정 › 직원 Q&A 에서 대표가 정합니다. '(대표 답)'이 붙은 분야는 Claude 가 아니라 대표가 답합니다.",
+    detail: "'앱 오류·멈춤'을 고르면 저절로 급함이 되고 방금 난 앱 오류 기록이 함께 갑니다.",
   },
   "qna.title": {
     label: "궁금한 것",
@@ -4850,55 +4850,8 @@ export const FIELD_HELP = {
   },
   "qna.urgent": {
     label: "급함",
-    hint: "일이 멈춰 있을 때만",
-    detail: "보통 질문은 Claude 가 1시간마다 읽어 답합니다. 급함에 체크하면 대표에게 바로 알림이 가서 기다리지 않고 답하게 할 수 있습니다.",
-  },
-  "qna.answerText": {
-    label: "답",
-    hint: "질문한 직원이 읽을 답",
-    maxLength: 6000,
-  },
-  "qna.basis": {
-    label: "근거",
-    hint: "표준서 조항·설정 위치·화면",
-    example: "STD-04 4.3, 설정 › 견적 기준",
-    maxLength: 1000,
-  },
-  "qna.returnNote": {
-    label: "Claude 에게 남길 말",
-    hint: "무엇을 다시 보고 답할지",
-    example: "급여명세서 화면 기준으로 다시 답해 줘",
-    maxLength: 1000,
-  },
-  "qna.mode": {
-    label: "답 등록 방식",
-    hint: "처음에는 대표 확인 뒤 등록",
-    detail: "'대표가 확인한 뒤 등록'이면 Claude 답이 대표 확인 대기로 들어오고, 대표가 등록해야 질문한 직원에게 보입니다. '바로 등록'이면 Claude 답이 곧바로 직원에게 갑니다.",
-  },
-  "qna.topics": {
-    label: "질문 분야",
-    hint: "한 줄에 하나(20개까지)",
-    example: "앱 사용법",
-  },
-  "qna.ownerTopics": {
-    label: "대표가 답할 분야",
-    hint: "Claude 가 답하지 않고 대표에게 바로 넘김",
-  },
-  "qna.urgentTopics": {
-    label: "늘 급한 분야",
-    hint: "고르면 저절로 급함(대표 알림)",
-    detail: "앱 오류·멈춤처럼 일이 막히는 분야입니다. 직원이 이 분야를 고르면 급함이 저절로 켜져 대표에게 바로 알림이 가고, 그 화면의 최근 앱 오류 기록이 질문에 붙습니다.",
-  },
-  "qna.blockWords": {
-    label: "거를 낱말",
-    hint: "한 줄에 하나. 들어 있으면 Claude 에게 안 보냄",
-    detail: "앱 보안·기밀·개인정보에 관한 낱말입니다. 질문 제목이나 내용에 들어 있으면 Claude 가 읽지 못하게 하고 '대표 답 필요'로 대표에게 넘깁니다. 낱말에 걸리지 않아도 Claude 가 보안·기밀·개인정보·권한 밖 질문이라고 보면 답하지 않습니다.",
-    example: "비밀번호",
-  },
-  "qna.declineText": {
-    label: "답하지 않을 때 글",
-    hint: "질문한 직원에게 보이는 글",
-    maxLength: 500,
+    hint: "앱 때문에 일이 멈춰 있을 때만",
+    detail: "급한 질문은 개발자가 읽을 때 맨 앞에 둡니다.",
   },
   "qna.keyLabel": {
     label: "열쇠 이름",

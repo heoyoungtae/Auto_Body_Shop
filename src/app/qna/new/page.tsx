@@ -9,7 +9,7 @@ import { SubmitButton } from "../../_submit";
 import { Card, ErrorBox, PageTitle } from "../../_ui";
 import { askAction } from "../actions";
 
-/** 직원 Q&A 묻기: 누구나. 분야를 고르고, 사진은 다음 화면에서 붙인다 */
+/** 개발자 Q&A 묻기: 누구나. 분야를 고르고, 사진은 다음 화면에서 붙인다 */
 export default async function NewQuestionPage({ searchParams }: { searchParams: Promise<{ error?: string; parent?: string; from?: string; topic?: string; code?: string }> }) {
   const q = await searchParams;
   const user = await requireUser();
@@ -26,11 +26,11 @@ export default async function NewQuestionPage({ searchParams }: { searchParams: 
   const parent = q.parent ? (await getQuestion(db, user, q.parent).catch(() => null))?.q : null;
   return (
     <>
-      <PageTitle help="qna.new" sub={parent ? `${parent.docNo} '${parent.title}'에 이어서 묻습니다.` : q.code ? `오류 번호 ${q.code}를 함께 보냅니다. 무엇을 누르다 오류가 났는지 적어 주세요.` : "앱 쓰는 법, 작업 방법, 규정 등 궁금한 것을 묻습니다. 사진(화면 캡처)은 다음 화면에서 붙입니다."}>
-        질문하기
+      <PageTitle help="qna.new" sub={parent ? `${parent.docNo} '${parent.title}'에 이어서 묻습니다.` : q.code ? `오류 번호 ${q.code}를 함께 보냅니다.` : undefined}>
+        개발자에게 묻기
       </PageTitle>
       <ErrorBox message={q.error} />
-      <Card title="질문" help={{ kind: "panel", id: "qna.form" }}>
+      <Card title="질문" help={{ kind: "panel", id: "qna.form" }} fieldsInHelp>
         <AssistForm id="qna-new" domId="qna-new" action={askAction} className="grid gap-3 md:grid-cols-2">
           {parent && <input type="hidden" name="parentId" value={parent.id} />}
           {q.code && <input type="hidden" name="errorCode" value={q.code} />}
@@ -40,7 +40,7 @@ export default async function NewQuestionPage({ searchParams }: { searchParams: 
               name="topic"
               required
               defaultValue={parent?.topic ?? (q.topic && cfg.topics.includes(q.topic) ? q.topic : undefined)}
-              options={cfg.topics.map((t) => ({ value: t, label: cfg.ownerTopics.includes(t) ? `${t}(대표 답)` : cfg.urgentTopics.includes(t) ? `${t}(급함)` : t }))}
+              options={cfg.topics.map((t) => ({ value: t, label: t }))}
             />
           </div>
           <TextField help="qna.title" name="title" required defaultValue={parent ? `${parent.title} — 이어서` : ""} />
@@ -52,7 +52,7 @@ export default async function NewQuestionPage({ searchParams }: { searchParams: 
             <TextAreaField help="qna.body" name="body" required rows={5} />
           </div>
           <div className="md:col-span-2">
-            <CheckGroup help="qna.urgent" name="urgent" options={[{ value: "1", label: "급함(지금 일이 멈춰 있음)" }]} />
+            <CheckGroup help="qna.urgent" name="urgent" options={[{ value: "1", label: "급함(앱 때문에 일이 멈춰 있음)" }]} />
           </div>
           <div className="md:col-span-2">
             <SubmitButton>묻기</SubmitButton>

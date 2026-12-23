@@ -39,7 +39,6 @@ const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] 
   { help: "settings.tv", href: "/settings/tv", title: "TV 현황판 연결", body: "공장 TV에 정비 현황판을 띄우는 링크(로그인 없이 읽기 전용)와 띄우는 방법. 테크베이용 현황판 링크는 설정 › 테크베이에서." },
   { help: "settings.techbay", href: "/settings/techbay", title: "테크베이", body: "테크베이 상품화 앱 연결(로그인)·상품화 접수 감시·작업 내용에서 기억한 말·테크베이용 TV 현황판 링크, 업체 단가표 바로가기." },
   { help: "settings.server", href: "/settings/server", title: "서버", body: "서버(미니 PC) 위치·버전·디스크·백업 상태와 '지금 새 버전 올리기'. 서버가 멀리 있어도 여기서 합니다." },
-  { help: "settings.qna", href: "/settings/qna", title: "직원 Q&A(Claude 답)", body: "직원 질문에 Claude 가 답을 바로 등록할지 대표 확인 뒤 등록할지, 질문 분야·대표가 답할 분야, Claude 가 쓰는 열쇠 발급·회수." },
   { help: "settings.gift", href: "/settings/gift", title: "기프티콘 공급사", body: "기프티쇼 비즈 연결, 발신번호·카드·배너·문구와 미리보기, 월 예산·건당 상한·중복 방지 기간." },
 ];
 

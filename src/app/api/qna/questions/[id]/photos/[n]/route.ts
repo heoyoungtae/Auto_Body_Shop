@@ -1,4 +1,4 @@
-// 직원 Q&A Claude 창구: 질문에 붙인 사진 받기
+// 개발자 Q&A Claude 창구: 질문에 붙인 사진 받기
 import { contentTypeOf } from "@/modules/platform/storage";
 import { claudePhoto } from "@/modules/staff/qna";
 import { denied, qnaKeyOf } from "../../../../_key";
