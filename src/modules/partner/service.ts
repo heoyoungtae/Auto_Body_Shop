@@ -16,7 +16,7 @@ import { colorCodeOf, dueFromMemo } from "./techbay-needs";
 import { carInfoOn, fillCarFromTechbay } from "./techbay-car";
 import { saveReqPhotos } from "./techbay-req-photos";
 import { loadPolicy } from "@/modules/platform/policy";
-import { and, desc, eq, gte, inArray, isNotNull, like, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, like, lt, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, consultation, customer, portalOrder, repairOrder, repairStatement, vehicle, workReport } from "@/db/schema";
 import { putVehicleColor, vehicleById } from "@/modules/customer/colors";
@@ -1484,17 +1484,36 @@ export async function techbaySyncState(db: Db) {
   return { connected: !!c.sessionEnc, last: c.watch?.lastState ?? null, ok: c.watch?.stateOk ?? null, fails: c.watch?.stateFails ?? 0 };
 }
 
-/** 사이드 메뉴 '테크베이 상품화 접수' 옆 숫자. 감시를 껐으면 null, 로그인이 끊겼으면 '!' */
+/** 불러왔지만 아직 입고(수리 건) 전인 주문 수. 화면 '상품화접수' 목록에 남아 있는 줄과 같은 기준(상품화 완료된 것은 뺌) */
+async function importedWaiting(db: Db) {
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(portalOrder)
+    .where(
+      and(
+        isNull(portalOrder.repairOrderId),
+        sql`${portalOrder.payload}->'live'->>'status' is distinct from 'completed'`,
+        notExists(db.select({ x: sql`1` }).from(repairOrder).where(eq(repairOrder.consultationId, portalOrder.consultationId))),
+      ),
+    );
+  return r?.n ?? 0;
+}
+
+/** 사이드 메뉴 '테크베이 상품화 접수' 옆 숫자 = 아직 안 불러온 주문·놓친 건 + 불러왔지만 입고 전인 주문
+ *  (대표 2026-12-23 "접수건이 1이면 배지도 1": '입고'만 누르고 작업 내용 확인을 안 마친 차도 센다).
+ *  감시를 껐으면 null, 로그인이 끊겼으면 '!' */
 export async function techbayWatchBadge(db: Db): Promise<number | "!" | null> {
-  const w = (await loadConf(db)).watch;
+  const conf = await loadConf(db);
+  const w = conf.watch;
   if (w?.error === "shape") return "!";
   if (!w?.on) return null;
   if (w.error === "login") return "!";
+  const waiting = await importedWaiting(db);
   const fresh = w.fresh ?? [];
-  if (!fresh.length) return null;
+  if (!fresh.length) return waiting || null;
   const done = await importedIds(db);
-  const skip = new Set((await loadConf(db)).missed?.skip ?? []);
-  return fresh.filter((x) => !done.has(x.id) && !skip.has(x.id)).length || null;
+  const skip = new Set(conf.missed?.skip ?? []);
+  return fresh.filter((x) => !done.has(x.id) && !skip.has(x.id)).length + waiting || null;
 }
 
 // ── 손으로 만든 상담을 상품화 주문과 잇기(대표 2026-12-07 점검 12번) ─────────────────────────────

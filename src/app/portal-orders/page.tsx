@@ -239,8 +239,8 @@ export default async function PortalOrdersPage({ searchParams }: { searchParams:
                 {st.at ? ` · ${seoulDateTime(st.at).slice(5)} 로그인` : ""}
               </span>
             )}
-            {/* 메뉴 숫자 = 이 화면이 방금 읽은 상품화접수·놓친 건 수(대표 2026-12-16 "같은 값으로") */}
-            {watch.on && loaded?.connected && <MenuCount href="/portal-orders?src=requested" n={fresh.length + missed.length} />}
+            {/* 메뉴 숫자 = 상품화접수 탭 건수(불러왔지만 입고 전인 차 포함) + 놓친 건(대표 2026-12-16 "같은 값으로", 2026-12-23 "접수건이 1이면 배지도 1") */}
+            {watch.on && loaded?.connected && <MenuCount href="/portal-orders?src=requested" n={counts.wait + missed.length} />}
             {watch.on && <Badge tone={watch.error ? "danger" : "ok"}>{watch.error === "login" ? "감시: 로그인 끊김" : watch.error ? "감시: 읽기 실패" : watch.from === "00:00" && watch.to === "23:59" ? "감시 24시간" : `감시 ${watch.from}~${watch.to}`}</Badge>}
           </span>
         }
