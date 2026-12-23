@@ -22,7 +22,7 @@ export function DevKeyIssue({ maxDays }: { maxDays: number }) {
   ) : (
     <form action={act} className="space-y-2">
       <TextField help="server.devLabel" name="label" defaultValue="Claude" required />
-      <NumberField help="server.devDays" name="days" defaultValue={7} unit="일" min={1} max={maxDays} required />
+      <NumberField help="server.devDays" name="days" defaultValue={365} unit="일" min={1} max={maxDays} required />
       <PasswordField help="server.devPassword" name="appPassword" required autoComplete="current-password" />
       {state?.error && <p className="text-sm text-[var(--danger)]">{state.error}</p>}
       <SubmitButton variant="secondary">열쇠 발급</SubmitButton>

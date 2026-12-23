@@ -5,13 +5,11 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, revokeDevKeyAction, revokeQnaKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, setStandbyDetectAction, setStandbyManagerAction, submitStandbyTunnelAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, setStandbyDetectAction, setStandbyManagerAction, submitStandbyTunnelAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
 import { loadPolicy } from "@/modules/platform/policy";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
 import { DevKeyIssue } from "./_dev-key";
-import { QnaKeyIssue } from "./_qna-key";
-import { loadQnaConfig, QNA_MAX_DAYS, qnaKeyState } from "@/modules/staff/qna";
 import { DEV_MAX_DAYS, devKeysView } from "@/modules/platform/dev-access";
 import { rebootView } from "@/modules/platform/server-reboot";
 import { DOWN_SEC_RANGE, MANAGER_AFTER_MIN, PROBE_SEC_RANGE, standbyHost, standbyView } from "@/modules/platform/server-standby";
@@ -86,7 +84,6 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const reboot = owner ? await rebootView(db) : null;
   const standby = owner ? await standbyView(db, Date.now()) : null;
   const devKeys = owner ? await devKeysView(db) : null;
-  const qnaKeys = owner ? [...(await loadQnaConfig(db)).keys].sort((a, b) => b.at.localeCompare(a.at)) : null;
   const sbHost = standbyHost(st?.siteHost ?? "");
   const tr = v.traffic;
   const now = Date.now();
@@ -426,7 +423,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
           </Card>
         )}
         {owner && devKeys && (
-          <Card id="dev" title="개발자 창구(읽기 전용)" help={{ kind: "panel", id: "server.dev" }}>
+          <Card id="dev" title="개발자 창구(읽기·개발자 Q&A)" help={{ kind: "panel", id: "server.dev" }}>
             <div className="space-y-3 text-sm">
               {devKeys.length > 0 ? (
                 <ul className="divide-y divide-[var(--line)]">
@@ -453,40 +450,6 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 <p className="text-[var(--muted)]">발급한 열쇠가 없습니다.</p>
               )}
               <DevKeyIssue maxDays={DEV_MAX_DAYS} />
-            </div>
-          </Card>
-        )}
-        {owner && qnaKeys && (
-          <Card id="qna" title="개발자 Q&A Claude 열쇠" help={{ kind: "panel", id: "server.qna" }}>
-            <div className="space-y-3 text-sm">
-              {qnaKeys.length > 0 ? (
-                <ul className="divide-y divide-[var(--line)]">
-                  {qnaKeys.map((k) => {
-                    const st = qnaKeyState(k, now);
-                    return (
-                      <li key={k.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-                        <b>{k.label}</b>
-                        <span className="font-mono text-xs text-[var(--muted)]">{k.hint}…</span>
-                        {st === "active" ? <Badge tone="ok">쓰는 중</Badge> : st === "expired" ? <Badge tone="neutral">기간 끝</Badge> : <Badge tone="neutral">회수함</Badge>}
-                        <span className="text-xs text-[var(--muted)]">
-                          {fmtTime(k.at)} 발급 · {fmtTime(k.until)}까지 · {k.uses}번 씀{k.lastAt ? ` · 마지막 ${fmtTime(k.lastAt)}` : ""}
-                        </span>
-                        {st === "active" && (
-                          <form action={revokeQnaKeyAction} className="ml-auto">
-                            <input type="hidden" name="id" value={k.id} />
-                            <button type="submit" data-confirm={`'${k.label}' 열쇠를 회수할까요?\n바로 못 쓰게 되고, 되돌릴 수 없습니다(필요하면 새로 발급).`} className={buttonClass("secondary")}>
-                              회수
-                            </button>
-                          </form>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="text-[var(--muted)]">발급한 열쇠가 없습니다.</p>
-              )}
-              <QnaKeyIssue maxDays={QNA_MAX_DAYS} />
             </div>
           </Card>
         )}

@@ -1,21 +1,19 @@
 // 개발자 Q&A(대표 2026-12-23 "앱에서 직원 Q&A 화면들 만들어 두고 네가 읽어와 답변등록", 12-24 "개발자에게 묻고 답하는 화면"):
-// 직원이 앱에 관해 개발자에게 묻는다(사진 붙이기 가능) → Claude 가 Claude 전용 열쇠(설정 › 서버)로
+// 직원이 앱에 관해 개발자에게 묻는다(사진 붙이기 가능) → Claude 가 개발자 창구 열쇠(설정 › 서버, 대표 2026-12-24 "토큰을 하나로 통합")로
 // 답 기다리는 질문과 사진을 읽어 가 개발자와 답을 정한 뒤 개발자 답으로 넣는다.
 // 개발자 전용 창구(대표 2026-12-24 "개발자만 봐야"): 답 초안 확인은 앱 밖(개발자와 Claude 대화)에서 하고, 앱에는 최종 답만 들어간다.
-// 앱의 대표 계정은 Claude 열쇠 발급·회수(설정 › 서버)만 하고 질문 초안·설정 값은 보지 않는다. 설정 값도 Claude 열쇠로 바꾼다.
+// 앱의 대표 계정은 개발자 열쇠 발급·기간 늘리기·회수(설정 › 서버)만 하고 질문 초안·설정 값은 보지 않는다. 설정 값도 Claude 열쇠로 바꾼다.
 // 답하지 않는 것(대표 2026-12-24): 앱 보안·기밀, 개인정보, 그 직원 권한 밖, 사업장 운영 결정(대표·관리감독자 몫).
 // 열쇠는 질문 읽기·사진 받기·답 넣기·이 창구 설정만 할 수 있다(다른 자료는 못 읽고 못 고침).
 import { and, desc, eq, gte, inArray, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, appUser, errorLog, staffQuestion, userRole } from "@/db/schema";
-import { randomToken, sha256 } from "@/modules/auth/crypto";
 import { can, PERM_KEYS, PERMS } from "@/modules/auth/permissions";
 import { ROLE_LABEL, type Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { nextDocNo } from "@/modules/platform/docno";
 import { UserError } from "@/modules/platform/errors";
 import { notifyUser } from "@/modules/platform/notify";
-import { checkPassword } from "@/modules/platform/server-vault";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, readStored, sniffImage, storeFile } from "@/modules/platform/storage";
 
 export class QnaError extends UserError {}
@@ -23,17 +21,14 @@ type Actor = { id: string; roles: readonly Role[] };
 
 // ── 설정(회사 설정 app_config 'staff_qna') ──
 const KEY = "staff_qna";
-/** 열쇠 앞머리. 바깥 보안(외국 접속 막기)이 이 앞머리만 보고 Q&A 창구 주소를 지나가게 한다(열쇠 확인은 창구가 함) */
-export const QNA_PREFIX = "absqna_";
-export const QNA_MAX_DAYS = 365;
 export const QNA_PHOTO_MAX = 6;
 
 export const QNA_DEFAULT_TOPICS = ["앱 오류·멈춤", "앱 사용법", "화면·자료 찾기", "기타"];
 
-export type QnaKey = { id: string; label: string; hash: string; hint: string; at: string; by: string | null; until: string; revokedAt: string | null; lastAt: string | null; uses: number };
+/** 창구를 쓰는 열쇠(개발자 창구 열쇠). 감사 기록에 이름만 남긴다 */
+export type QnaKey = { label: string };
 export type QnaConfig = {
   topics: string[];
-  keys: QnaKey[];
   /** 고르면 늘 급함인 분야(대표 2026-12-24 "응급조치는 앱에 대한 것"). 급한 질문은 Claude 가 읽을 때 맨 앞에 */
   urgentTopics: string[];
   /** 거를 낱말: 질문에 들어 있으면 Claude 가 읽지 않고 바로 '답하지 않음'(대표 2026-12-24 "보안·기밀·개인정보는 대답하지 않는다") */
@@ -51,11 +46,11 @@ export const QNA_DECLINE_TEXT: Record<QnaDecline, string> = {
   decision: "근무·급여·휴가·작업 배정 같은 사업장 운영에 관한 결정은 대표와 관리감독자가 정합니다. 대표나 공장장에게 직접 물어 주세요.",
 };
 export const QNA_BLOCK_WORDS = ["비밀번호", "암호", "열쇠", "토큰", "서버 주소", "관리자 계정", "해킹", "보안 설정", "주민등록번호", "주민번호", "계좌번호", "개인정보", "다른 직원 급여", "연봉"];
-const EMPTY: QnaConfig = { topics: QNA_DEFAULT_TOPICS, urgentTopics: ["앱 오류·멈춤"], keys: [], blockWords: QNA_BLOCK_WORDS, declineText: QNA_DECLINE_TEXT };
+const EMPTY: QnaConfig = { topics: QNA_DEFAULT_TOPICS, urgentTopics: ["앱 오류·멈춤"], blockWords: QNA_BLOCK_WORDS, declineText: QNA_DECLINE_TEXT };
 
 export async function loadQnaConfig(db: Db): Promise<QnaConfig> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
-  const d = (c?.data ?? {}) as Partial<QnaConfig>;
+  const { keys: _old, ...d } = (c?.data ?? {}) as Partial<QnaConfig> & { keys?: unknown };
   return { ...EMPTY, ...d, declineText: { ...QNA_DECLINE_TEXT, ...(d.declineText ?? {}) } };
 }
 async function saveQnaConfig(db: Db, cfg: QnaConfig, by: string | null) {
@@ -86,44 +81,6 @@ export async function saveQnaSettings(db: Db, key: QnaKey, input: QnaSettingsInp
   await saveQnaConfig(db, next, null);
   await writeAudit(db, { actorId: null, action: "qna.settings", entityType: "app_config", entityId: KEY, before: qnaSettingsView(cfg), after: { ...qnaSettingsView(next), key: key.label } });
   return qnaSettingsView(next);
-}
-
-export const qnaKeyState = (k: QnaKey, now = Date.now()) => (k.revokedAt ? "revoked" : Date.parse(k.until) <= now ? "expired" : "active");
-
-/** 대표만. 앱 비밀번호를 다시 넣어 Claude 열쇠를 발급한다. 열쇠는 이때 한 번만 돌려준다 */
-export async function issueQnaKey(db: Db, actor: Actor, input: { label: string; days: number; password: string }, now = new Date()) {
-  if (!actor.roles.includes("owner")) throw new QnaError("Claude 열쇠는 대표가 발급합니다");
-  await checkPassword(db, actor, input.password, "qna.key", KEY);
-  const label = String(input.label ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 40) || "Claude";
-  const days = Math.floor(Number(input.days));
-  if (!Number.isFinite(days) || days < 1 || days > QNA_MAX_DAYS) throw new QnaError(`쓸 기간은 1~${QNA_MAX_DAYS}일 사이로 넣어 주세요`);
-  const token = `${QNA_PREFIX}${randomToken(32)}`;
-  const key: QnaKey = { id: randomToken(9), label, hash: sha256(token), hint: token.slice(0, QNA_PREFIX.length + 4), at: now.toISOString(), by: actor.id, until: new Date(now.getTime() + days * 86_400_000).toISOString(), revokedAt: null, lastAt: null, uses: 0 };
-  const cfg = await loadQnaConfig(db);
-  await saveQnaConfig(db, { ...cfg, keys: [...cfg.keys, key] }, actor.id);
-  await writeAudit(db, { actorId: actor.id, action: "qna.key_issue", entityType: "app_config", entityId: KEY, after: { id: key.id, label, until: key.until } });
-  return { token, key };
-}
-
-export async function revokeQnaKey(db: Db, actor: Actor, id: string, now = new Date()) {
-  if (!actor.roles.includes("owner")) throw new QnaError("Claude 열쇠는 대표가 회수합니다");
-  const cfg = await loadQnaConfig(db);
-  const k = cfg.keys.find((x) => x.id === id);
-  if (!k || k.revokedAt) throw new QnaError("그 열쇠를 찾지 못했거나 이미 회수했습니다");
-  await saveQnaConfig(db, { ...cfg, keys: cfg.keys.map((x) => (x.id === id ? { ...x, revokedAt: now.toISOString() } : x)) }, actor.id);
-  await writeAudit(db, { actorId: actor.id, action: "qna.key_revoke", entityType: "app_config", entityId: KEY, before: { id, label: k.label } });
-}
-
-/** 열쇠 확인. 맞으면 열쇠(쓴 시각·횟수를 남김), 아니면 null */
-export async function findQnaKey(db: Db, token: string, now = new Date()): Promise<QnaKey | null> {
-  if (!token.startsWith(QNA_PREFIX) || token.length < QNA_PREFIX.length + 20) return null;
-  const cfg = await loadQnaConfig(db);
-  const h = sha256(token);
-  const k = cfg.keys.find((x) => x.hash === h);
-  if (!k || qnaKeyState(k, now.getTime()) !== "active") return null;
-  const used = { ...k, lastAt: now.toISOString(), uses: k.uses + 1 };
-  await saveQnaConfig(db, { ...cfg, keys: cfg.keys.map((x) => (x.id === k.id ? used : x)) }, null);
-  return used;
 }
 
 // ── 질문 ──
