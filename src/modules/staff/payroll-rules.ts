@@ -150,6 +150,8 @@ export type PayPolicy = {
   fixedOtAsBase?: boolean;
   /** 4대 보험 근로자 몫 회사 부담(같은 금액 지급 줄, 대표 2026-12-20) */
   insByCompany?: boolean;
+  /** 소득세·지방소득세 근로자 몫 회사 부담(대표 2026-12-23 "공제는 모두 회사 부담으로 실지급액으로 맞춰야"). 세금만큼 지급 줄을 더하고 그 금액에 붙는 세금까지 거듭 맞춤 */
+  taxByCompany?: boolean;
   /** 연장근로 1시간 금액(가산 포함, 대표 2026-12-21 27,000원). 0·없음 = 통상시급 × 1.5 */
   otHourPay?: number;
   /** 연장 금액이 법정 기준보다 적을 때 알림(대표 2026-12-21 처음 값 끔) */
@@ -702,16 +704,34 @@ export function computeSlip(input: {
   const taxMonthly = insBase + (pol.insByCompany ? insWorker : 0);
   const children = Math.max(0, Math.round(input.children ?? 0));
   const withholdRate = input.withholdRate ?? 100;
-  const auto = simpleIncomeTax(
-    { monthly: taxMonthly, family: input.family, children, rate: withholdRate },
-    pol.taxTable,
-  );
+  const taxAt = (monthly: number) => simpleIncomeTax({ monthly, family: input.family, children, rate: withholdRate }, pol.taxTable);
   const typed =
     input.incomeTaxSource === "manual" || input.incomeTaxSource === "last";
+  // 세금 회사 부담이면 대신 내는 세금도 근로소득이라 그만큼 세금이 또 붙는다 → 대신 내는 금액(소득세 + 지방소득세)이 더 바뀌지 않을 때까지 거듭 계산
+  let taxCo = 0;
+  let auto = taxAt(taxMonthly);
+  if (pol.taxByCompany && !typed) {
+    for (let i = 0; i < 30; i++) {
+      auto = taxAt(taxMonthly + taxCo);
+      const next = auto.amount + floor10(auto.amount * 0.1);
+      if (next === taxCo) break;
+      taxCo = next;
+    }
+  }
   const tax = typed ? floor10(input.incomeTax) : auto.amount;
+  if (pol.taxByCompany && typed) taxCo = tax + floor10(tax * 0.1);
   const source: SlipData["incomeTaxSource"] = typed
     ? input.incomeTaxSource
     : "auto";
+  if (pol.taxByCompany && taxCo > 0) {
+    pays.push({
+      code: "taxco",
+      name: "소득세 근로자 몫(회사 부담)",
+      amount: taxCo,
+      calc: `소득세 ${won(tax)} + 지방소득세 ${won(floor10(tax * 0.1))} · 회사가 대신 내므로 아래 공제와 같은 금액을 더함(설정 '소득세 근로자 몫 회사 부담'), 과세${typed ? "" : " · 이 금액에 붙는 세금까지 넣어 계산"}`,
+    });
+    gross += taxCo;
+  }
   deducts.push({
     code: "income_tax",
     name: "소득세",

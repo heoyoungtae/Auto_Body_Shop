@@ -131,3 +131,19 @@ describe("기타 지급 비과세 종류", () => {
     expect(d.tfExtra?.discount).toBe(300_000);
   });
 });
+
+describe("공제 회사 부담(대표 2026-12-23): 실지급액 = 계약 금액", () => {
+  it("4대 보험·소득세를 회사가 내면 실지급액이 회사 부담 줄을 뺀 지급 합과 같다", () => {
+    const t = terms({ basePay: 5_000_000, allowances: [{ name: "식대", amount: 200_000 }, { name: "교통비", amount: 200_000 }] });
+    const d = computeSlip({ name: "김판금", terms: t, ym: "2026-12", hiredOn: "2026-01-01", leftOn: null, att: att(0), pol: { ...pol, insByCompany: true, taxByCompany: true }, incomeTax: 0, incomeTaxSource: "auto", family: 1, extras: [], tfOk: ["meal"] });
+    const own = d.pays.filter((p) => p.code !== "insco" && p.code !== "taxco").reduce((s, p) => s + p.amount, 0);
+    expect(own).toBe(5_400_000);
+    expect(d.net).toBe(own);
+    const taxco = d.pays.find((p) => p.code === "taxco")!;
+    const tax = d.deducts.find((x) => x.code === "income_tax")!.amount;
+    expect(taxco.amount).toBe(tax + Math.floor((tax * 0.1) / 10) * 10);
+    // 대신 낸 세금에 붙는 세금까지: 회사 부담 없을 때보다 소득세가 많다
+    const plain = computeSlip({ name: "김판금", terms: t, ym: "2026-12", hiredOn: "2026-01-01", leftOn: null, att: att(0), pol: { ...pol, insByCompany: true }, incomeTax: 0, incomeTaxSource: "auto", family: 1, extras: [], tfOk: ["meal"] });
+    expect(tax).toBeGreaterThan(plain.deducts.find((x) => x.code === "income_tax")!.amount);
+  });
+});
