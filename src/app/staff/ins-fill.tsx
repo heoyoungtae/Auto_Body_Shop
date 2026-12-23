@@ -1,5 +1,5 @@
 "use client";
-// 4대보험 신고 보수 패널: 근로계약서로 어림한 보수월액을 맨 아래 빈 줄에 넣는다(대표 2026-12-23 "보수월액은 계산 안해줘?" → '진행').
+// 4대보험 신고 보수 패널: 근로계약서로 어림한 보수월액을 신고 보수 칸에 넣는다(대표 2026-12-23 "보수월액은 계산 안해줘?" → '진행').
 // 넣기만 하고 저장은 사람이 '저장'을 눌러야 한다(공단 신고 값과 다르면 고쳐서 저장).
 
 const setValue = (el: HTMLInputElement | null, v: string) => {
@@ -18,14 +18,14 @@ export function InsFillButton({ from, pension, health }: { from: string; pension
         const f = e.currentTarget.closest("form");
         if (!f) return;
         const get = (n: string) => f.querySelector<HTMLInputElement>(`input[name="${n}"]`);
-        setValue(get("insFrom_new"), from);
-        setValue(get("insPension_new"), pension.toLocaleString("ko-KR"));
-        setValue(get("insHealth_new"), health.toLocaleString("ko-KR"));
-        get("insHealth_new")?.focus();
+        setValue(get("insFrom"), from);
+        setValue(get("insPension"), pension.toLocaleString("ko-KR"));
+        setValue(get("insHealth"), health.toLocaleString("ko-KR"));
+        get("insHealth")?.focus();
       }}
       className="h-8 shrink-0 rounded-md border border-[var(--accent)] px-2.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]"
     >
-      빈 줄에 넣기
+      칸에 넣기
     </button>
   );
 }
