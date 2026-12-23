@@ -1192,6 +1192,8 @@ export function SrcTag({ src }: { src?: InlineSrc | null }) {
   );
 }
 
+/** 묶음 상자(FieldGroup) 안 칸: 다른 칸(.fld) 입력과 같은 높이·글자 */
+const bigBox = "h-11 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-base outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15";
 const inlineBox = "rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm outline-none focus:border-[var(--accent)] focus:ring-3 focus:ring-[var(--accent)]/15";
 
 function InlineShell({ id, help, label, src, grow, required, labelClass = "", children }: { id: string; help: FieldHelpKey; label?: string; src?: InlineSrc | null; grow?: boolean; required?: boolean; /** 이름 폭 맞추기 등(예: 휴대폰에서 여러 줄 칸 가지런히) */ labelClass?: string; children: ReactNode }) {
@@ -1246,7 +1248,7 @@ export function InlineNumber({ help, name, label, required, min, max, defaultVal
 }
 
 /** 한 줄 날짜 칸: 요일을 칸 안에(빠른 단추 없음, 대표 2026-12-10 "출고예정 요일 날짜칸으로 내일/1주는 없애고") */
-export function InlineDate({ help, name, label, defaultValue, max, src, required, labelClass }: { help: FieldHelpKey; name: string; label?: string; defaultValue?: string; max?: string; src?: InlineSrc | null; required?: boolean; labelClass?: string }) {
+export function InlineDate({ help, name, label, defaultValue, max, src, required, labelClass, big }: { big?: boolean; help: FieldHelpKey; name: string; label?: string; defaultValue?: string; max?: string; src?: InlineSrc | null; required?: boolean; labelClass?: string }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const ref = useRef<HTMLInputElement>(null);
@@ -1268,7 +1270,7 @@ export function InlineDate({ help, name, label, defaultValue, max, src, required
           onInput={(e) => setVal(e.currentTarget.value)}
           onChange={(e) => setVal(e.currentTarget.value)}
           style={{ width: day ? "11.5em" : "9.5em" }}
-          className={`h-9 ${inlineBox}`}
+          className={big ? bigBox : `h-9 ${inlineBox}`}
         />
         {day && (
           <span aria-hidden className="pointer-events-none absolute inset-y-0 right-9 flex items-center text-sm">
@@ -1297,14 +1299,29 @@ export function InlineChecks({ help, name, label, options, defaultChecked = [], 
   );
 }
 
-export function InlineText({ help, name, label, required, placeholder, width = "w-36", grow, labelClass, defaultValue }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; width?: string; grow?: boolean; labelClass?: string; defaultValue?: string }) {
+export function InlineText({ help, name, label, required, placeholder, width = "w-36", grow, labelClass, defaultValue, inputMode, suggestions, big }: { /** 묶음 상자 안(다른 칸과 같은 크기) */ big?: boolean; help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; width?: string; grow?: boolean; labelClass?: string; defaultValue?: string; inputMode?: ComponentProps<"input">["inputMode"]; /** 누르면 고를 수 있는 말(칸 바로 아래 목록) */ suggestions?: { value: string; label?: string }[] }) {
   const id = useId();
   const h = FIELD_HELP[help];
   const max = "maxLength" in h ? h.maxLength : undefined;
+  const fmt = "format" in h ? h.format : undefined;
+  const props = { id, name, required, maxLength: max, autoComplete: "off", placeholder: placeholder ?? ("example" in h ? h.example : undefined), defaultValue, inputMode, pattern: fmt?.pattern, title: fmt?.message ?? ("hint" in h ? h.hint : undefined), className: `${grow ? "min-w-0 flex-1" : width} ${big ? bigBox : `h-9 ${inlineBox}`}` };
   return (
     <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass} grow={grow}>
-      <input id={id} name={name} required={required} maxLength={max} autoComplete="off" placeholder={placeholder} defaultValue={defaultValue} title={"hint" in h ? h.hint : undefined} className={`h-9 ${grow ? "min-w-0 flex-1" : width} ${inlineBox}`} />
+      {suggestions ? <SuggestInput {...props} options={suggestions} /> : <input {...props} />}
     </InlineShell>
+  );
+}
+
+/** 여러 칸을 이름 하나로 묶은 한 줄 상자(비상연락처 이름·관계·번호, 자격증 이름·번호·취득일). 모양은 다른 칸(.fld)과 같은 '이름 | 입력' 상자 */
+export function FieldGroup({ label, required, children, bodyClass = "flex flex-wrap items-center gap-x-4 gap-y-2" }: { label: string; required?: boolean; children: ReactNode; /** 안쪽 칸 배치(자격증처럼 열 맞춤이 필요할 때 grid) */ bodyClass?: string }) {
+  return (
+    <div className="fld fld-group text-sm">
+      <div className="fld-label flex items-center gap-1.5">
+        <span className="font-medium">{label}</span>
+        {required && <span aria-label="필수" className="text-xs font-semibold text-[var(--danger)]">*</span>}
+      </div>
+      <div className={`fld-body ${bodyClass}`}>{children}</div>
+    </div>
   );
 }
 

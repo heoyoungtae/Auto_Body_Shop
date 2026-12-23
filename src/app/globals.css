@@ -754,6 +754,59 @@ table,
     flex: 0 1 auto;
   }
   /* 칸이 든 묶음 상자(fieldset): 제목 띠 */
+  /* 양식 표 칸(.fld-grid, 대표 2026-12-23 근로자 명부 "정리정돈이 제대로 안 됐다"): 짧은 칸은 같은 폭 칸에 놓아 위아래 열을 맞추고,
+     이름 칸 폭도 하나로 맞춘다. 입력은 칸 폭을 다 쓴다. 묶음 상자(.fld-group)와 .fld-span 은 줄 전체 */
+  .fld-grid.fld-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  }
+  .fld-grid .fld {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+  }
+  .fld-grid .fld > .fld-label {
+    max-width: none;
+  }
+  .fld-grid .fld:not(.fld-group) > .fld-body > :is(input, select, textarea, span:has(> input)),
+  .fld-grid .fld:not(.fld-group) > .fld-body > span > input {
+    display: block;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .fld-grid > .fld-group,
+  .fld-grid > div.fld-span.fld-span.fld-span.fld-span {
+    grid-column: 1 / -1;
+  }
+  .fld-grid > div.fld-span.fld-span.fld-span.fld-span {
+    display: block !important;
+  }
+  .fld-span [data-assist-address] > .fld:not(:first-child) {
+    flex: 1 1 20rem;
+  }
+  .fld-group .fld-body > div {
+    min-width: 0;
+  }
+  /* 휴대폰: 묶음 상자 안 칸은 한 줄에 하나씩, 이름표 폭을 맞추고 입력은 남은 폭을 다 쓴다 */
+  @media (max-width: 639px) {
+    .fld-group .fld-body > div {
+      flex: 1 1 100%;
+      flex-wrap: nowrap;
+    }
+    .fld-group .fld-body > div > label {
+      width: 3.25rem;
+    }
+    .fld-group .fld-body > div > :is(input, span) {
+      flex: 1 1 auto;
+      min-width: 0;
+      width: auto !important;
+    }
+    .fld-group .fld-body > div > span > input {
+      width: 100% !important;
+    }
+  }
+  /* 묶음 상자 안 이름표는 칸 이름과 같은 글자색 */
+  .fld-group .fld-body label {
+    color: var(--muted);
+  }
   form fieldset:has(.fld) {
     border: 1px solid var(--line) !important;
     border-radius: 0.625rem !important;
