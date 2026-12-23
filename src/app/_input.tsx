@@ -64,8 +64,11 @@ export function Shell({
   from,
   aside,
   fit,
+  noHelp,
   children,
 }: {
+  /** 칸 ?를 빼고 패널 제목 ? 하나로 설명한다(대표 2026-12-23 "제목 ?과 통합") */
+  noHelp?: boolean;
   /** 칸 폭이 정해져 있음(번호·금액·날짜·고르기 등) — 넓은 화면에서 필요한 폭만 쓰고 옆 칸과 한 줄에 놓인다(휴대폰은 두 개씩 한 줄) */
   fit?: boolean;
   id: string;
@@ -89,7 +92,7 @@ export function Shell({
         </label>
         {/* 비워도 되는 칸은 표시하지 않는다(화면이 덜 복잡하게). 꼭 적을 칸만 '필수' */}
         {required && <span aria-label="필수" className="text-xs font-semibold text-[var(--danger)]">*</span>}
-        <HelpButton topic={{ kind: "field", id: helpKey, label }} name={name} />
+        {!noHelp && <HelpButton topic={{ kind: "field", id: helpKey, label }} name={name} />}
       </div>
       <div className="fld-body relative min-w-0">
         {children}
@@ -126,8 +129,9 @@ export function TextField({
   suggestions,
   lower,
   clearable,
+  noHelp,
   ...rest
-}: Common & Omit<ComponentProps<"input">, "name" | "required"> & { suggestions?: { value: string; label?: string }[]; lower?: boolean; /** 오른쪽 × 단추: 비우고 바로 조회(조회 칸, 대표 2026-12-05) */ clearable?: boolean }) {
+}: Common & Omit<ComponentProps<"input">, "name" | "required"> & { noHelp?: boolean; suggestions?: { value: string; label?: string }[]; lower?: boolean; /** 오른쪽 × 단추: 비우고 바로 조회(조회 칸, 대표 2026-12-05) */ clearable?: boolean }) {
   const id = useId();
   const [hasVal, setHasVal] = useState(!!String(rest.defaultValue ?? rest.value ?? ""));
   const h = FIELD_HELP[help];
@@ -138,7 +142,7 @@ export function TextField({
   const prev = useRef(String(rest.defaultValue ?? rest.value ?? ""));
   const suggestOpts = (suggestions ?? []).map((s) => ({ value: s.value, meta: s.label && s.label !== s.value ? [s.label] : [] }));
   return (
-    <Shell fit={!!t.maxWidth} id={id} helpKey={help} label={label} required={required} error={v.error} from={from}>
+    <Shell fit={!!t.maxWidth} id={id} helpKey={help} label={label} required={required} error={v.error} from={from} noHelp={noHelp}>
       <SuggestInput
         options={suggestOpts}
         id={id}
