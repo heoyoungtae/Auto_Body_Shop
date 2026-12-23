@@ -136,3 +136,27 @@ describe("출퇴근·공정 칸 대비(대표 2026-12-20)", () => {
     expect(m.get(`${ids.tech1}|2026-11-18`)).toEqual({ first: 550, last: 1120 });
   });
 });
+
+describe("연장근무 취소 전결(대표 2026-12-23 \"대표 승인없이 전결처리\")", () => {
+  it("공장장이 결재 화면에서 직원 연장을 취소하면 대표 승인 없이 바로 취소되고, 예전에 대표에게 간 취소 문서도 전결로 끝낸다", async () => {
+    const { cancelOvertimeDirect, overtimeCancelDirectTick } = await import("@/modules/staff/attendance");
+    const { requestCancel } = await import("@/modules/approval/service");
+    const ot = () => managerEditDay(db, pm(), { userId: ids.tech1, day: "2026-11-18", leaveKind: "overtime", fromTime: "18:30", toTime: "20:30", reason: "납기" }, NOW);
+    const a = await ot();
+    expect(a.done).toBe(true);
+    const c = (await cancelOvertimeDirect(db, pm(), a.doc.id, "입력 오류", NOW))!;
+    expect(c.status).toBe("confirmed");
+    expect((await db.select().from(approvalDoc).where(eq(approvalDoc.id, a.doc.id)))[0].status).toBe("cancelled");
+    // 연장 아닌 문서는 원래대로(null)
+    const ann = await managerEditDay(db, owner(), { userId: ids.tech1, day: "2026-11-19", leaveKind: "annual", fromTime: "", toTime: "", reason: "연차" }, NOW);
+    expect(await cancelOvertimeDirect(db, pm(), ann.doc.id, "x", NOW)).toBeNull();
+    // 예전 길: 공장장 이름으로 올라가 대표 승인 대기 → 1분 보고가 전결로 끝냄
+    const b = await ot();
+    const stuck = await requestCancel(db, b.doc.id, ids.manager, "입력 오류", NOW);
+    expect(stuck.status).toBe("in_progress");
+    expect(await overtimeCancelDirectTick(db, NOW)).toBe(1);
+    expect((await db.select().from(approvalDoc).where(eq(approvalDoc.id, stuck.id)))[0].status).toBe("discarded");
+    expect((await db.select().from(approvalDoc).where(eq(approvalDoc.id, b.doc.id)))[0].status).toBe("cancelled");
+    expect(await overtimeCancelDirectTick(db, NOW)).toBe(0);
+  });
+});
