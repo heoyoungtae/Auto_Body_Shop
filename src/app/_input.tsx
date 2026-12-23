@@ -1331,7 +1331,26 @@ export function InlineMonth({ help, name, label, required, defaultValue, labelCl
   const h = FIELD_HELP[help];
   return (
     <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
-      <input id={id} name={name} type="month" required={required} defaultValue={defaultValue} min={min} max={max} title={"hint" in h ? h.hint : undefined} onChange={(e) => onValue?.(e.currentTarget.value)} onClick={(e) => e.currentTarget.showPicker?.()} className={`h-9 w-[7.75rem] ${inlineBox}`} />
+      {/* 앱 자체 달 칸(대표 2026-12-23 "내장 브라우저 기능은 안쓴다"): 브라우저 달 칸(type=month)은 글자가 브라우저 언어를 따르고 달력도 브라우저 것이 겹쳐 떠서,
+          글자 칸에 2026-12 로 보이고 누르면 앱 달력(_pickers.tsx, data-pick)만 뜬다. 직접 쳐도 된다 */}
+      <input
+        id={id}
+        name={name}
+        type="text"
+        data-pick="month"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={7}
+        pattern="\d{4}-(0[1-9]|1[0-2])"
+        placeholder={"example" in h ? h.example : "2026-12"}
+        required={required}
+        defaultValue={defaultValue}
+        min={min}
+        max={max}
+        title={"hint" in h ? h.hint : "2026-12처럼"}
+        onChange={(e) => onValue?.(e.currentTarget.value)}
+        className={`h-9 w-[6.5rem] cursor-pointer tabular-nums ${inlineBox}`}
+      />
     </InlineShell>
   );
 }
