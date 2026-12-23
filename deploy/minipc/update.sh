@@ -38,15 +38,23 @@ if [ "$cur" != "$new" ] && docker image inspect auto-body-shop-app:latest >/dev/
   docker image tag auto-body-shop-app:latest "auto-body-shop-app:v-${cur:0:7}"
 fi
 # 만들기 실패(대표 2026-12-23): 까닭을 골라 $STATE/build-fail.json 에 남긴다. agent.sh 가 앱에 보내 오류 기록·설정 › 서버에 뜨고,
-# 인터넷·메모리(일시적)면 10분 뒤 한 번 더, 그 밖이거나 두 번째면 더 새 버전이 나올 때까지 그 버전은 올리지 않는다
+# 인터넷·메모리·까닭 모름(일시적)이면 10분 뒤 한 번 더, 그 밖이거나 두 번째면 더 새 버전이 나올 때까지 그 버전은 올리지 않는다
 bstate="$(getent passwd "$OWNER" | cut -d: -f6)/.server-agent"; mkdir -p "$bstate"
 bout=$(mktemp)
-if ! docker compose build -q app > "$bout" 2>&1; then
-  btail=$(grep -v '^\s*$' "$bout" | tail -n 30 | cut -c1-300)
-  if grep -qiE 'no space left on device' "$bout"; then bkind=disk
-  elif grep -qiE 'exit code: 137|signal: killed|\bKilled\b|out of memory|heap limit|ENOMEM|cannot allocate memory' "$bout"; then bkind=mem
+# -q 를 빼야 오류 줄이 남는다(-q 면 '어느 단계에서 실패' 요약만 나와 까닭을 알 수 없었다, 대표 12-23 15:19). 파일로 받으면 한 줄씩 찍힌다
+if ! COMPOSE_PROGRESS=plain BUILDKIT_PROGRESS=plain docker compose build app > "$bout" 2>&1; then
+  # 오류 줄(앞쪽에 찍힘) + 마지막 줄 + 그때 메모리
+  btail=$({
+    grep -iE 'error|failed|killed|sigkill|exit code|out of memory|heap|ENOSPC|ETIMEDOUT|ECONN' "$bout" | grep -v '^\s*$' | tail -n 20
+    grep -v '^\s*$' "$bout" | tail -n 12
+    awk '/^MemTotal|^MemAvailable/ { printf "%s %dMB  ", $1, $2 / 1024 } END { print "" }' /proc/meminfo
+  } | cut -c1-300 | awk '!seen[$0]++' | tail -n 40)
+  if grep -qiE 'no space left on device|ENOSPC' "$bout"; then bkind=disk
+  elif grep -qiE 'exit code: 137|signal: killed|SIGKILL|\bKilled\b|out of memory|heap limit|ENOMEM|cannot allocate memory' "$bout"; then bkind=mem
   elif grep -qiE 'ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ENOTFOUND|ENETUNREACH|socket hang up|TLS handshake timeout|i/o timeout|unexpected EOF|temporary failure in name resolution|failed to resolve source metadata|failed to do request|DeadlineExceeded|connection reset|429 Too Many|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|fetch failed|network (error|timeout)' "$bout"; then bkind=net
-  else bkind=code; fi
+  # 코드 문제는 오류 글이 분명할 때만(모르면 일시적인 것으로 보고 한 번 더 해 본다)
+  elif grep -qE 'Type error|Failed to compile|Module not found|SyntaxError|Cannot find module|ReferenceError|TypeError:|npm (ERR!|error) (code E(RESOLVE|NOTARGET|INTEGRITY)|ERESOLVE)' "$bout"; then bkind=code
+  else bkind=unknown; fi
   bprev=$(jq -r --arg v "${new:0:7}" 'if .ver == $v then .count else 0 end' "$bstate/build-fail.json" 2>/dev/null || echo 0)
   [[ "$bprev" =~ ^[0-9]+$ ]] || bprev=0
   printf '%s\n' "$btail" | jq -Rsc --arg v "${new:0:7}" --arg at "$(date -u +%FT%TZ)" --arg k "$bkind" --argjson n $((bprev + 1)) \
@@ -54,7 +62,7 @@ if ! docker compose build -q app > "$bout" 2>&1; then
   chown "$OWNER" "$bstate/build-fail.json" 2>/dev/null
   printf '%s\n' "$btail" | sed 's/^/  | /'
   rm -f "$bout"
-  case "$bkind" in net) bwhy="인터넷 연결 문제";; mem) bwhy="메모리 부족";; disk) bwhy="저장 공간 부족";; *) bwhy="새 버전 코드 문제";; esac
+  case "$bkind" in net) bwhy="인터넷 연결 문제";; mem) bwhy="메모리 부족";; disk) bwhy="저장 공간 부족";; code) bwhy="새 버전 코드 문제";; *) bwhy="까닭 모름";; esac
   log "새 버전 만들기 실패(${bwhy}): 이전 버전(${cur:0:7})을 그대로 씀"
   g reset -q --hard "$cur"
   exit 1

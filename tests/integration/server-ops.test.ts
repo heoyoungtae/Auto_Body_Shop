@@ -308,6 +308,9 @@ describe("서버 상태·지금 새 버전 올리기", () => {
     // 코드 문제는 처음부터 막고, 틀린 모양은 버린다
     await agentReport(db, { status: { ...base, latest: "bbb1111", buildFail: { ver: "bbb1111", at: t(20).toISOString(), kind: "weird", count: 1, tail: [] } } }, t(20));
     expect((await serverOpsView(db, t(20).getTime())).buildFail).toMatchObject({ kind: "code", blocked: true });
+    // 까닭 모름은 일시적인 것으로 보고 한 번 더
+    await agentReport(db, { status: { ...base, latest: "ccc2222", buildFail: { ver: "ccc2222", at: t(20).toISOString(), kind: "unknown", count: 1, tail: [] } } }, t(20));
+    expect((await serverOpsView(db, t(20).getTime())).buildFail).toMatchObject({ label: "까닭 모름", retry: true, blocked: false });
     await agentReport(db, { status: { ...base, buildFail: { ver: "nope", at: "x" } } }, t(21));
     expect((await serverOpsView(db, t(21).getTime())).status?.buildFail).toBeNull();
   });

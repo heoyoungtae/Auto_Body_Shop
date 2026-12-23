@@ -79,14 +79,14 @@ export type ServerStatus = {
 };
 /** 새 버전 만들기 실패(대표 2026-12-23 "실패원인에 따라 재시도를 하든지 새버전을 받기 전까지 다시 올리지 못하게").
  *  kind: net 인터넷 · mem 메모리 · disk 저장 공간 · code 코드(그 버전 자체 문제). count = 같은 버전이 실패한 횟수 */
-export type BuildFail = { ver: string; at: string; kind: "net" | "mem" | "disk" | "code"; count: number; tail: string[] };
-export const BUILD_FAIL_KIND: Record<BuildFail["kind"], string> = { net: "인터넷 연결 문제", mem: "메모리 부족", disk: "저장 공간 부족", code: "새 버전 코드 문제" };
+export type BuildFail = { ver: string; at: string; kind: "net" | "mem" | "disk" | "code" | "unknown"; count: number; tail: string[] };
+export const BUILD_FAIL_KIND: Record<BuildFail["kind"], string> = { net: "인터넷 연결 문제", mem: "메모리 부족", disk: "저장 공간 부족", code: "새 버전 코드 문제", unknown: "까닭 모름" };
 /** 실패 뒤 할 일. 인터넷·메모리(일시적)는 처음 한 번 10분 뒤 저절로 다시 해 본다. 그 밖이거나 두 번째 실패면
  *  GitHub 맨 끝이 아직 그 버전인 동안 올리기를 막는다(더 새 버전이 나오면 풀림) */
 export function buildFailState(st: Pick<ServerStatus, "latest" | "version" | "buildFail"> | null, now: number) {
   const bf = st?.buildFail ?? null;
   if (!bf || !st?.latest || bf.ver !== st.latest || st.version === st.latest) return null;
-  const retry = (bf.kind === "net" || bf.kind === "mem") && bf.count < 2;
+  const retry = (bf.kind === "net" || bf.kind === "mem" || bf.kind === "unknown") && bf.count < 2;
   const retryAt = retry ? new Date(Date.parse(bf.at) + 10 * 60_000).toISOString() : null;
   return { ...bf, label: BUILD_FAIL_KIND[bf.kind], retry, retryAt, blocked: !retry, ago: Math.max(0, Math.floor((now - Date.parse(bf.at)) / 60_000)) };
 }
@@ -96,8 +96,8 @@ function cleanBuildFail(x: unknown): BuildFail | null {
   const ver = String(o.ver ?? "");
   const at = String(o.at ?? "");
   if (!/^[0-9a-f]{7}$/.test(ver) || !Number.isFinite(Date.parse(at))) return null;
-  const kind = (["net", "mem", "disk", "code"] as const).find((k) => k === o.kind) ?? "code";
-  const tail = (Array.isArray(o.tail) ? o.tail : []).slice(-30).map((l) => String(l ?? "").slice(0, 300));
+  const kind = (["net", "mem", "disk", "code", "unknown"] as const).find((k) => k === o.kind) ?? "code";
+  const tail = (Array.isArray(o.tail) ? o.tail : []).slice(-40).map((l) => String(l ?? "").slice(0, 300));
   return { ver, at: new Date(at).toISOString(), kind, count: Math.max(1, Math.min(99, Math.floor(Number(o.count) || 1))), tail };
 }
 /** 서버에 보관된 버전 하나. newer = 지금보다 새 버전(되돌린 뒤 다시 앞으로 갈 때).
@@ -663,7 +663,7 @@ export async function agentReport(
     // 새 버전 만들기 실패(대표 2026-12-23): 실패마다 한 번 오류 기록에 남긴다(같은 까닭은 오류 기록이 묶어 대표에게 알림)
     const bf = next.status.buildFail;
     if (bf && bf.at !== d.status?.buildFail?.at)
-      await recordErrorSafe(db, { kind: "system", message: `새 버전 만들기 실패(${BUILD_FAIL_KIND[bf.kind]}): ${bf.kind === "net" || bf.kind === "mem" ? (bf.count < 2 ? "10분 뒤 저절로 한 번 더 해 봄" : "다시 해도 실패, 더 새 버전이 나올 때까지 막음") : "더 새 버전이 나올 때까지 막음"}`, detail: `버전 ${bf.ver} · ${bf.count}번째\n${bf.tail.join("\n")}` }, new Date(bf.at));
+      await recordErrorSafe(db, { kind: "system", message: `새 버전 만들기 실패(${BUILD_FAIL_KIND[bf.kind]}): ${bf.kind === "net" || bf.kind === "mem" || bf.kind === "unknown" ? (bf.count < 2 ? "10분 뒤 저절로 한 번 더 해 봄" : "다시 해도 실패, 더 새 버전이 나올 때까지 막음") : "더 새 버전이 나올 때까지 막음"}`, detail: `버전 ${bf.ver} · ${bf.count}번째\n${bf.tail.join("\n")}` }, new Date(bf.at));
     // 위험이 되면 대표에게 알린다(같은 이유는 하루 한 번)
     const h = serverHealth(next.status, 0, now.getTime());
     if (h.level === "danger" && d.status && serverHealth(d.status, 0, now.getTime()).level !== "danger")
