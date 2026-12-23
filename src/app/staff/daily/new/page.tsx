@@ -7,6 +7,8 @@ import { requireUser } from "../../../_lib/session";
 import { Card, ErrorBox, PageTitle } from "../../../_ui";
 import { registerDailyAction } from "../actions";
 import { DailyFields } from "../daily-fields";
+import { MustList } from "../daily-musts";
+import { DAILY_MUSTS } from "@/modules/staff/daily-rules";
 
 /** 일용근로자 등록(로그인 계정 없이) */
 export default async function DailyNewPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -31,6 +33,11 @@ export default async function DailyNewPage({ searchParams }: { searchParams: Pro
         </Card>
         <SubmitButton>일용근로자 등록</SubmitButton>
       </AssistForm>
+      <div className="mt-4">
+        <Card title="일용직 쓸 때 꼭 할 일" help={{ kind: "panel", id: "daily.musts" }}>
+          <MustList items={DAILY_MUSTS} />
+        </Card>
+      </div>
     </>
   );
 }

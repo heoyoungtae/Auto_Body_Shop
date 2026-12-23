@@ -511,6 +511,12 @@ export const dailyWorker = pgTable("daily_worker", {
   breakEnd: text("break_end").default("13:00"),
   /** 기본 보조 공정(detach=탈부착, sheet=판금, putty=샌딩, paint=도장) */
   helps: jsonb("helps").$type<string[]>().notNull().default([]),
+  /** 외국인(체류자격 확인 대상) */
+  foreigner: boolean("foreigner").notNull().default(false),
+  /** 외국인 체류자격(취업 가능) 확인한 날 */
+  stayCheckedOn: text("stay_checked_on"),
+  /** 근로계약서 서명 받아 한 부 준 날 */
+  contractSignedOn: text("contract_signed_on"),
   note: text("note"),
   active: boolean("active").notNull().default(true),
   createdBy: uuid("created_by").references(() => appUser.id),

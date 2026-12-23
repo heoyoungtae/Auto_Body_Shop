@@ -186,3 +186,107 @@ export const maskRrn = (s: string) => {
   const d = s.replace(/[^\d]/g, "");
   return d.length === 13 ? `${d.slice(0, 6)}-${d[6]}******` : s ? "******" : "";
 };
+
+/**
+ * 일용근로자 꼭 할 일(대표 2026-12-23 "선택사항과 반드시 필요한 것을 구분하라").
+ * must = 언제나 법으로 해야 함, if = 해당하면 해야 함, opt = 회사 편의.
+ * state: done 끝남 · todo 할 일 · late 늦음 · each 할 때마다 · na 해당 없음
+ */
+export type MustLevel = "must" | "if" | "opt";
+export type MustState = "done" | "todo" | "late" | "each" | "na";
+export type DailyMust = { key: string; level: MustLevel; title: string; when: string; law: string; /** 어기면 받는 불이익(법정 상한) */ penalty: string; state: MustState; detail: string };
+
+/** 등록 화면에 보여 줄 목록(사람 없이) */
+export const DAILY_MUSTS: Omit<DailyMust, "state" | "detail">[] = [
+  { key: "contract", level: "must", title: "근로계약서 써서 한 부 주기", when: "일하기 전", law: "근로기준법 제17조(하루만 일해도)", penalty: "500만 원 이하 벌금(형사처벌, 근로기준법 제114조)" },
+  { key: "slip", level: "must", title: "임금명세서 주기", when: "일당 줄 때마다", law: "근로기준법 제48조 제2항", penalty: "500만 원 이하 과태료(근로기준법 제116조)" },
+  { key: "tax", level: "must", title: "소득세 떼고 원천세 신고·납부", when: "다음 달 10일까지", law: "소득세법 제128조(세금이 1,000원 미만이라 안 뗀 날도 신고에 넣음)", penalty: "안 낸 세금 × 3% + 하루 0.022%(고지 전까지 합쳐 10% 한도, 국세기본법 제47조의5)" },
+  { key: "report", level: "must", title: "근로내용확인신고(고용·산재)", when: "다음 달 15일까지", law: "고용보험법 시행령 제7조(국세청 칸까지 채우면 일용근로소득 지급명세서 갈음)", penalty: "안 하면 1명당 3만 원 과태료(합쳐 100만 원 한도), 거짓 신고는 1명당 5만~10만 원(고용보험법 제118조, 시행령 별표 3). 국세청 칸을 안 채우면 지급명세서 미제출 가산세 지급액의 0.25%(1개월 안에 내면 0.125%)" },
+  { key: "ins", level: "if", title: "국민연금·건강보험 가입", when: "1개월 넘게 이어서 월 8일 이상 등", law: "국민연금법·국민건강보험법(일용 가입 기준)", penalty: "국민연금 신고 안 함 과태료 50만 원 이하(1차 17만 원). 건강보험은 취득 신고만 안 한 데 대한 과태료 조문은 없음. 두 보험 모두 빠진 보험료를 최대 3년 거슬러 회사·근로자 몫까지 내고 연체금" },
+  { key: "regular", level: "if", title: "일반 근로자로 바꾸기", when: "3개월 넘게 이어서 쓰면", law: "소득세법 시행령 제20조", penalty: "일용 세율로 뗀 세금이 모자라 원천징수 가산세, 4대 보험 가입 누락" },
+  { key: "stay", level: "if", title: "외국인 체류자격(취업 가능) 확인", when: "외국인이면 일하기 전", law: "출입국관리법 제18조", penalty: "3년 이하 징역 또는 3천만 원 이하 벌금(출입국관리법 제94조)" },
+  { key: "roster", level: "if", title: "근로자 명부(주소 등) 갖추기", when: "30일 넘게 이어서 쓰면", law: "근로기준법 제41조, 시행령 제21조(30일 미만 일용은 안 써도 됨)", penalty: "500만 원 이하 과태료(근로기준법 제116조)" },
+  { key: "id", level: "opt", title: "신분증 보고 주민등록번호 맞는지 확인", when: "처음 등록할 때", law: "법정 의무 아님(신고 틀림 막기)", penalty: "없음" },
+  { key: "bank", level: "opt", title: "입금 계좌·주소·메모", when: "필요할 때", law: "법정 의무 아님", penalty: "없음" },
+];
+
+export type MustPolicy = { gapDays: number; regularMonths: number; insDays: number; insHours: number; pensionPay: number };
+
+/** 한 사람의 꼭 할 일 상태 */
+export function dailyMusts(
+  w: { contractSignedOn: string | null; foreigner: boolean; stayCheckedOn: string | null; address: string },
+  works: { workDate: string; minutes: number; gross: number }[],
+  p: MustPolicy,
+  today: string,
+): DailyMust[] {
+  const st = currentStretch(
+    works.map((r) => r.workDate),
+    p.gapDays,
+  );
+  const live = !!st && st.to >= iso(D(today) - p.gapDays * 864e5);
+  const worked = works.length > 0;
+  const prevYm = addMonths(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+  const prevWorked = works.some((r) => r.workDate.startsWith(prevYm));
+  const day = Number(today.slice(8));
+  const out: DailyMust[] = [];
+  for (const m of DAILY_MUSTS) {
+    let state: MustState = "na";
+    let detail = "";
+    switch (m.key) {
+      case "contract":
+        state = w.contractSignedOn ? "done" : worked ? "late" : "todo";
+        detail = w.contractSignedOn ? `${w.contractSignedOn} 서명 받음` : worked ? "일한 날이 있는데 서명 받은 날이 없습니다" : "첫 근무 전에 인쇄해 서명 받습니다";
+        break;
+      case "slip":
+        state = "each";
+        detail = "일당을 주면 아래 '임금명세서 인쇄'로 그날(또는 그달) 명세서를 줍니다";
+        break;
+      case "tax":
+      case "report": {
+        const due = m.key === "tax" ? 10 : 15;
+        state = prevWorked && day <= due ? (day >= due - 3 ? "late" : "todo") : "each";
+        detail = prevWorked && day <= due ? `${prevYm} 일한 분을 ${today.slice(0, 7)}-${String(due).padStart(2, "0")}까지` : "일한 달의 다음 달에 합니다(신고 자료 화면)";
+        break;
+      }
+      case "ins": {
+        if (st && live && addMonths(st.from, 1) <= st.to) {
+          for (const ym of [prevYm, today.slice(0, 7)]) {
+            const xs = works.filter((r) => r.workDate.startsWith(ym));
+            const mins = xs.reduce((t, r) => t + r.minutes, 0);
+            const pay = xs.reduce((t, r) => t + r.gross, 0);
+            if (xs.length >= p.insDays || mins >= p.insHours * 60 || (p.pensionPay > 0 && pay >= p.pensionPay)) {
+              state = "todo";
+              detail = `${ym} ${xs.length}일·${Math.round(mins / 60)}시간·${pay.toLocaleString("ko-KR")}원 — 가입 대상인지 확인해 사업장 가입 신고`;
+              break;
+            }
+          }
+        }
+        if (state === "na") detail = "지금은 기준에 안 닿음";
+        break;
+      }
+      case "regular": {
+        if (st && live) {
+          const limit = addMonths(st.from, p.regularMonths);
+          state = today >= limit ? "late" : today >= iso(D(limit) - 14 * 864e5) ? "todo" : "na";
+          detail = `${st.from}부터 이어서 일함, 한도 ${limit}`;
+        } else detail = "이어서 일하는 기간 없음";
+        break;
+      }
+      case "stay":
+        state = !w.foreigner ? "na" : w.stayCheckedOn ? "done" : worked ? "late" : "todo";
+        detail = !w.foreigner ? "외국인 아님" : w.stayCheckedOn ? `${w.stayCheckedOn} 확인함` : "외국인등록증으로 일할 수 있는 체류자격인지 확인합니다";
+        break;
+      case "roster": {
+        const long = !!st && live && (D(st.to) - D(st.from)) / 864e5 >= 30;
+        state = !long ? "na" : w.address ? "done" : "todo";
+        detail = !long ? "30일 미만" : w.address ? "등록 내용이 명부를 겸함" : "주소를 채워 명부를 갖춥니다";
+        break;
+      }
+      default:
+        state = "na";
+        detail = "";
+    }
+    out.push({ ...m, state, detail });
+  }
+  return out;
+}

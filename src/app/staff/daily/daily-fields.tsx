@@ -34,6 +34,11 @@ export function DailyFields({ w, today }: { w: DailyWorkerView | null; today: st
         <TextField help="daily.job" name="job" defaultValue={w?.job ?? "작업 보조"} />
         <TextField help="daily.jobCode" name="jobCode" defaultValue={w?.jobCode ?? ""} />
       </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <DateField help="daily.contractSignedOn" name="contractSignedOn" defaultValue={w?.contractSignedOn ?? ""} quick={["today"]} />
+        <CheckGroup help="daily.foreigner" name="foreigner" options={[{ value: "1", label: "외국인" }]} defaultChecked={w?.foreigner ? ["1"] : []} />
+        <DateField help="daily.stayCheckedOn" name="stayCheckedOn" defaultValue={w?.stayCheckedOn ?? ""} quick={["today"]} />
+      </div>
       <TextField help="daily.note" name="note" defaultValue={w?.note ?? ""} />
     </div>
   );

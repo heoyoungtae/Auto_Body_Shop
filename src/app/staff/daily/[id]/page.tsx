@@ -1,6 +1,6 @@
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
-import { canRegisterDaily, dailyWorkerDetail } from "@/modules/staff/daily";
+import { canDailyPay, canRegisterDaily, dailyWorkerDetail } from "@/modules/staff/daily";
 import { DAILY_HELPS } from "@/modules/staff/daily-rules";
 import { durText } from "@/modules/staff/punch-rules";
 import { seoulDate } from "@/modules/platform/time";
@@ -8,7 +8,8 @@ import { AssistForm } from "../../../_assist";
 import { SubmitButton } from "../../../_submit";
 import { requireUser, userMessage } from "../../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../../_ui";
-import { dailyActiveAction, saveDailyAction } from "../actions";
+import { dailyActiveAction, dailyMustAction, saveDailyAction } from "../actions";
+import { MustList } from "../daily-musts";
 import { DailyFields } from "../daily-fields";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
@@ -30,9 +31,10 @@ export default async function DailyWorkerPage({ params, searchParams }: { params
       </>
     );
   }
-  const { w, works, stretch, limit, months } = d;
+  const { w, works, musts, stretch, limit, months } = d;
   const today = seoulDate();
   const edit = canRegisterDaily(user);
+  const slipMonths = canDailyPay(user) ? [...new Set(works.map((r) => r.workDate.slice(0, 7)))].slice(0, 3) : [];
   const left = limit ? Math.ceil((Date.parse(`${limit}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 864e5) : null;
   return (
     <>
@@ -58,6 +60,50 @@ export default async function DailyWorkerPage({ params, searchParams }: { params
       <ErrorBox message={sp.error} />
       {sp.notice && <Notice>{sp.notice}</Notice>}
       <div className="mt-4 space-y-4">
+        <Card title="꼭 할 일" help={{ kind: "panel", id: "daily.musts" }}>
+          <MustList
+            items={musts}
+            actions={{
+              ...(edit && !w.contractSignedOn
+                ? {
+                    contract: (
+                      <form action={dailyMustAction} className="shrink-0">
+                        <input type="hidden" name="id" value={w.id} />
+                        <input type="hidden" name="what" value="contract" />
+                        <input type="hidden" name="on" value={today} />
+                        <button className={buttonClass("secondary", true)}>오늘 서명 받음</button>
+                      </form>
+                    ),
+                  }
+                : {}),
+              ...(edit && w.foreigner && !w.stayCheckedOn
+                ? {
+                    stay: (
+                      <form action={dailyMustAction} className="shrink-0">
+                        <input type="hidden" name="id" value={w.id} />
+                        <input type="hidden" name="what" value="stay" />
+                        <input type="hidden" name="on" value={today} />
+                        <button className={buttonClass("secondary", true)}>오늘 확인함</button>
+                      </form>
+                    ),
+                  }
+                : {}),
+              ...(slipMonths.length
+                ? {
+                    slip: (
+                      <div className="flex shrink-0 flex-wrap gap-1">
+                        {slipMonths.map((ym) => (
+                          <Link key={ym} href={`/staff/daily/${w.id}/slip?ym=${ym}`} className={buttonClass("secondary", true)}>
+                            {ym.slice(2).replace("-", ".")} 명세서
+                          </Link>
+                        ))}
+                      </div>
+                    ),
+                  }
+                : {}),
+            }}
+          />
+        </Card>
         <Card title="계속 고용 확인" help={{ kind: "panel", id: "daily.stretch" }}>
           {stretch ? (
             <p className="text-sm">

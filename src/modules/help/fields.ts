@@ -1358,6 +1358,9 @@ export const FIELD_HELP = {
   "daily.dayHelps": { label: "도운 공정", hint: "그날 도운 공정을 모두 체크" },
   "daily.dayNote": { label: "메모", hint: "그날 특이 사항(선택)" },
   "daily.ym": { label: "달", hint: "보는 달" },
+  "daily.contractSignedOn": { label: "근로계약서 서명 받은 날", hint: "인쇄해 서명 받고 한 부 준 날(반드시, 어기면 500만 원 이하 벌금)" },
+  "daily.foreigner": { label: "국적", hint: "외국인이면 체크: 취업할 수 있는 체류자격인지 확인해야 합니다" },
+  "daily.stayCheckedOn": { label: "체류자격 확인한 날", hint: "외국인등록증으로 취업 가능한 체류자격을 확인한 날(외국인만)" },
   "staff.licName": {
     label: "자격증",
     hint: "정비 관련 자격(없으면 비워 둠)",

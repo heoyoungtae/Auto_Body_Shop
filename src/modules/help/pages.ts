@@ -1643,6 +1643,13 @@ export const PAGE_HELP = {
     steps: ["근로 기간(일한 날 또는 예정)을 고릅니다.", "인쇄해 두 사람이 서명하고 한 부를 근로자에게 줍니다."],
     tips: ["임금·근무시간이 바뀌면 다시 뽑아 서명받습니다."],
   },
+  "staff.dailySlip": {
+    title: "일용근로자 임금명세서",
+    purpose: "일당을 줄 때 주는 임금명세서입니다(근로기준법 제48조 제2항, 어기면 500만 원 이하 과태료).",
+    who: "대표·회계 담당",
+    steps: ["사람 화면 '꼭 할 일'에서 달 명세서 단추를 누릅니다.", "인쇄하거나 사진으로 찍어 근로자에게 줍니다."],
+    tips: ["지급일은 일용직 화면에서 지급 표시한 날입니다. 지급 전이면 '지급 전'으로 찍힙니다.", "한 달 일한 날을 한 장에 담습니다. 날마다 주면 그날 지급 표시 뒤 그달 명세서를 다시 뽑아 줍니다."],
+  },
   "staff.dailyReport": {
     title: "일용직 신고 자료",
     purpose: "한 달 일용근로자 근무를 근로내용확인신고서(고용·산재)와 일용근로소득 지급명세서에 옮겨 적을 값으로 정리합니다.",
@@ -4655,6 +4662,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/staff/daily/[id]": "staff.dailyWorker",
   "/staff/daily/[id]/contract": "staff.dailyContract",
   "/staff/daily/report": "staff.dailyReport",
+  "/staff/daily/[id]/slip": "staff.dailySlip",
   "/certificates": "certificates",
   "/certificates/[id]/print": "certificates.print",
   "/repairs/[id]/statement": "repairs.statement",

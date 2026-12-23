@@ -22,6 +22,7 @@ import {
   currentStretch,
   DAILY_HELPS,
   DAILY_PAY_TYPES,
+  dailyMusts,
   dailyPay,
   dateRange,
   fmtRrn,
@@ -34,12 +35,20 @@ import {
   weeklyHolidayChecks,
   workSpan,
   type DailyPayType,
+  type MustPolicy,
 } from "./daily-rules";
 import { isLegal5 } from "./headcount";
 
 export class DailyError extends UserError {}
 type Actor = { id: string; roles: Role[] };
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const mustPolicy = (pol: Awaited<ReturnType<typeof loadPolicy>>): MustPolicy => ({
+  gapDays: pol["hr.daily_gap_days"],
+  regularMonths: pol["hr.daily_regular_months"],
+  insDays: pol["hr.daily_ins_days"],
+  insHours: pol["hr.daily_ins_hours"],
+  pensionPay: pol["ins.daily_pension_pay"],
+});
 const PHONE = /^0\d{8,10}$/;
 const digits = (x: string) => x.replace(/[^\d]/g, "");
 const fmtPhone = (x: string) => digits(x).replace(/^(01\d|0\d{1,2})(\d{3,4})(\d{4})$/, "$1-$2-$3");
@@ -78,6 +87,12 @@ export type DailyWorkerInput = {
   breakEnd: string;
   helps: string[];
   note: string;
+  /** 외국인(체류자격 확인 대상) */
+  foreigner?: boolean;
+  /** 외국인 체류자격 확인한 날 */
+  stayCheckedOn?: string;
+  /** 근로계약서 서명 받은 날 */
+  contractSignedOn?: string;
 };
 
 /** 그 사람의 휴게(등록한 점심 + 설정 › 작업·검사 기준의 오전·오후·저녁 휴게) */
@@ -137,6 +152,9 @@ export async function saveDailyWorker(db: Db, actor: Actor, input: DailyWorkerIn
     breakEnd: input.breakEnd || null,
     helps,
     note: input.note.trim() || null,
+    foreigner: !!input.foreigner,
+    stayCheckedOn: input.foreigner && ISO.test(input.stayCheckedOn ?? "") ? input.stayCheckedOn! : null,
+    contractSignedOn: ISO.test(input.contractSignedOn ?? "") ? input.contractSignedOn! : null,
     updatedBy: actor.id,
     updatedAt: now,
   };
@@ -146,6 +164,20 @@ export async function saveDailyWorker(db: Db, actor: Actor, input: DailyWorkerIn
   // 개인정보는 감사 기록에 남기지 않는다
   await writeAudit(db, { actorId: actor.id, action: id ? "daily.worker_edit" : "daily.worker_add", entityType: "daily_worker", entityId: wid!, after: { name, payType: values.payType, payAmount: values.payAmount, workStart: values.workStart, workEnd: values.workEnd, helps } });
   return wid!;
+}
+
+/** 꼭 할 일 끝냄 표시: 근로계약서 서명 받음·외국인 체류자격 확인함(그날 날짜로) */
+export async function markDailyMust(db: Db, actor: Actor, id: string, what: "contract" | "stay", on: string) {
+  if (!canRegisterDaily(actor)) throw new DailyError("대표·회계 담당이 합니다");
+  if (!ISO.test(on)) throw new DailyError("날짜를 확인해 주세요");
+  const [w] = await db.select({ id: dailyWorker.id, foreigner: dailyWorker.foreigner }).from(dailyWorker).where(eq(dailyWorker.id, id));
+  if (!w) throw new DailyError("없는 일용근로자입니다");
+  if (what === "stay" && !w.foreigner) throw new DailyError("외국인으로 등록한 사람만 체류자격을 확인합니다");
+  await db
+    .update(dailyWorker)
+    .set(what === "contract" ? { contractSignedOn: on, updatedBy: actor.id, updatedAt: new Date() } : { stayCheckedOn: on, updatedBy: actor.id, updatedAt: new Date() })
+    .where(eq(dailyWorker.id, id));
+  await writeAudit(db, { actorId: actor.id, action: what === "contract" ? "daily.contract_signed" : "daily.stay_checked", entityType: "daily_worker", entityId: id, after: { on } });
 }
 
 /** 더 부르지 않음 / 다시 부름(기록은 그대로) */
@@ -191,6 +223,9 @@ export async function listDailyWorkers(db: Db, actor: Actor) {
       breakEnd: r.breakEnd ?? "",
       helps: r.helps,
       note: r.note ?? "",
+      foreigner: r.foreigner,
+      stayCheckedOn: r.stayCheckedOn ?? "",
+      contractSignedOn: r.contractSignedOn ?? "",
       active: r.active,
       firstOn: dates[0] ?? null,
       lastOn: dates[dates.length - 1] ?? null,
@@ -403,6 +438,29 @@ export async function dailyTodos(db: Db, actor: Actor, today: string): Promise<T
       href: `/staff/daily/report?ym=${prev}`,
       action: "신고 자료",
     });
+  // 반드시: 일한 날이 있는데 근로계약서 서명 기록이 없거나, 외국인 체류자격 확인 기록이 없으면
+  const wids = [...new Set(rows.map((r) => r.workerId))];
+  const ws = await db.select({ id: dailyWorker.id, name: dailyWorker.name, contractSignedOn: dailyWorker.contractSignedOn, foreigner: dailyWorker.foreigner, stayCheckedOn: dailyWorker.stayCheckedOn }).from(dailyWorker).where(inArray(dailyWorker.id, wids));
+  for (const w of ws) {
+    if (!w.contractSignedOn)
+      out.push({
+        key: `daily-contract-${w.id}`,
+        when: "late",
+        what: `${w.name} 일용직 근로계약서 서명 기록 없음`,
+        detail: "일하기 전에 근로계약서를 써서 한 부 줘야 합니다(근로기준법 제17조, 어기면 500만 원 이하 벌금). 인쇄해 서명 받고 '서명 받음'을 누릅니다",
+        href: `/staff/daily/${w.id}`,
+        action: "열기",
+      });
+    if (w.foreigner && !w.stayCheckedOn)
+      out.push({
+        key: `daily-stay-${w.id}`,
+        when: "late",
+        what: `${w.name} 외국인 체류자격 확인 기록 없음`,
+        detail: "취업할 수 있는 체류자격인지 외국인등록증으로 확인합니다(출입국관리법 제18조, 어기면 3년 이하 징역 또는 3천만 원 이하 벌금)",
+        href: `/staff/daily/${w.id}`,
+        action: "열기",
+      });
+  }
   const byWorker = new Map<string, typeof rows>();
   for (const r of rows) byWorker.set(r.workerId, [...(byWorker.get(r.workerId) ?? []), r]);
   const months = pol["hr.daily_regular_months"];
@@ -456,5 +514,6 @@ export async function dailyWorkerDetail(db: Db, actor: Actor, id: string) {
     works.map((r) => r.workDate),
     pol["hr.daily_gap_days"],
   );
-  return { w, works, stretch: st, limit: st ? addMonths(st.from, pol["hr.daily_regular_months"]) : null, months: pol["hr.daily_regular_months"], helps: DAILY_HELPS };
+  const musts = dailyMusts(w, works, mustPolicy(pol), seoulDate());
+  return { w, works, musts, stretch: st, limit: st ? addMonths(st.from, pol["hr.daily_regular_months"]) : null, months: pol["hr.daily_regular_months"], helps: DAILY_HELPS };
 }
