@@ -7,7 +7,7 @@ import { DEFAULT_POLICY } from "@/modules/platform/policy";
 import type { ContractTerms } from "@/modules/staff/contract-rules";
 import { computeSlip, type PayPolicy } from "@/modules/staff/payroll-rules";
 import { ownerPayOf } from "@/modules/staff/people-basis";
-import { loadPeopleBasis, saveNoOtPay, saveOwner, seedNoOtPayTick, seedOwnerTick } from "@/modules/staff/people-basis-store";
+import { editOwnerPast, loadPeopleBasis, saveNoOtPay, saveOwner, saveOwnerLatest, seedNoOtPayTick, seedOwnerTick } from "@/modules/staff/people-basis-store";
 import { insReportedOf, monthLaborCost, payrollTargets } from "@/modules/staff/payroll";
 import { saveContract } from "@/modules/staff/documents";
 import { seedShop, testDb } from "./db";
@@ -109,5 +109,24 @@ describe("4대보험 신고 보수(대표 2026-12-23)", () => {
     const rows = [{ from: "2026-12", pension: 3_000_000, health: 3_000_000 }, { from: "2027-07", pension: 3_200_000, health: null }];
     expect(insReportedOf(rows, "2026-11")).toBeNull();
     expect(insReportedOf(rows, "2027-08")).toEqual({ pension: 3_200_000, health: 3_000_000 });
+  });
+});
+
+describe("사업주 분석용 인건비 마지막 적용·지난 이력(대표 2026-12-23)", () => {
+  it("같은 달=변경, 뒤 달=새 이력, 앞 달 막음, 지난 줄은 대표·까닭·비밀번호·앞뒤 사이만", async () => {
+    const own = { id: ids.owner, roles: ["owner"] as const };
+    const names = { [ids.tech2]: "정민섭" };
+    await saveOwnerLatest(db, { ...own, roles: [...own.roles] }, { userId: ids.tech2, from: "2026-12", amount: 6_000_000 }, names);
+    await saveOwnerLatest(db, { ...own, roles: [...own.roles] }, { userId: ids.tech2, from: "2026-12", amount: 6_860_000 }, names);
+    expect((await loadPeopleBasis(db)).owner?.pay).toEqual([{ from: "2026-12", amount: 6_860_000 }]);
+    await saveOwnerLatest(db, { ...own, roles: [...own.roles] }, { userId: ids.tech2, from: "2027-03", amount: 7_000_000 }, names);
+    await expect(saveOwnerLatest(db, { ...own, roles: [...own.roles] }, { userId: ids.tech2, from: "2027-01", amount: 1 }, names)).rejects.toThrow(/앞설 수 없/);
+    const base = { from: "2026-12", newFrom: "2027-01", amount: 6_500_000, reason: "계약 금액 오기 정정", password: ids.password };
+    await expect(editOwnerPast(db, { ...own, roles: [...own.roles] }, { ...base, reason: "짧음" })).rejects.toThrow(/까닭/);
+    await expect(editOwnerPast(db, { ...own, roles: [...own.roles] }, { ...base, password: "wrong" })).rejects.toThrow(/비밀번호/);
+    await expect(editOwnerPast(db, { ...own, roles: [...own.roles] }, { ...base, newFrom: "2027-03" })).rejects.toThrow(/앞이어야/);
+    await expect(editOwnerPast(db, { id: ids.tech1, roles: ["accounting"] }, base)).rejects.toThrow();
+    await editOwnerPast(db, { ...own, roles: [...own.roles] }, base);
+    expect((await loadPeopleBasis(db)).owner?.pay).toEqual([{ from: "2027-01", amount: 6_500_000 }, { from: "2027-03", amount: 7_000_000 }]);
   });
 });

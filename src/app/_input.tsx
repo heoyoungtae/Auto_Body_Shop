@@ -1303,12 +1303,12 @@ export function InlineText({ help, name, label, required, placeholder, width = "
 }
 
 /** 한 줄 달 칸(YYYY-MM): 누르면 달력(달 고르기)이 뜬다. 대표 2026-12-23 "달력이 나오지도 않네" */
-export function InlineMonth({ help, name, label, required, defaultValue, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; defaultValue?: string; labelClass?: string }) {
+export function InlineMonth({ help, name, label, required, defaultValue, labelClass, min, max }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; defaultValue?: string; labelClass?: string; /** 고를 수 있는 처음·끝 달(YYYY-MM) */ min?: string; max?: string }) {
   const id = useId();
   const h = FIELD_HELP[help];
   return (
     <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
-      <input id={id} name={name} type="month" required={required} defaultValue={defaultValue} title={"hint" in h ? h.hint : undefined} onClick={(e) => e.currentTarget.showPicker?.()} className={`h-9 w-40 ${inlineBox}`} />
+      <input id={id} name={name} type="month" required={required} defaultValue={defaultValue} min={min} max={max} title={"hint" in h ? h.hint : undefined} onClick={(e) => e.currentTarget.showPicker?.()} className={`h-9 w-[9.5rem] ${inlineBox}`} />
     </InlineShell>
   );
 }

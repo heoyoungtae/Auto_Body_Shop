@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveDepts, saveNoOtPay, saveOwner, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
+import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveDepts, saveNoOtPay, saveOwnerLatest, editOwnerPast, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
 import { defaultPeopleBasis } from "@/modules/staff/people-basis";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -139,7 +139,7 @@ export async function saveNoOtPayAction(form: FormData) {
   );
 }
 
-/** 사업주·분석용 월 인건비(대표 2026-12-23): 칸 ownerId, 이력 줄 from_i·amt_i(빈 줄은 버림), 새 줄 from_new·amt_new */
+/** 사업주·마지막 적용(대표 2026-12-23): 칸 ownerId·from·amt */
 export async function saveOwnerAction(form: FormData) {
   const user = await requireUser();
   await run(
@@ -148,17 +148,27 @@ export async function saveOwnerAction(form: FormData) {
       const db = await getDb();
       const { appUser } = await import("@/db/schema");
       const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser)).map((u) => [u.id, u.name]));
-      const pay: { from: string; amount: number }[] = [];
-      for (const k of [...form.keys()].filter((k) => k.startsWith("from_"))) {
-        const i = k.slice(5);
-        const from = s(form, k).slice(0, 7);
-        const raw = s(form, `amt_${i}`).replace(/[^\d]/g, "");
-        if (!from && !raw) continue;
-        if (!from || !raw) throw new Error("적용 시작 달과 금액을 함께 적어 주세요");
-        pay.push({ from, amount: Number(raw) });
-      }
-      return saveOwner(db, user, { userId: s(form, "ownerId"), pay }, names);
+      const raw = s(form, "amt").replace(/[^\d]/g, "");
+      return saveOwnerLatest(db, user, { userId: s(form, "ownerId"), from: s(form, "from").slice(0, 7), amount: raw ? Number(raw) : null }, names);
     },
     "저장했습니다. 급여대장 '다시 계산'과 작업시간 분석부터 이 기준을 씁니다",
   );
+}
+
+/** 사업주 지난 이력 고치기(대표만·까닭·비밀번호): 칸 orig·from·amt·reason·password */
+export async function editOwnerPastAction(form: FormData) {
+  const user = await requireUser();
+  const back = `${BACK}?tab=numbers&oh=1`;
+  try {
+    await editOwnerPast(await getDb(), user, {
+      from: s(form, "orig"),
+      newFrom: s(form, "from").slice(0, 7),
+      amount: Number(s(form, "amt").replace(/[^\d]/g, "")),
+      reason: s(form, "reason"),
+      password: String(form.get("password") ?? ""),
+    });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "지난 이력을 고쳤습니다. 바꾼 이력에 남았고, 작업시간 분석은 다음에 열 때부터 이 값을 씁니다"));
 }

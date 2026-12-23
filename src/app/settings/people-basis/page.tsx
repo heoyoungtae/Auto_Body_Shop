@@ -19,6 +19,7 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveDeptsAction, saveNoOtPayAction, saveOwnerAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
+import { OwnerPastForm } from "./owner-past";
 import { CRITERIA, EVAL_DEFAULTS, loadEvalOpts } from "@/modules/staff/work-eval";
 
 const TABS = [
@@ -65,7 +66,7 @@ const NUMBER_KEYS: PolicyKey[] = [
   "leave.sick_proof_days",
 ];
 
-export default async function PeopleBasisPage({ searchParams }: { searchParams: Promise<{ tab?: string; error?: string; notice?: string }> }) {
+export default async function PeopleBasisPage({ searchParams }: { searchParams: Promise<{ tab?: string; error?: string; notice?: string; oh?: string }> }) {
   const q = await searchParams;
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
@@ -95,7 +96,7 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
       {tab === "numbers" && (
         <div className="space-y-4">
           <div className="grid items-start gap-4 xl:grid-cols-2">
-            <OwnerCard pb={pb} canEdit={canEdit} />
+            <OwnerCard pb={pb} canEdit={canEdit} showHist={q.oh === "1"} isOwnerRole={user.roles.includes("owner")} />
             <NoOtPayCard pb={pb} canEdit={canEdit} />
           </div>
           <NumbersCard canEdit={canEdit} />
@@ -385,32 +386,62 @@ async function DeptCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) 
   );
 }
 
-/** 사업주 지정·분석용 월 인건비(대표 2026-12-23 "1~6번까지 제안대로 진행") */
-async function OwnerCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
+/**
+ * 사업주 지정·분석용 월 인건비(대표 2026-12-23). 칸은 마지막 적용 한 줄만(같은 달=변경, 뒤 달=새 이력, 앞 달 막음).
+ * 제목 줄 이력 아이콘(?oh=1)으로 지난 줄을 펼쳐 보고, 대표는 까다로운 조건으로 지난 줄을 고친다
+ */
+async function OwnerCard({ pb, canEdit, showHist, isOwnerRole }: { pb: PeopleBasis; canEdit: boolean; showHist: boolean; isOwnerRole: boolean }) {
   const staff = await (await getDb()).select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name);
   const o = pb.owner;
   const who = staff.find((u) => u.id === o?.userId)?.name;
   const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  const pay = o?.pay ?? [];
+  const last = pay.at(-1);
+  const histLink = (
+    <Link href={showHist ? "/settings/people-basis?tab=numbers" : "/settings/people-basis?tab=numbers&oh=1"} className="grid h-8 min-w-8 place-items-center rounded-md px-1.5 text-sm text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)]" title={showHist ? "이력 접기" : "지난 이력 보기"} aria-label="분석용 월 인건비 이력">
+      🕘{pay.length > 1 ? ` ${pay.length}` : ""}
+    </Link>
+  );
   return (
     <div className="min-w-0">
-      <Card title="사업주(대표)" help={{ kind: "panel", id: "set.pbOwner" }}>
+      <Card title="사업주(대표)" help={{ kind: "panel", id: "set.pbOwner" }} actions={pay.length ? histLink : undefined}>
         {canEdit ? (
-          <AssistForm id="pb-owner" action={saveOwnerAction} className="space-y-2">
+          <AssistForm id="pb-owner" action={saveOwnerAction} className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <InlineSelect help="pb.owner" name="ownerId" defaultValue={o?.userId ?? ""} options={[{ value: "", label: "지정 안 함" }, ...staff.map((u) => ({ value: u.id, label: u.name }))]} />
-            <p className="pt-1 text-xs text-[var(--muted)]">분석용 월 인건비(급여 아님) · 금액이 바뀌면 맨 아래 빈 줄에 적용 시작 달과 함께 적습니다</p>
-            {[...(o?.pay ?? []).map((p, i) => ({ k: String(i), p })), { k: "new", p: null }].map(({ k, p }) => (
-              <div key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <InlineMonth help="pb.ownerFrom" name={`from_${k}`} label={p ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={p?.from ?? ""} />
-                <InlineAmount help="pb.ownerPay" name={`amt_${k}`} label={p ? "월 금액" : "새 월 금액"} defaultValue={p?.amount} />
-              </div>
-            ))}
-            <SubmitButton>저장</SubmitButton>
+            <InlineMonth help="pb.ownerFrom" name="from" label="적용 시작 달" defaultValue={last?.from ?? ""} min={last?.from} />
+            <InlineAmount help="pb.ownerPay" name="amt" label="분석용 월 인건비" defaultValue={last?.amount} />
+            <SubmitButton small>저장</SubmitButton>
           </AssistForm>
         ) : (
           <p className="text-sm">
             {who ?? "지정 안 함"}
-            {o?.pay.length ? ` · ${o.pay.map((p) => `${p.from}부터 월 ${won(p.amount)}`).join(", ")}` : ""}
+            {last ? ` · ${last.from}부터 분석용 월 ${won(last.amount)}` : ""}
           </p>
+        )}
+        {showHist && pay.length > 0 && (
+          <ul className="mt-3 divide-y divide-[var(--line)] border-t border-[var(--line)] text-sm">
+            {pay
+              .map((p, i) => ({ p, i }))
+              .reverse()
+              .map(({ p, i }) => {
+                const next = pay[i + 1];
+                return (
+                  <li key={p.from} className="py-1.5">
+                    <div className="flex flex-wrap items-center gap-x-3">
+                      <span className="tabular-nums">{p.from} ~ {next ? `${next.from} 전` : "지금"}</span>
+                      <b className="tabular-nums">월 {won(p.amount)}</b>
+                      {!next && <span className="text-xs text-[var(--muted)]">마지막 적용(위 칸에서 고침)</span>}
+                    </div>
+                    {next && isOwnerRole && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-[var(--accent)]">이 줄 고치기(대표·까닭·비밀번호)</summary>
+                        <OwnerPastForm row={p} prev={pay[i - 1] ?? null} next={next} />
+                      </details>
+                    )}
+                  </li>
+                );
+              })}
+          </ul>
         )}
       </Card>
     </div>
