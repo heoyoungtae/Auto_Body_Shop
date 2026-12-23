@@ -18,7 +18,8 @@ import type { PolicyKey } from "@/modules/platform/policy";
 export type HelpTopic =
   /** std: 화면 제목에 붙던 양식·표준서 번호(대표 2026-12-12 "표준 ? 안으로 넣기") — 도움말 창 제목 아래에 보인다 */
   | { kind: "page"; id: PageHelpKey; std?: string }
-  | { kind: "panel"; id: PanelHelpKey }
+  /** fields: 패널 안 입력 칸 도움말을 패널 ? 안에 모아 보일 칸(Card fieldsInHelp 면 누를 때 패널 안 칸에서 저절로 모은다) */
+  | { kind: "panel"; id: PanelHelpKey; fields?: FieldHelpKey[] }
   | { kind: "field"; id: FieldHelpKey; label?: string }
   | { kind: "policy"; id: PolicyKey; title: string; note?: string }
   | { kind: "delegation"; id: DelegationTask; title: string }
@@ -107,13 +108,32 @@ export function HelpProvider({ children }: { children: ReactNode }) {
 }
 
 /** 제목·패널·칸 이름 옆에 붙이는 ? 단추 */
+/** 칸 ?를 빼고 패널 제목 ? 하나로 설명하는 패널(대표 2026-12-23 "패널제목에만 ?", "각 입력칸에 대한 도움말은 패널 ? 안에") */
+const FieldHelpOffCtx = createContext(false);
+export function FieldHelpOff({ children }: { children: ReactNode }) {
+  return <FieldHelpOffCtx.Provider value>{children}</FieldHelpOffCtx.Provider>;
+}
+export const useFieldHelpOff = () => useContext(FieldHelpOffCtx);
+
+/** 패널(section[data-panel-fields]) 안 입력 칸의 도움말 키를 화면 차례대로 모은다 */
+function panelFields(btn: HTMLElement): FieldHelpKey[] | undefined {
+  const sec = btn.closest("section[data-panel-fields]");
+  if (!sec) return undefined;
+  const keys: FieldHelpKey[] = [];
+  sec.querySelectorAll<HTMLElement>("[data-help]").forEach((el) => {
+    const k = el.dataset.help as FieldHelpKey;
+    if (k in FIELD_HELP && !keys.includes(k)) keys.push(k);
+  });
+  return keys;
+}
+
 export function HelpButton({ topic, name }: { topic: HelpTopic; name: string }) {
   const { show, current } = useContext(HelpCtx);
   const on = same(current, topic);
   return (
     <button
       type="button"
-      onClick={() => show(topic)}
+      onClick={(e) => show(topic.kind === "panel" && !topic.fields ? { ...topic, fields: panelFields(e.currentTarget) } : topic)}
       aria-pressed={on}
       aria-label={`${name} 도움말`}
       title={`${name} 도움말`}
@@ -243,6 +263,27 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
               </ul>
             </>
           )}
+          {topic.fields?.length ? (
+            <>
+              <H>입력 칸</H>
+              <dl className="space-y-2.5">
+                {topic.fields.map((k) => {
+                  const f = FIELD_HELP[k] as { label: string; hint?: string; example?: string; detail?: string; format?: { message: string } };
+                  return (
+                    <div key={k}>
+                      <dt className="font-semibold">{f.label}</dt>
+                      <dd className="space-y-1 text-[var(--fg)]">
+                        {f.hint && <p><StdText text={f.hint} /></p>}
+                        {f.detail && <p className="whitespace-pre-line text-[var(--muted)]"><StdText text={f.detail} /></p>}
+                        {f.example && <p className="text-xs text-[var(--muted)]">예: {f.example}</p>}
+                        {f.format && <p className="text-xs text-[var(--muted)]">형식: {f.format.message}</p>}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            </>
+          ) : null}
           <Terms ids={h.terms} onTerm={onTerm} />
         </>
       );

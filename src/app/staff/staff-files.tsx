@@ -22,7 +22,7 @@ export async function StaffFilesCard({ db, user, userId, licenses, leftOn }: { d
   const noCopy = licenses.filter((n) => !rows.some((r) => r.f.kind === "license" && r.f.licenseName === n));
   return (
     <div id="files">
-      <Card title={`직원 서류함 ${rows.length}건`} help={{ kind: "panel", id: "staff.files" }}>
+      <Card title={`직원 서류함 ${rows.length}건`} help={{ kind: "panel", id: "staff.files" }} fieldsInHelp>
         {purge && (
           <p className={`mb-2 rounded-md px-3 py-2 text-sm ${purge <= today ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--surface-2)]"}`}>
             퇴직 {leftOn} · 보존 기한 {purge}
@@ -77,6 +77,8 @@ export async function StaffFilesCard({ db, user, userId, licenses, leftOn }: { d
           <AssistForm id={`sf-add-${userId}`} action={staffFileAction} className="mt-2 space-y-3" guard={false}>
             <input type="hidden" name="userId" value={userId} />
             <input type="hidden" name="op" value="add" />
+            {/* 종류·이름 한 줄(대표 2026-12-23 정리정돈) */}
+            <div className="fld-flow">
             <ShowWhen
               field="kind"
               initial={noCopy.length ? "license" : "resume"}
@@ -85,8 +87,9 @@ export async function StaffFilesCard({ db, user, userId, licenses, leftOn }: { d
               <SelectField help="staff.fileKind" name="kind" required defaultValue={noCopy.length ? "license" : "resume"} options={Object.entries(STAFF_FILE_KINDS).map(([value, label]) => ({ value, label }))} />
             </ShowWhen>
             <TextField help="staff.fileTitle" name="title" />
+            </div>
             <EvidenceFiles help="staff.files" name="staffFiles" pickLabel="+ 사진·PDF 고르기" />
-            <p className="text-xs text-[var(--warn)]">주민등록번호가 보이는 사본은 뒷자리를 가리고 올려 주세요. 올린 파일은 암호화해 보관하고 대표·회계 담당과 본인만 봅니다.</p>
+            <p className="text-xs text-[var(--warn)]">주민등록번호가 보이는 사본은 뒷자리를 가리고 올려 주세요.</p>
             <SubmitButton variant="secondary">올리기</SubmitButton>
           </AssistForm>
         </details>
