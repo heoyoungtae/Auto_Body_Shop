@@ -645,23 +645,3 @@ export async function saveWorkHours(db: Db, actor: Actor, h: Pick<WorkHours, "st
   const cur = await loadPartsTask(db);
   await savePartsTask(db, actor, { parts: cur.parts, tasks: cur.tasks, minSamples: cur.minSamples, taskShare: cur.taskShare, claimAlertHours: cur.claimAlertHours, hours: { ...cur.hours, ...h } }, now);
 }
-
-
-/**
- * 일회성(대표 2026-12-19 공정 칸 새 규칙): 새 버전 뒤 한 번 모든 작업 지시서의 관제만·공통 구분을 새 규칙으로 다시 매기고,
- * 진행 중인 테크베이 차의 시작 전 칸을 맞춘다(시작·끝난 칸은 그대로). 미니PC 반영 확인 뒤 이 함수와 부르는 곳을 지운다.
- */
-const CELL_RULES_VER = "2026-12-19b";
-export async function cellRulesTick(db: Db, now = new Date()) {
-  const key = "work.cell_rules_ver";
-  const [r] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, key));
-  if ((r?.data as { ver?: string } | undefined)?.ver === CELL_RULES_VER) return 0;
-  const data = { ver: CELL_RULES_VER, at: now.toISOString() };
-  await db.insert(appConfig).values({ key, data, updatedBy: null }).onConflictDoUpdate({ target: appConfig.key, set: { data } });
-  const cfg = await loadPartsTask(db);
-  let n = 0;
-  for (const w of await db.select({ id: workOrder.id }).from(workOrder).where(eq(workOrder.mode, "parts"))) n += await refreshCellStats(db, w.id, cfg);
-  await realignCells(db, null, now);
-  await writeAudit(db, { actorId: null, action: "work.cell_rules", entityType: "work_order", entityId: null, after: { ver: CELL_RULES_VER, restat: n } });
-  return n;
-}
