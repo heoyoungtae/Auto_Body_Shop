@@ -103,6 +103,9 @@ export function contractCheckOpts(pol: Awaited<ReturnType<typeof loadPolicy>>) {
 export async function saveContract(db: Db, actor: Actor, userId: string, terms: ContractTerms, docId?: string, now = new Date()) {
   if (!canWriteDocs(actor)) throw new DocError("근로계약서는 대표·회계 담당이 씁니다");
   const name = await nameOf(db, userId);
+  // 사업주(대표 2026-12-23): 근로자가 아니어서 근로계약서를 쓰지 않는다
+  const { loadPeopleBasis } = await import("./people-basis-store");
+  if ((await loadPeopleBasis(db)).owner?.userId === userId) throw new DocError("사업주(대표)는 근로자가 아니어서 근로계약서를 쓰지 않습니다. 작업시간 분석용 금액은 설정 › 인사 기준 › 숫자 기준 › 사업주에서 적습니다");
   const t: ContractTerms = { ...terms, place: terms.place.trim(), duties: terms.duties.trim(), bonus: terms.bonus.trim(), extra: terms.extra.trim(), endOn: terms.contractType === "regular" ? "" : terms.endOn, allowances: terms.allowances.filter((a) => a.name.trim() || a.amount) };
   const r = await contractCheck(db, t);
   if (r.errors.length) throw new DocError(r.errors.join(" / "));

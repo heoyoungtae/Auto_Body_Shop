@@ -2,9 +2,9 @@
 // 작업 배정(공정별 필요 역량·자동 배정 대상·차례), 신입 온보딩 항목, 인사 평가·퇴직 점검 항목 이름, 인사 숫자 기준(정책값)을 보고 고친다.
 // 휴가 종류·역량 단계는 근태 계산·법령과 묶여 있어 보기만 한다.
 import Link from "@/app/_link";
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db/runtime";
-import { appUser, staffProfile } from "@/db/schema";
+import { appUser, staffDocument, staffProfile } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import { DEFAULT_POLICY, loadPolicy, type PolicyKey } from "@/modules/platform/policy";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -18,7 +18,7 @@ import { CheckGroup, NumberField, RadioRow, SelectField, TextField } from "../..
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveDeptsAction, saveNoOtPayAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
+import { resetPeopleAction, revertPeopleAction, saveAssignAction, saveDeptsAction, saveNoOtPayAction, saveOwnerAction, saveEvalAction, saveItemsAction, saveSkillBookAction } from "./actions";
 import { CRITERIA, EVAL_DEFAULTS, loadEvalOpts } from "@/modules/staff/work-eval";
 
 const TABS = [
@@ -94,6 +94,7 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
       {tab === "depts" && <DeptCard pb={pb} canEdit={canEdit} />}
       {tab === "numbers" && (
         <div className="space-y-4">
+          <OwnerCard pb={pb} canEdit={canEdit} />
           <NoOtPayCard pb={pb} canEdit={canEdit} />
           <NumbersCard canEdit={canEdit} />
         </div>
@@ -382,13 +383,66 @@ async function DeptCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) 
   );
 }
 
-/** 연장수당 없는 직원(임원, 대표 2026-12-21 "허준수와 정민섭은 임원으로 연장근무수당이 없으며 기본급에 포함") */
-async function NoOtPayCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
+/** 사업주 지정·분석용 월 인건비(대표 2026-12-23 "1~6번까지 제안대로 진행") */
+async function OwnerCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
   const staff = await (await getDb()).select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name);
+  const o = pb.owner;
+  const who = staff.find((u) => u.id === o?.userId)?.name;
+  const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  return (
+    <div className="max-w-3xl">
+      <Card title="사업주(대표)" help={{ kind: "panel", id: "set.pbOwner" }}>
+        {canEdit ? (
+          <AssistForm id="pb-owner" action={saveOwnerAction} className="space-y-2">
+            <SelectField help="pb.owner" name="ownerId" defaultValue={o?.userId ?? ""} options={[{ value: "", label: "지정 안 함" }, ...staff.map((u) => ({ value: u.id, label: u.name }))]} />
+            {(o?.pay ?? []).map((p, i) => (
+              <div key={p.from} className="grid gap-2 sm:grid-cols-2">
+                <TextField help="pb.ownerFrom" name={`from_${i}`} defaultValue={p.from} />
+                <NumberField help="pb.ownerPay" name={`amt_${i}`} defaultValue={p.amount} unit="원/월" />
+              </div>
+            ))}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <TextField help="pb.ownerFrom" name="from_new" />
+              <NumberField help="pb.ownerPay" name="amt_new" defaultValue={null} unit="원/월" />
+            </div>
+            <SubmitButton>저장</SubmitButton>
+          </AssistForm>
+        ) : (
+          <p className="text-sm">
+            {who ?? "지정 안 함"}
+            {o?.pay.length ? ` · ${o.pay.map((p) => `${p.from}부터 월 ${won(p.amount)}`).join(", ")}` : ""}
+          </p>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/** 연장수당 없는 직원(임원, 대표 2026-12-21). 대표 12-23 "추천대로": 사업주는 급여에서 빠지고 관리·감독자는 근로계약서로 정하므로, 목록이 비면 칸을 감추고 계약서의 관리·감독자만 보여 준다 */
+async function NoOtPayCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean }) {
+  const db = await getDb();
+  const staff = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.active, true)).orderBy(appUser.name);
   const picked = staff.filter((u) => pb.noOtPay.includes(u.id));
+  const docs = await db
+    .select({ u: staffDocument.userId, terms: staffDocument.terms })
+    .from(staffDocument)
+    .where(and(eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
+    .orderBy(desc(staffDocument.signedAt));
+  const latest = new Map<string, unknown>();
+  for (const r of docs) if (!latest.has(r.u)) latest.set(r.u, r.terms);
+  const sups = staff.filter((u) => (latest.get(u.id) as { supervisor?: unknown } | undefined)?.supervisor);
+  if (!pb.noOtPay.length)
+    return (
+      <div className="max-w-3xl">
+        <Card title="관리·감독자(근로계약서)" help={{ kind: "panel", id: "set.pbNoOt" }}>
+          <p className="text-sm">{sups.map((u) => u.name).join(", ") || "없음"}</p>
+        </Card>
+      </div>
+    );
   return (
     <div className="max-w-3xl">
       <Card title="연장수당 없는 직원(임원)" help={{ kind: "panel", id: "set.pbNoOt" }}>
+        {sups.length > 0 && <p className="mb-2 text-sm">근로계약서 관리·감독자: {sups.map((u) => u.name).join(", ")}</p>}
         {canEdit ? (
           <AssistForm id="pb-no-ot" action={saveNoOtPayAction} className="space-y-2">
             <CheckGroup help="pb.noOtPay" name="noOt" options={staff.map((u) => ({ value: u.id, label: u.name }))} defaultChecked={pb.noOtPay} />

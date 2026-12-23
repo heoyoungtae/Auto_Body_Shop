@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveDepts, saveNoOtPay, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
+import { isPeopleReset, loadPeopleBasis, resetPeopleBasis, revertPeopleBasis, saveAssignBasis, saveDepts, saveNoOtPay, saveOwner, saveItemTexts, saveSkillBook } from "@/modules/staff/people-basis-store";
 import { defaultPeopleBasis } from "@/modules/staff/people-basis";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -136,5 +136,29 @@ export async function saveNoOtPayAction(form: FormData) {
       return saveNoOtPay(db, user, form.getAll("noOt").map(String), names);
     },
     "저장했습니다. 급여대장 '다시 계산'부터 이 기준을 씁니다",
+  );
+}
+
+/** 사업주·분석용 월 인건비(대표 2026-12-23): 칸 ownerId, 이력 줄 from_i·amt_i(빈 줄은 버림), 새 줄 from_new·amt_new */
+export async function saveOwnerAction(form: FormData) {
+  const user = await requireUser();
+  await run(
+    "numbers",
+    async () => {
+      const db = await getDb();
+      const { appUser } = await import("@/db/schema");
+      const names = Object.fromEntries((await db.select({ id: appUser.id, name: appUser.name }).from(appUser)).map((u) => [u.id, u.name]));
+      const pay: { from: string; amount: number }[] = [];
+      for (const k of [...form.keys()].filter((k) => k.startsWith("from_"))) {
+        const i = k.slice(5);
+        const from = s(form, k).slice(0, 7);
+        const raw = s(form, `amt_${i}`).replace(/[^\d]/g, "");
+        if (!from && !raw) continue;
+        if (!from || !raw) throw new Error("적용 시작 달과 금액을 함께 적어 주세요");
+        pay.push({ from, amount: Number(raw) });
+      }
+      return saveOwner(db, user, { userId: s(form, "ownerId"), pay }, names);
+    },
+    "저장했습니다. 급여대장 '다시 계산'과 작업시간 분석부터 이 기준을 씁니다",
   );
 }

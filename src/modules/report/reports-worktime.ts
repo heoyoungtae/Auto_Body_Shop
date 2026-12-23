@@ -457,7 +457,7 @@ function dailyTable(d: Awaited<ReturnType<typeof dailyHelp>>, staffUm: Map<strin
 
 const monthEnd = (ym: string) => `${ym}-${String(new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate()).padStart(2, "0")}`;
 
-type LaborRow = { who: string; name: string; has: boolean; estimated: boolean; normMin: number; otMin: number; normWon: number; otWon: number; normCost: number; otCost: number };
+type LaborRow = { who: string; name: string; has: boolean; estimated: boolean; owner?: boolean; normMin: number; otMin: number; normWon: number; otWon: number; normCost: number; otCost: number };
 /**
  * 실제 인건비(대표 2026-12-20 "계약서 임금 + 연장근로시간(x1.5) + 4대 보험 회사 부담 + 퇴직금"): 그 달 사람마다
  * 급여대장(확정 전이면 계약서·근태로 어림)의 지급 총액 + 회사 몫(4대 보험 전액·퇴직금 1/12)을 그 달 작업 시간(작업자 기준, 겹침 한 번)에 나눠 싣는다.
@@ -496,6 +496,7 @@ async function laborCost(c: Ctx, ctx: Shared, xs: Step[], p: { from: string; to:
       if (!m) continue;
       r.has = true;
       r.estimated ||= m.estimated;
+      if (m.owner) r.owner = true;
       const monN = mn.get(k) ?? 0;
       const monO = mo.get(k) ?? 0;
       // 연장 수당이 있는데 연장 칸 시간이 없으면 그 몫도 정상 시간이 떠안는다
@@ -537,7 +538,7 @@ function costTable(l: Awaited<ReturnType<typeof laborCost>>): RTable {
     has ? per(r.otWon - r.otCost, r.otMin) : null,
   ];
   const rows: Row[] = l.rows.map((r) => {
-    const cells = line(`${r.name}${r.estimated ? " (어림)" : ""}`, r, r.has);
+    const cells = line(`${r.name}${r.owner ? " (대표·분석용)" : ""}${r.estimated ? " (어림)" : ""}`, r, r.has);
     const neg = [cells[5], cells[10]].some((v) => typeof v === "number" && v < 0);
     return { cells, tone: !r.has ? ("warn" as const) : neg ? ("danger" as const) : undefined };
   });

@@ -92,6 +92,8 @@ export const TX_CLASSES = {
   interest: { label: "이자", flow: "영업" },
   fee: { label: "은행 수수료", flow: "영업" },
   owner: { label: "대표 출자·인출", flow: "재무" },
+  owner_pension: { label: "대표 본인 국민연금", flow: "재무" },
+  owner_health: { label: "대표 본인 건강보험", flow: "영업" },
   refund: { label: "환불·반품 돈", flow: "영업" },
   asset: { label: "설비·차량 사고팖", flow: "투자" },
   other: { label: "기타(메모에 사유)", flow: "영업" },

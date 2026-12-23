@@ -27,6 +27,7 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import { bankAccountIssue } from "@/modules/purchase/rules";
 import { LEAVE_FORM } from "./attendance";
 import { isBusinessDay, weeklyOffOnly } from "@/modules/platform/business-days";
+import { ownerPayOf } from "./people-basis";
 import { loadPeopleBasis } from "./people-basis-store";
 import { actualDays, breaksForTerms, DEFAULT_SCHEDULE, scheduleFor } from "./punch";
 import { scheduledDay } from "@/modules/repair/parts-task";
@@ -138,7 +139,10 @@ export async function payrollTargets(db: Db, ym: string) {
     leftOn: string | null;
     terms: ContractTerms | null;
   }[] = [];
+  // 사업주(대표 2026-12-23): 근로자가 아니라 급여 대상에서 뺀다(분석용 인건비는 monthLaborCost에서 따로)
+  const ownerId = (await loadPeopleBasis(db)).owner?.userId;
   for (const u of users) {
+    if (u.id === ownerId) continue;
     const mine = contracts
       .filter((c) => c.userId === u.id)
       .map((c) => c.terms as unknown as ContractTerms)
@@ -363,7 +367,7 @@ export async function monthLaborCost(db: Db, ym: string) {
     slips = rows.map((x) => ({ userId: x.u, data: readSlip(x.d) }));
     estimated = false;
   } else slips = (await computeAll(db, ym, r ? await keptOf(db, r.id) : new Map())).slips;
-  const out = new Map<string, { cost: number; otCost: number; estimated: boolean }>();
+  const out = new Map<string, { cost: number; otCost: number; estimated: boolean; owner?: boolean }>();
   for (const { userId, data: d } of slips) {
     const inKind = d.deducts.filter((x) => x.code === "inkind").reduce((a, x) => a + x.amount, 0);
     const paid = d.gross - inKind;
@@ -371,6 +375,10 @@ export async function monthLaborCost(db: Db, ym: string) {
     const ot = d.pays.filter((x) => ["ot", "hol", "night", "fixot"].includes(x.code)).reduce((a, x) => a + x.amount, 0);
     out.set(userId, { cost, otCost: paid > 0 ? (ot * cost) / paid : 0, estimated });
   }
+  // 사업주 분석용 월 인건비(설정 › 인사 기준 › 사업주, 급여 아님). 연장 몫 없음
+  const o = (await loadPeopleBasis(db)).owner;
+  const ownerWon = ownerPayOf(o, ym);
+  if (o && ownerWon != null && !out.has(o.userId)) out.set(o.userId, { cost: ownerWon, otCost: 0, estimated: false, owner: true });
   return out;
 }
 

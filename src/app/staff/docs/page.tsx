@@ -3,6 +3,7 @@ import { getDb } from "@/db/runtime";
 import { seoulDate } from "@/modules/platform/time";
 import { DOC_KINDS, DOC_STATUS, type DocKind } from "@/modules/staff/contract-rules";
 import { canWriteDocs, listDocuments } from "@/modules/staff/documents";
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { requireUser } from "../../_lib/session";
 import { Badge, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
 
@@ -13,7 +14,10 @@ export default async function StaffDocsPage({ searchParams }: { searchParams: Pr
   const db = await getDb();
   const rows = await listDocuments(db, user);
   const staff = canWriteDocs(user);
-  const todo = (r: (typeof rows)[number]) => r.d.status === "draft" || r.d.status === "ready" || (r.d.kind === "contract" && r.d.status === "signed" && !r.d.deliveredAt);
+  // 사업주(대표 2026-12-23): 근로계약서는 '사업주라 급여에 쓰지 않음'(교부 할 일 아님)
+  const ownerId = (await loadPeopleBasis(db)).owner?.userId;
+  const ownerDoc = (r: (typeof rows)[number]) => r.d.kind === "contract" && r.d.userId === ownerId;
+  const todo = (r: (typeof rows)[number]) => !ownerDoc(r) && (r.d.status === "draft" || r.d.status === "ready" || (r.d.kind === "contract" && r.d.status === "signed" && !r.d.deliveredAt));
   const sorted = [...rows.filter(todo), ...rows.filter((r) => !todo(r))];
   return (
     <>
@@ -38,7 +42,9 @@ export default async function StaffDocsPage({ searchParams }: { searchParams: Pr
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
-                  {sorted.map(({ d, name }) => (
+                  {sorted.map(({ d, name }) => {
+                    const own = d.kind === "contract" && d.userId === ownerId;
+                    return (
                     <tr key={d.id}>
                       <td className="py-2 pr-3 whitespace-nowrap">
                         <Link href={`/staff/docs/${d.id}`} className="font-semibold text-[var(--accent)]">
@@ -51,9 +57,10 @@ export default async function StaffDocsPage({ searchParams }: { searchParams: Pr
                         <Badge tone={d.status === "signed" ? "ok" : d.status === "cancelled" ? "neutral" : "warn"}>{DOC_STATUS[d.status as keyof typeof DOC_STATUS]}</Badge>
                       </td>
                       <td className="pr-3 whitespace-nowrap">{d.signedAt ? seoulDate(d.signedAt) : "—"}</td>
-                      <td className="whitespace-nowrap">{d.kind !== "contract" ? "—" : d.deliveredAt ? seoulDate(d.deliveredAt) : d.status === "signed" ? <Badge tone="warn">교부 필요</Badge> : "—"}</td>
+                      <td className="whitespace-nowrap">{own ? <Badge tone="neutral">사업주라 급여에 쓰지 않음</Badge> : d.kind !== "contract" ? "—" : d.deliveredAt ? seoulDate(d.deliveredAt) : d.status === "signed" ? <Badge tone="warn">교부 필요</Badge> : "—"}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

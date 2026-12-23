@@ -530,7 +530,8 @@ export async function agentReport(
   // 공장장 이름으로 올라가 대표 승인을 기다리는 연장 취소 문서 전결로 끝내기(대표 2026-12-23)
   // 지난 토요일 연장(지시·신청) 지우기(대표 2026-12-21 "토요일 근무는 기본급 포함", 소급): 새 버전 뒤 한 번
   // 연장수당 없는 직원(임원) 처음 값(대표 2026-12-21 허준수·정민섭): 아직 고른 적이 없을 때 한 번
-  void import("@/modules/staff/people-basis-store").then((m) => m.seedNoOtPayTick(db, now)).catch(() => {});
+  // 사업주(대표 2026-12-23): 처음 한 번 정민섭·계약서 월 임금으로 채우고, 사업주·계약서 관리·감독자는 연장수당 없는 직원 목록에서 뺌
+  void import("@/modules/staff/people-basis-store").then((m) => m.seedNoOtPayTick(db, now).then(() => m.seedOwnerTick(db, now))).catch(() => {});
   void import("@/modules/staff/attendance").then((m) => m.approveWaitingOrders(db, now).then(() => m.satOtRetroTick(db, now)).then(() => m.overtimeCancelDirectTick(db, now))).catch(() => {});
   // 차체 탈거·장착 자동(대표 2026-12-22): 관제 따라가기 등 다른 길로 바뀐 칸도 1분 안에 차체 칸을 다시 정함
   void import("@/modules/repair/body-auto-store").then((m) => m.bodyAutoTick(db, now)).catch(() => {});

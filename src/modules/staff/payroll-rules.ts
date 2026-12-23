@@ -380,7 +380,9 @@ export function computeSlip(input: {
   noOtPay?: boolean;
 }): SlipData {
   const { terms: t, pol, att } = input;
-  const exec = !!input.noOtPay;
+  /** 계약서의 관리·감독자(제63조 4호): 연장·휴일 수당 없음, 야간 가산은 줌 */
+  const sup = !!input.terms.supervisor;
+  const exec = !!input.noOtPay || sup;
   const otAsBase = !!pol.fixedOtAsBase;
   const n = contractNumbers(t, { otAsBase });
   const m = monthRange(input.ym);
@@ -506,7 +508,9 @@ export function computeSlip(input: {
       code: "ot",
       name: "연장근로수당",
       amount: 0,
-      calc: `임원: 연장 ${att.overtime}시간은 기본급에 포함(설정 › 인사 기준 › 숫자 기준 '연장수당 없는 직원')`,
+      calc: sup
+        ? `관리·감독자(근로계약서, 근로기준법 제63조 4호): 연장 ${att.overtime}시간은 수당 없음`
+        : `임원: 연장 ${att.overtime}시간은 기본급에 포함(설정 › 인사 기준 › 숫자 기준 '연장수당 없는 직원')`,
     });
   else if (att.overtime)
     pays.push({
@@ -515,7 +519,9 @@ export function computeSlip(input: {
       amount: otLegal,
       calc: otCalc,
     });
-  if (att.holiday || att.holidayOver8) {
+  if ((att.holiday || att.holidayOver8) && sup)
+    pays.push({ code: "hol", name: "휴일근로수당", amount: 0, calc: `관리·감독자(근로기준법 제63조 4호): 휴일 ${att.holiday + att.holidayOver8}시간은 수당 없음` });
+  else if (att.holiday || att.holidayOver8) {
     const h = att.holiday * mult + att.holidayOver8 * (pol.legal5 ? 2 : 1);
     pays.push({
       code: "hol",
@@ -524,7 +530,7 @@ export function computeSlip(input: {
       calc: `통상시급 ${won(hourly)} × (${att.holiday}시간 × ${mult}${att.holidayOver8 ? ` + 8시간 넘은 ${att.holidayOver8}시간 × ${pol.legal5 ? 2 : 1}` : ""})`,
     });
   }
-  if (att.night && pol.legal5 && !exec)
+  if (att.night && pol.legal5 && (!exec || sup))
     pays.push({
       code: "night",
       name: "야간근로 가산",
