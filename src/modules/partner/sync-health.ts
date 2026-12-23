@@ -2,7 +2,7 @@
 // 상품화 앱과 관제를 한 번씩 읽어 로그인·목록·상세 모양을 확인하고 초록(정상)·노랑(살펴볼 것)·빨강(멈춤)으로 보인다.
 // 매일 정한 시각(영업일)에 저절로 하고, 초록이 아니면 대표에게 알린다. 설정 › 테크베이 › 연결에서 '지금 점검'도 할 수 있다.
 // 읽기만 한다(상품화 앱·관제에 아무것도 보내지 않음).
-import { eq, inArray, like, sql } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, workReport } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
@@ -97,18 +97,18 @@ async function checkRsc(db: Db, f?: typeof fetch): Promise<HealthRow[]> {
 }
 
 /**
- * 보내기 쪽(점검 ⑥, 우리 앱 기록만 읽음): 멈춘 결과보고서, 상품화 완료 뒤라 못 간 것(미전송), 관제 보내기 멈춘 작업자, 오래 기다리는 맡긴 최종 검사
+ * 보내기 쪽(점검 ⑥, 우리 앱 기록만 읽음): 멈춘 결과보고서, 관제 보내기 멈춘 작업자, 오래 기다리는 맡긴 최종 검사.
+ * 연결 점검은 지금 상태만(대표 2026-12-23 "이력으로만 남기고 연결점검은 현재상태"): 상품화 완료 뒤라 못 간 것(spState late)은
+ * 이미 끝난 일이라 넣지 않는다. 그 일은 결과보고서 '미전송' 표시·감사 기록(work.report_sp_late)·그때 알림으로 남는다
  */
 async function checkSend(db: Db, now: Date): Promise<HealthRow> {
-  const reps = await db.select({ st: workReport.spState }).from(workReport).where(inArray(workReport.spState, ["failed", "late"]));
-  const failed = reps.filter((r) => r.st === "failed").length;
-  const late = reps.filter((r) => r.st === "late").length;
+  const failed = (await db.select({ st: workReport.spState }).from(workReport).where(eq(workReport.spState, "failed"))).length;
   const [tab] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, "work.tablet.rsc"));
   const stopped = Object.keys(((tab?.data ?? {}) as { stopped?: Record<string, string> }).stopped ?? {}).length;
   const qc = await db.select({ data: appConfig.data }).from(appConfig).where(like(appConfig.key, "qc.pending:%"));
   const hours = (await followOpts(db)).fallbackHours;
   const waiting = qc.filter((q) => now.getTime() - Date.parse(String((q.data as { at?: string })?.at ?? "")) > hours * 3600_000).length;
-  const bits = [failed ? `상품화 앱 보내기 멈춘 결과보고서 ${failed}건('다시 보내기')` : "", late ? `상품화 완료 뒤라 못 간 것 있는 차 ${late}대(미전송 표시)` : "", stopped ? `관제 보내기 멈춘 작업자 ${stopped}명(본인이 내 계정에서 관제 계정 다시 저장)` : "", waiting ? `${hours}시간 넘게 기다리는 맡긴 최종 검사 ${waiting}건` : ""].filter(Boolean);
+  const bits = [failed ? `상품화 앱 보내기 멈춘 결과보고서 ${failed}건('다시 보내기')` : "", stopped ? `관제 보내기 멈춘 작업자 ${stopped}명(본인이 내 계정에서 관제 계정 다시 저장)` : "", waiting ? `${hours}시간 넘게 기다리는 맡긴 최종 검사 ${waiting}건` : ""].filter(Boolean);
   return bits.length ? { name: "보내기", level: "warn", msg: bits.join(" · ") } : { name: "보내기", level: "ok", msg: "멈춘 보내기 없음" };
 }
 
