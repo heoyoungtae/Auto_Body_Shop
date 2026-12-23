@@ -2,6 +2,7 @@
 // 역량 표 칸 눌러 고치기(대표 2026-12-06 "제안대로 진행").
 // 칸을 누르면 작은 창: 단계 단추(없음·1~4) → 미치는 영향이 바로 보이고, 근거는 관제 실적·지난 근거를 눌러 채우고, 날짜는 오늘. Enter로 저장.
 // '여러 칸 고르기'로 여러 칸을 같은 단계·근거로 한 번에. 공장장 평가(대표 확인 대기)는 점선 칸, 대표가 그 칸에서 확인·되돌리기.
+import { appPick } from "@/app/_pick-props";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { levelImpact } from "@/modules/staff/competency-impact";
 import { assessCellsAction, confirmAction } from "../actions";
@@ -352,7 +353,7 @@ export function CompetencyGrid({
                 </div>
               )}
               <div className="flex items-center gap-1.5">
-                <input type="date" data-assist="group" name="assessedOn" value={on} max={today} onChange={(e) => setOn(e.target.value)} aria-label="평가일" className="h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm" />
+                <input {...appPick("date")} data-assist="group" name="assessedOn" value={on} max={today} onChange={(e) => setOn(e.target.value)} aria-label="평가일" className="h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm" />
                 {on !== today && (
                   <button type="button" onClick={() => setOn(today)} className="text-xs text-[var(--accent)]">
                     오늘

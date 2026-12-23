@@ -2,6 +2,7 @@
 // 입력도우미 부품. 모든 입력 칸은 이 부품으로 만들고 help 키(src/modules/help/fields.ts)를 꼭 넘긴다.
 // 칸마다: 이름·필수 표시, ? 자세히, 한 줄 안내·예시, 한글 오류 안내, 불러온 값의 출처 표시.
 // 값은 브라우저 폼이 그대로 보낸다(제어하지 않음). 그래야 서버 오류로 돌아왔을 때 _assist.tsx 가 값을 되살릴 수 있다.
+import { appPick, PICK_KINDS, pickText, type PickKind } from "./_pick-props";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { FIELD_HELP, type FieldHelpKey } from "@/modules/help/fields";
 import { HelpButton, useFieldHelpOff } from "./_help-drawer";
@@ -140,6 +141,8 @@ export function TextField({
   const v = useKoValidity(label ?? h.label, fmt?.message);
   // 칸 성격(폭·키패드·형식)은 help 키로 정한다. 화면에서 직접 준 속성이 이긴다
   const t = fieldTraits(help, h, rest.type);
+  // 날짜·달·시각 칸은 앱 자체 칸(대표 2026-12-24 "모든 화면의 날짜 칸은 앱 것으로 사용한다")
+  const pick = rest.type && PICK_KINDS.has(rest.type) ? appPick(rest.type as PickKind) : null;
   const prev = useRef(String(rest.defaultValue ?? rest.value ?? ""));
   const suggestOpts = (suggestions ?? []).map((s) => ({ value: s.value, meta: s.label && s.label !== s.value ? [s.label] : [] }));
   return (
@@ -150,12 +153,13 @@ export function TextField({
         name={name}
         required={required}
         {...t.attrs}
-        placeholder={"example" in h ? h.example : undefined}
-        pattern={fmt?.pattern}
-        maxLength={"maxLength" in h ? h.maxLength : undefined}
+        placeholder={"example" in h ? h.example : pick?.placeholder}
+        pattern={pick?.pattern ?? fmt?.pattern}
+        maxLength={pick?.maxLength ?? ("maxLength" in h ? h.maxLength : undefined)}
         aria-invalid={!!v.error}
         aria-describedby={`${id}-msg`}
         {...rest}
+        {...(pick ? { type: pick.type, "data-pick": pick["data-pick"], inputMode: pick.inputMode, autoComplete: pick.autoComplete, title: rest.title ?? pick.title, ...(rest.defaultValue !== undefined ? { defaultValue: pickText(pick["data-pick"], rest.defaultValue as string) } : {}) } : {})}
         onInvalid={v.onInvalid}
         onInput={(e) => {
           const el = e.currentTarget;
@@ -421,7 +425,7 @@ export function DateField({ help, name, label, required, from, defaultValue, min
       <input
         ref={ref}
         id={id}
-        type="date"
+        {...appPick("date")}
         name={name}
         required={required}
         defaultValue={defaultValue}
@@ -441,7 +445,7 @@ export function DateField({ help, name, label, required, from, defaultValue, min
         className={`h-11 ${inputBox}`}
       />
       {inlineDay && /^\d{4}-\d{2}-\d{2}$/.test(val) && (
-        <span aria-hidden className="pointer-events-none absolute inset-y-0 right-10 flex items-center text-base">
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base">
           ({"일월화수목금토"[new Date(`${val}T00:00:00Z`).getUTCDay()]})
         </span>
       )}
@@ -466,9 +470,9 @@ export function DateRangeField({ help, fromName, toName, from, to }: { help: Fie
   return (
     <Shell fit id={id} helpKey={help}>
       <span className="flex items-center gap-1">
-        <input id={id} type="date" name={fromName} defaultValue={from} aria-label={`${h.label} 시작일`} style={{ width: "8.8em" }} className={`h-11 ${inputBox}`} />
+        <input id={id} {...appPick("date")} name={fromName} defaultValue={from} aria-label={`${h.label} 시작일`} style={{ width: "8.8em" }} className={`h-11 ${inputBox}`} />
         <span className="text-[var(--muted)]">~</span>
-        <input type="date" name={toName} defaultValue={to} aria-label={`${h.label} 끝일`} style={{ width: "8.8em" }} className={`h-11 ${inputBox}`} />
+        <input {...appPick("date")} name={toName} defaultValue={to} aria-label={`${h.label} 끝일`} style={{ width: "8.8em" }} className={`h-11 ${inputBox}`} />
       </span>
     </Shell>
   );
@@ -1261,19 +1265,18 @@ export function InlineDate({ help, name, label, defaultValue, max, src, required
         <input
           ref={ref}
           id={id}
-          type="date"
+          {...appPick("date")}
           name={name}
           required={required}
           defaultValue={defaultValue}
           max={max}
-          title={"hint" in h ? h.hint : undefined}
           onInput={(e) => setVal(e.currentTarget.value)}
           onChange={(e) => setVal(e.currentTarget.value)}
           style={{ width: day ? "11.5em" : "9.5em" }}
           className={big ? bigBox : `h-9 ${inlineBox}`}
         />
         {day && (
-          <span aria-hidden className="pointer-events-none absolute inset-y-0 right-9 flex items-center text-sm">
+          <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm">
             ({day})
           </span>
         )}
@@ -1336,18 +1339,12 @@ export function InlineMonth({ help, name, label, required, defaultValue, labelCl
       <input
         id={id}
         name={name}
-        type="text"
-        data-pick="month"
-        inputMode="numeric"
-        autoComplete="off"
-        maxLength={7}
-        pattern="\d{4}-(0[1-9]|1[0-2])"
+        {...appPick("month")}
         placeholder={"example" in h ? h.example : "2026-12"}
         required={required}
         defaultValue={defaultValue}
         min={min}
         max={max}
-        title={"hint" in h ? h.hint : "2026-12처럼"}
         onChange={(e) => onValue?.(e.currentTarget.value)}
         className={`h-9 w-[6.5rem] cursor-pointer tabular-nums ${inlineBox}`}
       />

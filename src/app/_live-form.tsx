@@ -37,11 +37,11 @@ export function LiveForm({ className, children }: { className?: string; children
       onChange={(e) => {
         const t = e.target as HTMLElement;
         if (t.tagName === "SELECT") go();
-        else if ((t as HTMLInputElement).type === "date") later(500);
+        else if ((t as HTMLInputElement).type === "date" || (t as HTMLInputElement).dataset.pick === "date") later(500);
       }}
       onInput={(e) => {
         const t = e.target as HTMLInputElement;
-        if (t.tagName === "INPUT" && t.type !== "date" && t.type !== "hidden") later(300);
+        if (t.tagName === "INPUT" && t.type !== "date" && t.dataset.pick !== "date" && t.type !== "hidden") later(300);
       }}
     >
       {children}

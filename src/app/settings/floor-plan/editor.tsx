@@ -2,6 +2,7 @@
 // 배치도 고치기(공장장·대표): 바둑판(가로 64칸) 위에서 구역을 끌어 옮기고 오른쪽 아래 모서리로 크기를 맞춘다.
 // 구역을 누르면 오른쪽에서 이름·쓰임·바탕색·관제 위치 이름·작업장·우리 차 놓음·머묾 기준·비면 알림을 고친다.
 // 저장은 한 번에(구역 전체를 JSON 으로 보냄). 값 검사는 서버(cleanPlan)가 다시 한다.
+import { appPick } from "@/app/_pick-props";
 import { askConfirm } from "../../_confirm";
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { SuggestInput } from "../../_suggest";
@@ -265,8 +266,8 @@ export function PlanEditor({
           <F help="fp.alertTime">
             {(id) => (
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1">
-                <input id={id} data-assist="group" className={input} type="time" value={plan.alert.from} onChange={(e) => setAlert({ from: e.target.value })} />~
-                <input data-assist="group" aria-label="끝 시각" className={input} type="time" value={plan.alert.to} onChange={(e) => setAlert({ to: e.target.value })} />
+                <input id={id} data-assist="group" className={input} {...appPick("time")} value={plan.alert.from} onChange={(e) => setAlert({ from: e.target.value })} />~
+                <input data-assist="group" aria-label="끝 시각" className={input} {...appPick("time")} value={plan.alert.to} onChange={(e) => setAlert({ to: e.target.value })} />
               </div>
             )}
           </F>
