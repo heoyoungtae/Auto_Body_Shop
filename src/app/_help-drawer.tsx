@@ -195,7 +195,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
                 {h.faq.map((f) => (
                   <div key={f.q}>
                     <dt className="font-medium">Q. {f.q}</dt>
-                    <dd className="text-[var(--muted)]">A. {f.a}</dd>
+                    <dd className="text-[var(--muted)]">A. <StdText text={f.a} /></dd>
                   </div>
                 ))}
               </dl>
@@ -323,7 +323,7 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
           )}
           {h.note && <p className="mt-2">{h.note}</p>}
           <H>법적 근거</H>
-          <p>{h.basis}</p>
+          <p><StdText text={h.basis} /></p>
           <p className="mt-3 text-xs text-[var(--muted)]">한도 금액은 정책값(설정 › 정책값 › 세무 한도)에서 옵니다. 세무사 검토 전 내용입니다.</p>
         </>
       );

@@ -115,6 +115,7 @@ export const RULES: RuleEntry[] = [
   // 법정
   { k: "legal", g: "legal", name: "세율·4대보험·최저임금·법정 서식·보존 기간", state: "view", where: "법령을 따름(보기만 화면은 7묶음)", note: "법령이 정한 값이라 공업사가 바꾸지 않습니다. 최저임금·공휴일은 앱이 스스로 갱신합니다." },
   { k: "legalNums", g: "legal", name: "현금영수증 의무 10만 원·간이영수증 3만 원·부가세 10%·성실신고 5억·주 연장근로 12시간·퇴직 정산 14일·취업규칙 10명·퇴직자 서류 3년", state: "view", where: "설정 › 법정 값·시스템 한도", href: "/settings/fixed-values", note: "법이 정한 값이라 보기만 합니다." },
+  { k: "lawRefs", g: "legal", name: "앱 글 속 법령 근거와 그 조문(법 개정 때 조문 자동 갱신·신구조문대비표 알림), 계산 숫자는 새 값 후보로 대표 적용", state: "view", where: "설정 › 법령 근거", href: "/settings/laws", note: "조문은 법제처에서 매일 받습니다. 앱 글은 개정 확인 뒤 고칩니다." },
   { k: "limits", g: "common", name: "시스템 한도(사진·파일 크기, 한 쪽 줄 수, 문자 길이, 이력 보관 개수)", state: "view", where: "설정 › 법정 값·시스템 한도", href: "/settings/fixed-values", note: "업무 기준이 아니라 서버를 지키는 한도입니다. 보기만 합니다." },
 ];
 

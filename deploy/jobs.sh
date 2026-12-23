@@ -12,6 +12,8 @@ while true; do
   [ "$hm" = "1700" ] && call digest_eve
   # 바이러스 검사(백신이 있는 미니 PC 만, 없으면 아무것도 안 함). 21:30 자동 올리기와 겹치지 않게 새벽
   [ "$hm" = "0300" ] && call virus_scan
+  # 법령 개정 확인·근거 조문 받기(법제처). 못 돌았으면 07:00 daily 가 한 번 더 한다
+  [ "$hm" = "0430" ] && call law_watch
   s=$(date +%S | sed 's/^0//')
   sleep $((60 - s))
 done

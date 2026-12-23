@@ -95,9 +95,10 @@ describe("법령 개정 알림", () => {
     expect((await checkLaws(db, d1, { f: fakeFetch(() => "20251223") })).status).toBe("nokey");
     await expect(saveLawKey(db, acct(), "myshop")).rejects.toThrow(/대표/);
     await saveLawKey(db, owner(), "myshop");
-    expect((await checkLaws(db, new Date("2026-12-02T03:00:00Z"), { f: fakeFetch(() => "20251223") })).status).toBe("skipped");
     const first = await checkLaws(db, d1, { f: fakeFetch(() => "20251223") });
     expect(first).toMatchObject({ status: "done", changed: [] });
+    // 매일 한 번: 같은 날 다시 부르면 건너뛴다('지금 확인'은 force)
+    expect((await checkLaws(db, new Date("2026-12-01T05:00:00Z"), { f: fakeFetch(() => "20251223") })).status).toBe("skipped");
     expect(await lawTodos(db, acct())).toEqual([]);
     const next = await checkLaws(db, new Date("2027-01-01T00:00:00Z"), {
       f: fakeFetch((n) => (n === "소득세법 시행령" ? "20261231" : "20251223")),

@@ -338,3 +338,44 @@ export const faceTry = pgTable(
   },
   (t) => [index("face_try_user_at_idx").on(t.userId, t.at)],
 );
+
+/**
+ * 법령 판(대표 2026-12-23 "법령도 자동 갱신, 신구대조표가 있으면 알림"). 법제처에서 받은 법령 한 판(법령일련번호 MST)마다 한 줄.
+ * first = 처음 받은 기준 판(알리지 않음). changedJos = 앱 근거 조 중 앞 판과 글이 달라진 조. oldNew = 신구조문대비표(없으면 exists false).
+ */
+export const lawVersion = pgTable(
+  "law_version",
+  {
+    id: id(),
+    law: text("law").notNull(),
+    mst: text("mst").notNull(),
+    promulgated: text("promulgated").notNull().default(""),
+    effective: text("effective").notNull().default(""),
+    /** 제개정 구분(일부개정·타법개정 등) */
+    kind: text("kind").notNull().default(""),
+    /** 개정 이유·주요 내용(앞부분) */
+    reason: text("reason").notNull().default(""),
+    oldNew: jsonb("old_new"),
+    changedJos: jsonb("changed_jos").notNull().default([]),
+    first: boolean("first").notNull().default(false),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    ackedBy: uuid("acked_by").references(() => appUser.id),
+    ackedAt: timestamp("acked_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("law_version_uq").on(t.law, t.mst)],
+);
+
+/** 법령 판의 조문(앱 근거로 쓰는 조만). body = 조문 제목·내용·항·호·목을 줄로 이은 글 */
+export const lawArticle = pgTable(
+  "law_article",
+  {
+    id: id(),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => lawVersion.id, { onDelete: "cascade" }),
+    jo: text("jo").notNull(),
+    title: text("title").notNull().default(""),
+    body: text("body").notNull(),
+  },
+  (t) => [uniqueIndex("law_article_uq").on(t.versionId, t.jo)],
+);
