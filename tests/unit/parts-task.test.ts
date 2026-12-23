@@ -407,3 +407,17 @@ describe("도장 없는 판금(대표 2026-12-24 88라6343 포터 리어램프 �
     expect(cells([line("x", "조수석 앞도어 판금", "sheet", "SHT-door", 60, "r_f_door")])).toEqual(["차체:putty", "차체:sheet"]);
   });
 });
+
+describe("떼는 작은 부품마다 파츠 하나(대표 2026-12-24 내캐치 세 짝)", () => {
+  it("관제에 없는 같은 이름 우리 파츠는 부위 번호마다 따로, 도장 줄은 같은 번호 파츠로", () => {
+    const mk = (s: string, part: string, i: number) => [
+      { ...line(`p${i}`, `${s}(내캐치) 도장`, "spot", "PNT-molding", 60, `${part}:catch`), damageId: `D${i}` },
+      { ...line(`d${i}`, `${s}(내캐치) 탈부착`, "detach", "RI-handle", 20, `${part}:catch`), damageId: `D${i}` },
+    ];
+    const cs = planCells([...mk("조수석 앞도어", "r_f_door", 1), ...mk("운전석 앞도어", "l_f_door", 2), ...mk("조수석 뒷도어", "r_r_door", 3)], DEFAULT_PARTS_TASK);
+    const paint = cs.filter((c) => c.part === "도어캐치" && c.process === "paint");
+    expect(paint.map((c) => c.lineIds)).toEqual([["p1"], ["p2"], ["p3"]]);
+    expect(cs.filter((c) => c.part === "도어캐치" && c.process === "detach").length).toBe(3);
+    expect(cs.filter((c) => c.part === "차체").map((c) => c.process).sort()).toEqual(["assemble", "detach"]);
+  });
+});

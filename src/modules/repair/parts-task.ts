@@ -398,14 +398,18 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     if (exOwn) g = exOwn;
     else if (rp && !exBody && !(bodyOnly && detachLike(kind) && cfg.ownParts !== false)) g = groupOf(rp.id);
     else {
-      const same = groups.filter((x) => sameName(x.name, name) && !(exBody && x.rscPart != null && sameName(x.name, "기타 부품")));
-      if (same.length) g = same[0];
+      // 우리 파츠는 이름이 아니라 부위 번호로 찾는다: 범퍼는 이름 하나로, 작은 부품은 같은 부위 번호끼리 한 파츠.
+      // 같은 이름 찾기는 관제 파츠에만 쓴다(대표 2026-12-24 "떼는 부품이 3개면 파츠도 3개" 내캐치 세 짝이 도어캐치 하나로 합쳐지던 것)
+      const key = `${name}|${name === "앞범퍼" || name === "뒷범퍼" ? "" : (l.damageId ?? l.id)}`;
+      const same = groups.filter((x) => x.rscPart != null && sameName(x.name, name) && !(exBody && sameName(x.name, "기타 부품")));
+      const mine = ownKey.get(key);
+      if (mine) g = mine;
+      else if (same.length) g = same[0];
       else if (!detachLike(kind) || sameName(name, BODY_PART)) g = body();
       else {
-        // 우리 파츠: 범퍼는 이름 하나로, 작은 부품은 같은 부위 번호끼리 한 파츠
-        const key = `${name}|${name === "앞범퍼" || name === "뒷범퍼" ? "" : (l.damageId ?? l.id)}`;
-        g = ownKey.get(key) ?? { name, rscPart: null, lines: [] };
-        if (!ownKey.has(key)) { ownKey.set(key, g); groups.push(g); }
+        g = { name, rscPart: null, lines: [] };
+        ownKey.set(key, g);
+        groups.push(g);
       }
     }
     if (kind === "etc") etc.push([g, l]);
