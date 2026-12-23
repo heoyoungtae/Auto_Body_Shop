@@ -37,11 +37,29 @@ g reset -q --hard "$new"
 if [ "$cur" != "$new" ] && docker image inspect auto-body-shop-app:latest >/dev/null 2>&1; then
   docker image tag auto-body-shop-app:latest "auto-body-shop-app:v-${cur:0:7}"
 fi
-if ! docker compose build -q app; then
-  log "새 버전 만들기 실패: 이전 버전(${cur:0:7})을 그대로 씀"
+# 만들기 실패(대표 2026-12-23): 까닭을 골라 $STATE/build-fail.json 에 남긴다. agent.sh 가 앱에 보내 오류 기록·설정 › 서버에 뜨고,
+# 인터넷·메모리(일시적)면 10분 뒤 한 번 더, 그 밖이거나 두 번째면 더 새 버전이 나올 때까지 그 버전은 올리지 않는다
+bstate="$(getent passwd "$OWNER" | cut -d: -f6)/.server-agent"; mkdir -p "$bstate"
+bout=$(mktemp)
+if ! docker compose build -q app > "$bout" 2>&1; then
+  btail=$(grep -v '^\s*$' "$bout" | tail -n 30 | cut -c1-300)
+  if grep -qiE 'no space left on device' "$bout"; then bkind=disk
+  elif grep -qiE 'exit code: 137|signal: killed|\bKilled\b|out of memory|heap limit|ENOMEM|cannot allocate memory' "$bout"; then bkind=mem
+  elif grep -qiE 'ETIMEDOUT|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ENOTFOUND|ENETUNREACH|socket hang up|TLS handshake timeout|i/o timeout|unexpected EOF|temporary failure in name resolution|failed to resolve source metadata|failed to do request|DeadlineExceeded|connection reset|429 Too Many|50[234] (Bad Gateway|Service Unavailable|Gateway Time)|fetch failed|network (error|timeout)' "$bout"; then bkind=net
+  else bkind=code; fi
+  bprev=$(jq -r --arg v "${new:0:7}" 'if .ver == $v then .count else 0 end' "$bstate/build-fail.json" 2>/dev/null || echo 0)
+  [[ "$bprev" =~ ^[0-9]+$ ]] || bprev=0
+  printf '%s\n' "$btail" | jq -Rsc --arg v "${new:0:7}" --arg at "$(date -u +%FT%TZ)" --arg k "$bkind" --argjson n $((bprev + 1)) \
+    '{ver:$v, at:$at, kind:$k, count:$n, tail:(split("\n") | map(select(length > 0)))}' > "$bstate/build-fail.json.tmp" && mv -f "$bstate/build-fail.json.tmp" "$bstate/build-fail.json"
+  chown "$OWNER" "$bstate/build-fail.json" 2>/dev/null
+  printf '%s\n' "$btail" | sed 's/^/  | /'
+  rm -f "$bout"
+  case "$bkind" in net) bwhy="인터넷 연결 문제";; mem) bwhy="메모리 부족";; disk) bwhy="저장 공간 부족";; *) bwhy="새 버전 코드 문제";; esac
+  log "새 버전 만들기 실패(${bwhy}): 이전 버전(${cur:0:7})을 그대로 씀"
   g reset -q --hard "$cur"
   exit 1
 fi
+rm -f "$bout" "$bstate/build-fail.json"
 # 사무실 대기 서버가 주인이면(넘겨받은 뒤, 대표 2026-12-21) 새 버전만 받아 두고 앱은 켜지 않는다(돌아오기 때 켬)
 if [ -f /etc/abs-not-owner ]; then log "사무실 대기 서버가 주인이라 앱은 켜지 않음(새 버전 ${new:0:7} 만 받아 둠)"; exit 0; fi
 # Caddy 설정이 바뀌었으면 다시 읽힌다(파일 하나만 붙여 두어 바뀐 파일을 저절로 보지 못한다)

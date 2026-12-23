@@ -220,6 +220,25 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 이전 버전으로 되돌려 둔 상태입니다. 예약 자동 올리기는 되돌린 버전(<span className="font-mono">{st?.latestLabel || st?.latest}</span>)을 건너뛰고, 고친 새 버전이 나오면 다시 올립니다. &lsquo;지금 새 버전 올리기&rsquo;를 누르면 되돌린 버전을 다시 올립니다.
               </p>
             )}
+            {v.buildFail && !v.pending && !v.running && (
+              <div className="space-y-1 rounded-md border border-[var(--danger)] bg-[var(--danger-soft)] px-3 py-2">
+                <p>
+                  새 버전(<span className="font-mono">{v.buildFail.ver}</span>) 만들기 실패 {fmtTime(v.buildFail.at)}
+                  {v.buildFail.count > 1 ? ` · ${v.buildFail.count}번째` : ""}: <b>{v.buildFail.label}</b>. 지금 버전이 그대로 돌고 있습니다.
+                </p>
+                <p className="text-xs">
+                  {v.buildFail.retry
+                    ? `일시적인 문제라 ${fmtTime(v.buildFail.retryAt)} 즈음 저절로 한 번 더 해 봅니다.`
+                    : "이 버전은 다시 올리지 않습니다. 더 새 버전이 나오면 그 버전으로 올립니다."}
+                </p>
+                {v.buildFail.tail.length > 0 && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer">실패 기록 보기</summary>
+                    <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px]">{v.buildFail.tail.join("\n")}</pre>
+                  </details>
+                )}
+              </div>
+            )}
             {(v.pending || v.running) && (
               <div className="space-y-2 rounded-md bg-[var(--surface-2)] px-3 py-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -271,7 +290,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
             {st?.lastUpdate && <p className="text-xs text-[var(--muted)]">업데이트 기록 마지막 줄: {st.lastUpdate}</p>}
             {owner ? (
               <form action={requestUpdateAction}>
-                <SubmitButton disabled={v.pending || v.running || v.silent || v.upToDate}>지금 새 버전 올리기</SubmitButton>
+                <SubmitButton disabled={v.pending || v.running || v.silent || v.upToDate || !!v.buildFail}>지금 새 버전 올리기</SubmitButton>
               </form>
             ) : (
               <p className="text-xs text-[var(--muted)]">새 버전 올리기는 대표가 합니다.</p>

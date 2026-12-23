@@ -268,3 +268,22 @@ describe("전환·본래 서버로 전환(대표 2026-12-22)", () => {
     expect(readFileSync("deploy/minipc/agent.sh", "utf8")).toMatch(/\.gen \/\/ 0[\s\S]*-lt 2[\s\S]*pkill -f 'standby-primary\\\.sh watch'/);
   });
 });
+
+describe("새 버전 만들기 실패 처리(대표 2026-12-23)", () => {
+  const upd = readFileSync("deploy/minipc/update.sh", "utf8");
+  const agent = readFileSync("deploy/minipc/agent.sh", "utf8");
+  it("update.sh 는 까닭을 골라 build-fail.json 에 남기고, 성공하면 지운다", () => {
+    const blk = upd.slice(upd.indexOf('g reset -q --hard "$new"'));
+    expect(blk).toMatch(/docker compose build -q app > "\$bout" 2>&1/);
+    for (const k of ["bkind=disk", "bkind=mem", "bkind=net", "bkind=code"]) expect(blk).toContain(k);
+    expect(blk).toMatch(/rm -f "\$bout" "\$bstate\/build-fail\.json"/);
+    // 마지막 줄은 까닭이 든 실패 줄(agent 가 결과 글로 씀)
+    expect(blk).toMatch(/btail" \| sed[^\n]*\n\s+rm -f "\$bout"\n[^\n]*\n\s+log "새 버전 만들기 실패\(\$\{bwhy\}\)/);
+  });
+  it("agent.sh 는 실패를 앱에 보내고, 일시적이면 10분 뒤 한 번 더, 막힌 버전은 예약 자동 올리기도 쉰다", () => {
+    expect(agent).toContain('buildFail: $buildFail}');
+    expect(agent).toMatch(/elif \[ -n "\$bf_retry" \]; then/);
+    expect(agent).toMatch(/-ge 600 \] && bf_retry=1/);
+    expect(agent).toMatch(/if \[ -n "\$bf_block" \]; then\n[^\n]*만들기에 실패한 버전/);
+  });
+});
