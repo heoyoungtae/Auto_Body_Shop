@@ -37,6 +37,7 @@ import { hm, unapprovedMinutes } from "./punch-rules";
 import type { ContractTerms } from "./contract-rules";
 import {
   computeSlip,
+  contractInsBase,
   monthRange,
   payDateFor,
   summarizeAttendance,
@@ -1052,4 +1053,32 @@ export async function payrollNetLines(db: Db, sinceYm: string) {
     out.push({ runId: r.id, docNo: r.docNo, ym: r.ym, status: r.status, payDate: r.payDate, totalNet: r.totalNet, lines: slips.map((s) => readSlip(s.dataEnc)).map((d) => ({ name: d.name, net: d.net })) });
   }
   return out;
+}
+
+/**
+ * 서명한 근로계약서(가장 최근에 시작한 것)로 어림한 4대보험 신고 보수(근로자 명부 '4대보험 신고 보수' 패널).
+ * 생산직·비과세 확인은 그 사람 가장 최근 명세서 값을 쓴다. 계약서가 없으면 null
+ */
+export async function contractInsBaseFor(db: Db, userId: string) {
+  const docs = await db
+    .select({ docNo: staffDocument.docNo, terms: staffDocument.terms, signedAt: staffDocument.signedAt })
+    .from(staffDocument)
+    .where(and(eq(staffDocument.userId, userId), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")));
+  const c = docs
+    .map((d) => ({ docNo: d.docNo, t: d.terms as unknown as ContractTerms, at: d.signedAt?.getTime() ?? 0 }))
+    .sort((a, b) => b.t.startOn.localeCompare(a.t.startOn) || b.at - a.at)[0];
+  if (!c) return null;
+  const today = seoulDate();
+  const [last] = await db
+    .select({ d: payslip.dataEnc })
+    .from(payslip)
+    .innerJoin(payrollRun, eq(payrollRun.id, payslip.runId))
+    .where(eq(payslip.userId, userId))
+    .orderBy(desc(payrollRun.ym))
+    .limit(1);
+  const prev = last ? readSlip(last.d) : null;
+  const pol = await payPolicy(db, today);
+  const ym = c.t.startOn.slice(0, 7);
+  const r = contractInsBase({ terms: c.t, pol, ym: ym > today.slice(0, 7) ? ym : today.slice(0, 7), production: prev?.production ?? false, tfOk: prev?.tfOk });
+  return { docNo: c.docNo, from: ym, ...r };
 }
