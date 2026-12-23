@@ -3,9 +3,9 @@
 // 자동: 판단하는 날 전 1개월의 영업일마다 근로자 명부(입사~퇴사, 대표 제외)의 사람 수를 센다.
 // 평균(연인원 ÷ 가동일수)이 5명 이상이어도 5명 미만인 날이 가동일수의 절반 이상이면 미만, 평균이 5명 미만이어도
 // 미만인 날이 절반 미만이면 이상으로 본다(시행령 제7조의2 제2항) → 결국 '5명 미만인 날 × 2 < 가동일수'.
-import { eq } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { staffProfile, userRole } from "@/db/schema";
+import { dailyWork, staffProfile, userRole } from "@/db/schema";
 import { closedReason, type ShopCalendar } from "@/modules/platform/business-days";
 import { loadShopCalendar } from "@/modules/platform/calendar";
 import { loadPolicy } from "@/modules/platform/policy";
@@ -36,8 +36,10 @@ export function priorMonth(on: string) {
   return { from, to: iso(D(on) - 864e5) };
 }
 
-/** 명부와 영업일 달력으로 계산(DB 없음, 시험용) */
-export function countHeadcount(members: Member[], on: string, cal: ShopCalendar): Omit<Headcount, "mode"> & { registered: boolean } {
+/**
+ * 명부와 영업일 달력으로 계산(DB 없음, 시험용). daily = 날짜마다 일한 일용근로자 수(실제 일한 날만 센다, 시행령 제7조의2 연인원)
+ */
+export function countHeadcount(members: Member[], on: string, cal: ShopCalendar, daily: Map<string, number> = new Map()): Omit<Headcount, "mode"> & { registered: boolean } {
   const { from, to } = priorMonth(on);
   const registered = members.some((m) => m.hiredOn && m.hiredOn <= to);
   let days = 0;
@@ -46,7 +48,7 @@ export function countHeadcount(members: Member[], on: string, cal: ShopCalendar)
   for (let t = D(from); t <= D(to); t += 864e5) {
     const day = iso(t);
     if (closedReason(cal, day) != null) continue;
-    const n = members.filter((m) => m.hiredOn && m.hiredOn <= day && (!m.leftOn || m.leftOn >= day)).length;
+    const n = members.filter((m) => m.hiredOn && m.hiredOn <= day && (!m.leftOn || m.leftOn >= day)).length + (daily.get(day) ?? 0);
     days++;
     total += n;
     if (n < 5) belowDays++;
@@ -60,13 +62,17 @@ export async function headcountOn(db: Db, on = seoulDate()): Promise<Headcount> 
   const v = pol["hr.headcount_5plus"];
   const { from, to } = priorMonth(on);
   if (v === 0 || v === 1) return { legal5: v === 1, mode: "fixed", avg: 0, days: 0, belowDays: 0, from, to };
-  const [rows, owners, cal] = await Promise.all([
+  const [rows, owners, cal, dw] = await Promise.all([
     db.select({ userId: staffProfile.userId, hiredOn: staffProfile.hiredOn, leftOn: staffProfile.leftOn }).from(staffProfile),
     db.select({ userId: userRole.userId }).from(userRole).where(eq(userRole.role, "owner")),
     loadShopCalendar(db),
+    db.select({ workDate: dailyWork.workDate }).from(dailyWork).where(and(gte(dailyWork.workDate, from), lte(dailyWork.workDate, to))),
   ]);
   const own = new Set(owners.map((o) => o.userId));
-  const r = countHeadcount(rows.filter((x) => !own.has(x.userId)), on, cal);
+  // 일용근로자는 일한 날만 센다(대표 2026-12-23 '추천대로 진행')
+  const daily = new Map<string, number>();
+  for (const d of dw) daily.set(d.workDate, (daily.get(d.workDate) ?? 0) + 1);
+  const r = countHeadcount(rows.filter((x) => !own.has(x.userId)), on, cal, daily);
   // 직원 등록 전(개업 준비 중)에는 법정 기준(5명 이상)으로 본다: 계약서·연차를 법보다 불리하게 만들지 않기 위해
   if (!r.registered) return { ...r, legal5: true, mode: "none" };
   return { legal5: r.legal5, mode: "auto", avg: r.avg, days: r.days, belowDays: r.belowDays, from: r.from, to: r.to };

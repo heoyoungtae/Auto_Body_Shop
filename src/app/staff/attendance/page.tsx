@@ -12,7 +12,7 @@ import { DEFAULT_SCHEDULE } from "@/modules/staff/punch";
 import { durText, hm, hmText } from "@/modules/staff/punch-rules";
 import { userRole } from "@/db/schema";
 import { requireUser } from "../../_lib/session";
-import { Card, Empty, ErrorBox, Notice, PageTitle, StatusBadge } from "../../_ui";
+import { buttonClass, Card, Empty, ErrorBox, Notice, PageTitle, StatusBadge } from "../../_ui";
 import { OrderCard } from "../../attendance/punch-panels";
 import { AssistForm } from "../../_assist";
 import { DateField, InlineDate, InlineSelect, SelectField, TextAreaField, TextField } from "../../_input";
@@ -620,7 +620,15 @@ export default async function StaffAttendancePage({ searchParams }: { searchPara
   const chip = (on: boolean) => `rounded px-2 py-0.5 ${on ? "bg-[var(--accent)] text-white" : "text-[var(--accent)]"}`;
   return (
     <>
-      <PageTitle help="staff.attendance" std="STD-11">
+      <PageTitle
+        help="staff.attendance"
+        std="STD-11"
+        actions={
+          <Link href="/staff/daily" className={buttonClass("secondary")}>
+            일용직 근무
+          </Link>
+        }
+      >
         전 직원 근태
       </PageTitle>
       <ErrorBox message={error} />

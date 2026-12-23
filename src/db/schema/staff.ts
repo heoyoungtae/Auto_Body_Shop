@@ -474,3 +474,85 @@ export const leaveNotice = pgTable(
   },
   (t) => [uniqueIndex("leave_notice_uq").on(t.userId, t.yearFrom, t.round)],
 );
+
+/**
+ * 일용근로자(대표 2026-12-23 '추천대로 진행'): 바쁠 때 하루·며칠 쓰는 사람. 로그인 계정 없이 등록한다(작업 칸을 누르지 않음).
+ * 일당제(daily) 또는 시급제(hourly)와 금액, 기본 근무시간, 기본 보조 공정을 둔다. 주민등록번호는 근로내용확인신고·원천징수에만 쓰고 암호화한다.
+ */
+export const dailyWorker = pgTable("daily_worker", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  phoneEnc: text("phone_enc"),
+  /** 주민등록번호(외국인등록번호) — 암호화 */
+  rrnEnc: text("rrn_enc"),
+  /** 주소(근로자 명부용, 30일 넘게 쓸 때) — 암호화 */
+  addressEnc: text("address_enc"),
+  /** 입금 계좌 {bank, account, holder} — 암호화 */
+  bankEnc: text("bank_enc"),
+  /** 입사일(처음 값 = 등록한 날, 고칠 수 있음). 계속 고용 기간은 실제 일한 날로 센다 */
+  hiredOn: text("hired_on"),
+  /** 종사 업무 */
+  job: text("job").notNull().default("작업 보조"),
+  /** 근로내용확인신고 직종 부호(신고 때 적음) */
+  jobCode: text("job_code"),
+  /** daily=일당제, hourly=시급제 */
+  payType: text("pay_type").notNull().default("daily"),
+  payAmount: integer("pay_amount").notNull().default(0),
+  workStart: text("work_start").notNull().default("09:00"),
+  workEnd: text("work_end").notNull().default("18:00"),
+  breakStart: text("break_start").default("12:00"),
+  breakEnd: text("break_end").default("13:00"),
+  /** 기본 보조 공정(detach=탈부착, sheet=판금, putty=샌딩, paint=도장) */
+  helps: jsonb("helps").$type<string[]>().notNull().default([]),
+  note: text("note"),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => appUser.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => appUser.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * 일용근로자가 일한 날(하루 한 줄). 저장할 때 임금·고용보험·소득세(일용근로소득)를 그날 기준으로 계산해 고정한다.
+ * 지급하면 paidAt. 지급한 날은 고치거나 지우지 않는다.
+ */
+export const dailyWork = pgTable(
+  "daily_work",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => dailyWorker.id),
+    workDate: text("work_date").notNull(),
+    workStart: text("work_start").notNull(),
+    workEnd: text("work_end").notNull(),
+    breakMinutes: integer("break_minutes").notNull().default(0),
+    /** 휴게 뺀 근무(분) = 작업시간 분석의 보조 시간 */
+    minutes: integer("minutes").notNull(),
+    /** 정한 근무(분, 등록한 기본 시간에서 휴게 뺌) */
+    schedMinutes: integer("sched_minutes").notNull(),
+    helps: jsonb("helps").$type<string[]>().notNull().default([]),
+    payType: text("pay_type").notNull(),
+    payAmount: integer("pay_amount").notNull(),
+    basePay: integer("base_pay").notNull().default(0),
+    otMinutes: integer("ot_minutes").notNull().default(0),
+    otPay: integer("ot_pay").notNull().default(0),
+    gross: integer("gross").notNull().default(0),
+    /** 고용보험 근로자 몫 */
+    insEmployment: integer("ins_employment").notNull().default(0),
+    /** 근로자 몫을 회사가 냄(설정 '4대 보험 근로자 몫 회사 부담') */
+    insByCompany: boolean("ins_by_company").notNull().default(false),
+    taxable: integer("taxable").notNull().default(0),
+    incomeTax: integer("income_tax").notNull().default(0),
+    localTax: integer("local_tax").notNull().default(0),
+    net: integer("net").notNull().default(0),
+    legal5: boolean("legal5").notNull().default(true),
+    note: text("note"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paidBy: uuid("paid_by").references(() => appUser.id),
+    createdBy: uuid("created_by").references(() => appUser.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("daily_work_uq").on(t.workerId, t.workDate), index("daily_work_date_idx").on(t.workDate)],
+);
