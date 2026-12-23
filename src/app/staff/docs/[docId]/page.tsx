@@ -256,7 +256,7 @@ function ContractBody({ t, party, shop, date, signPath, seal }: { t: ContractTer
             ) : null}
             {t.insByCompany || t.taxByCompany ? (
               <p>
-                - 공제 부담: 근로자가 내야 할 {[t.insByCompany && "4대 보험료(국민연금·건강보험·장기요양보험·고용보험)", t.taxByCompany && "소득세·지방소득세"].filter(Boolean).join("와 ")}는 사업주가 부담하며, 근로자는 위 임금을 그만큼 공제하지 않고 받는다. 사업주가 대신 낸 금액은 근로소득으로 보아 임금명세서에 지급과 공제로 함께 적고 신고한다.
+                - 공제 부담: 근로자가 내야 할 {[t.insByCompany && "4대 보험료(국민연금·건강보험·장기요양보험·고용보험)", t.taxByCompany && "소득세·지방소득세"].filter(Boolean).join("와 ")}는 사업주가 부담하며, 근로자는 위 임금을 그만큼 공제하지 않고 받는다. 사업주가 대신 낸 금액은 근로소득으로 보아 임금명세서에 지급과 공제로 함께 적고 신고한다.{t.yearEndByCompany ? " 연말정산 결과 환급금은 사업주에게 돌려주고, 추가 납부액은 사업주가 부담한다." : ""}
               </p>
             ) : null}
             <p>- 임금 지급일: 매월 {t.payDay}일(휴일의 경우는 전일 지급)</p>

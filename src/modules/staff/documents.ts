@@ -129,6 +129,8 @@ export async function saveContract(db: Db, actor: Actor, userId: string, terms: 
     else delete t.insByCompany;
     if (pol["pay.tax_by_company"] === 1) t.taxByCompany = true;
     else delete t.taxByCompany;
+    if (t.taxByCompany && pol["pay.year_end_by_company"] === 1) t.yearEndByCompany = true;
+    else delete t.yearEndByCompany;
   }
   const approved = can(actor, "contract.approve");
   let row: Row;
