@@ -940,3 +940,34 @@ export function grossForNet(input: {
     minWageOk: slip.hourly >= pol.minWage,
   };
 }
+
+/**
+ * 근로계약서로 어림한 4대보험 신고 보수(대표 2026-12-23 "보수월액은 계산 안해줘?" → '진행').
+ * 연장·결근 없는 보통 달 한 달 치 급여(기본급·고정 수당·고정 연장근로수당)에서 비과세를 뺀 금액 = 건강보험 보수월액,
+ * 국민연금 기준소득월액은 그 금액을 1,000원 미만 버리고 상·하한(설정 정책값)에 맞춘 것. 자격취득 신고서에 적는 금액과 같은 방식.
+ * 고정 연장은 약정 시간만큼 일한다고 본다(grossForNet 과 같음). 실제 신고·고지 값은 공단이 정하므로 화면에서 '어림'으로 보인다.
+ */
+export function contractInsBase(input: { terms: ContractTerms; pol: PayPolicy; ym: string; production?: boolean; tfOk?: AllowanceTf[] }) {
+  const { terms: t, pol } = input;
+  const zero = { overtime: 0, night: 0, holiday: 0, holidayOver8: 0, absentDays: 0, sickDays: 0, shortHours: 0 };
+  const otHours = !otAsBaseOf(t, pol) && !t.supervisor && t.fixedOtHours && t.fixedOtHours > 0 ? t.fixedOtHours : 0;
+  const s = computeSlip({
+    name: "",
+    terms: t,
+    ym: input.ym,
+    hiredOn: null,
+    leftOn: null,
+    att: { ...zero, overtime: otHours },
+    pol,
+    incomeTax: 0,
+    incomeTaxSource: "auto",
+    family: 1,
+    extras: [],
+    production: input.production,
+    tfOk: input.tfOk,
+  });
+  // 급여 계산이 쓰는 보수(회사가 대신 내는 근로자 몫 4대보험·소득세 줄은 넣지 않은 금액)
+  const base = s.insBase;
+  const pension = Math.floor(Math.min(pol.pensionCap, Math.max(pol.pensionFloor, base)) / 1000) * 1000;
+  return { pay: base + s.taxfree, taxfree: s.taxfree, health: base, pension };
+}

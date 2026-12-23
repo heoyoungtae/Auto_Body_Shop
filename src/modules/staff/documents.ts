@@ -242,6 +242,24 @@ export async function signDocument(db: Db, actor: Actor, docId: string, png: Uin
   });
   await writeAudit(db, { actorId: actor.id, action: "staff_doc.sign", entityType: "staff_document", entityId: d.id, after: { kind: d.kind, via: self ? "self" : "in_person" } });
   if (self) await notifyRole(db, "accounting", `${name} ${DOC_KINDS[d.kind as DocKind].label} 서명 완료 ${d.docNo}${d.kind === "contract" ? " — 교부 기록 필요" : ""}`, `doc-signed-${d.id}`, `/staff/docs/${d.id}`);
+  if (d.kind === "contract") await insBaseCheck(db, d.userId, name, d.id);
+}
+
+/**
+ * 근로계약서 서명 뒤 4대보험 신고 보수 확인(대표 2026-12-23 '진행'): 계약서로 어림한 보수월액이 명부의 신고 보수와 다르면
+ * 회계 담당에게 한 번 알린다(처음이면 자격취득 신고 보수 적기, 바뀌었으면 보수월액 변경 신고 확인). 같으면 알리지 않는다
+ */
+async function insBaseCheck(db: Db, userId: string, name: string, docId: string) {
+  const { contractInsBaseFor, insReportedOf } = await import("./payroll");
+  const [calc, [p]] = await Promise.all([contractInsBaseFor(db, userId), db.select({ b: staffProfile.insBases }).from(staffProfile).where(eq(staffProfile.userId, userId))]);
+  if (!calc) return;
+  const now = insReportedOf(p?.b ?? [], seoulDate().slice(0, 7));
+  if (now && now.health === calc.health && now.pension === calc.pension) return;
+  const won = `${calc.health.toLocaleString("ko-KR")}원`;
+  const title = now
+    ? `${name} 근로계약서 임금이 4대보험 신고 보수와 다릅니다(계약서 기준 보수월액 ${won}) — 보수월액 변경 신고 확인`
+    : `${name} 4대보험 신고 보수를 적어 주세요(계약서 기준 보수월액 ${won})`;
+  await notifyRole(db, "accounting", title, `ins-base-${docId}`, `/staff/${userId}`);
 }
 
 /** 취업규칙 확인: 직원이 /rules 에서 읽고 바로 서명한다(지금 판을 이미 확인했으면 막음) */

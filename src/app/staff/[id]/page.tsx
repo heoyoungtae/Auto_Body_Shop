@@ -19,6 +19,8 @@ import { saveInsBasesAction, saveProfileAction } from "../actions";
 import { ProfileFields } from "../profile-fields";
 import { TempPasswordBox } from "../temp-password";
 import { StaffFilesCard } from "../staff-files";
+import { InsFillButton } from "../ins-fill";
+import { contractInsBaseFor, insReportedOf } from "@/modules/staff/payroll";
 import { jobByTitle } from "@/modules/staff/job-rules";
 import { canSeeOnboarding, onboardingOf } from "@/modules/staff/onboarding";
 import { OnboardingItems } from "../onboarding/items";
@@ -48,6 +50,10 @@ export default async function StaffProfilePage({ params, searchParams }: { param
   const [p, hist, docs, onboard, pb] = await Promise.all([getProfile(db, user, id), competencyHistory(db, id), listDocuments(db, user, id), onboardingOf(db, id), loadPeopleBasis(db)]);
   const isOwner = pb.owner?.userId === id;
   const insBases = full ? await insBasesOf(db, id) : [];
+  // 계약서로 어림한 보수월액과 지금 쓰는 신고 보수(이번 달 기준)
+  const insCalc = full && !isOwner ? await contractInsBaseFor(db, id) : null;
+  const insNow = insReportedOf(insBases, seoulDate().slice(0, 7));
+  const insSame = !!insCalc && insNow?.health === insCalc.health && insNow?.pension === insCalc.pension;
   const jobKey = jobByTitle(p?.job);
   const has = (k: DocKind) => docs.some((r) => r.d.kind === k && r.d.status !== "cancelled");
   const today = seoulDate();
@@ -112,6 +118,15 @@ export default async function StaffProfilePage({ params, searchParams }: { param
           <Card title="4대보험 신고 보수" help={{ kind: "panel", id: "staff.insBases" }} fieldsInHelp>
             <AssistForm id={`ins-bases-${id}`} action={saveInsBasesAction} className="space-y-2">
               <input type="hidden" name="userId" value={id} />
+              {insCalc && (
+                <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-sm ${insSame ? "bg-[var(--surface-2)]" : insNow ? "bg-[var(--warn-soft)]" : "bg-[var(--accent-soft)]"}`}>
+                  <span>
+                    계약서 {insCalc.docNo} 기준 보수월액 <b className="tabular-nums">{insCalc.health.toLocaleString("ko-KR")}원</b> · 국민연금 <b className="tabular-nums">{insCalc.pension.toLocaleString("ko-KR")}원</b>
+                    {insSame ? <span className="ml-1 text-[var(--ok)]">✓ 신고 보수와 같음</span> : insNow ? <span className="ml-1 text-[var(--warn)]">신고 보수와 다름</span> : null}
+                  </span>
+                  {!insSame && <InsFillButton from={insCalc.from} pension={insCalc.pension} health={insCalc.health} />}
+                </div>
+              )}
               {[...insBases.map((r, i) => ({ k: String(i), r })), { k: "new", r: null }].map(({ k, r }) => (
                 <div key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <InlineMonth help="staff.insFrom" name={`insFrom_${k}`} label={r ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={r?.from ?? ""} />
