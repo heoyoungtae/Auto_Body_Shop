@@ -34,9 +34,11 @@ export const SUB_WORDS: [string, string][] = [
   ["하부커버", "하부 커버"],
   ["미러커버", "상부 커버"],
   ["하단라디에이터그릴|라디에이터하단그릴|하단그릴|로어그릴", "하단 그릴"],
+  // 내캐치 = 차 안에서 문 여는 손잡이(인사이드 핸들). 도어 판이 아니라 그 손잡이만 칠·탈부착(대표 2026-12-24 50도8376)
+  ["내캐치|인사이드핸들|실내손잡이|안쪽손잡이", "내캐치"],
 ];
 /** 부위 이름 없이 부품만 적었을 때 붙일 큰 부위 */
-export const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼", 스포일러: "트렁크" };
+export const SUB_HOME: Record<string, string> = { 스키드플레이트: "범퍼", 스포일러: "트렁크", 내캐치: "도어" };
 export const SCOPE_PART_WORDS = "부분|스팟|일부";
 export const INNER_WORDS = "내부|안쪽|내판|안쪽면";
 

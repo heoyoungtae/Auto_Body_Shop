@@ -117,7 +117,9 @@ export function previewOf(
   const reqs: PreviewReq[] = lines.map((l) => {
     const ls = byReq.get(l.no) ?? [];
     // 읽기는 했는데 견적 줄이 하나도 안 나온 요청(예: 램프 도장)은 0원으로 조용히 두지 않고 확인을 묻는다(대표 2026-12-24 88라6343)
-    const none = !l.skip && !!l.method && !open.has(l.no) && l.items.length > 0 && !ls.length;
+    // 같은 판을 다른 요청 줄이 이미 맡았으면(도장·세트 탈부착은 한 판에 한 번) 확인을 묻지 않는다
+    const covered = l.items.every((it) => drafts.some((d) => d.damageId && reqOf.get(d.damageId) !== l.no && partOf.get(d.damageId) === it.part));
+    const none = !l.skip && !!l.method && !open.has(l.no) && l.items.length > 0 && !ls.length && !covered;
     return { no: l.no, text: l.text, skip: l.skip, why: l.skip ? null : open.get(l.no) ?? (!l.method ? "요청 방법을 읽지 못했습니다" : none ? NO_LINES : null), lines: ls, won: ls.reduce((s, x) => s + x.won, 0) };
   });
   const t = totals(drafts);
