@@ -14,7 +14,7 @@ import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, deptOf,
 import { isDefaultPeople, loadPeopleBasis, peopleBasisHistory } from "@/modules/staff/people-basis-store";
 import { AssistForm } from "../../_assist";
 import { RevealRows } from "../../_reveal-rows";
-import { CheckGroup, InlineAmount, InlineChecks, InlineSelect, InlineText, NumberField, RadioRow, SelectField, TextField } from "../../_input";
+import { CheckGroup, InlineAmount, InlineChecks, InlineSelect, InlineMonth, InlineText, NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
@@ -94,8 +94,10 @@ export default async function PeopleBasisPage({ searchParams }: { searchParams: 
       {tab === "depts" && <DeptCard pb={pb} canEdit={canEdit} />}
       {tab === "numbers" && (
         <div className="space-y-4">
-          <OwnerCard pb={pb} canEdit={canEdit} />
-          <NoOtPayCard pb={pb} canEdit={canEdit} />
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+            <OwnerCard pb={pb} canEdit={canEdit} />
+            <NoOtPayCard pb={pb} canEdit={canEdit} />
+          </div>
           <NumbersCard canEdit={canEdit} />
         </div>
       )}
@@ -390,7 +392,7 @@ async function OwnerCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean })
   const who = staff.find((u) => u.id === o?.userId)?.name;
   const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
   return (
-    <div className="max-w-3xl">
+    <div className="min-w-0">
       <Card title="사업주(대표)" help={{ kind: "panel", id: "set.pbOwner" }}>
         {canEdit ? (
           <AssistForm id="pb-owner" action={saveOwnerAction} className="space-y-2">
@@ -398,7 +400,7 @@ async function OwnerCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean })
             <p className="pt-1 text-xs text-[var(--muted)]">분석용 월 인건비(급여 아님) · 금액이 바뀌면 맨 아래 빈 줄에 적용 시작 달과 함께 적습니다</p>
             {[...(o?.pay ?? []).map((p, i) => ({ k: String(i), p })), { k: "new", p: null }].map(({ k, p }) => (
               <div key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <InlineText help="pb.ownerFrom" name={`from_${k}`} label={p ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={p?.from ?? ""} placeholder="예: 2027-03" width="w-28" />
+                <InlineMonth help="pb.ownerFrom" name={`from_${k}`} label={p ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={p?.from ?? ""} />
                 <InlineAmount help="pb.ownerPay" name={`amt_${k}`} label={p ? "월 금액" : "새 월 금액"} defaultValue={p?.amount} />
               </div>
             ))}
@@ -430,14 +432,14 @@ async function NoOtPayCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean 
   const sups = staff.filter((u) => (latest.get(u.id) as { supervisor?: unknown } | undefined)?.supervisor);
   if (!pb.noOtPay.length)
     return (
-      <div className="max-w-3xl">
+      <div className="min-w-0">
         <Card title="관리·감독자(근로계약서)" help={{ kind: "panel", id: "set.pbNoOt" }}>
           <p className="text-sm">{sups.map((u) => u.name).join(", ") || "없음"}</p>
         </Card>
       </div>
     );
   return (
-    <div className="max-w-3xl">
+    <div className="min-w-0">
       <Card title="연장수당 없는 직원(임원)" help={{ kind: "panel", id: "set.pbNoOt" }}>
         {sups.length > 0 && <p className="mb-2 text-sm">근로계약서 관리·감독자: {sups.map((u) => u.name).join(", ")}</p>}
         {canEdit ? (
@@ -456,14 +458,14 @@ async function NoOtPayCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean 
 async function NumbersCard({ canEdit }: { canEdit: boolean }) {
   const p = await loadPolicy(await getDb());
   return (
-    <div className="max-w-3xl">
+    <div className="min-w-0">
       <Card title="인사 숫자 기준" help={{ kind: "panel", id: "set.pbNumbers" }}>
         <p className="mb-2 text-xs text-[var(--muted)]">숫자 기준은 정책값에 있습니다(바꾸면 시행일·이력이 남음). {canEdit ? "✎를 누르면 정책값 화면에서 고칩니다." : "바꾸는 것은 대표가 합니다."}</p>
-        <ul className="divide-y divide-[var(--line)] text-sm">
+        <ul className="gap-x-8 text-sm lg:columns-2 2xl:columns-3">
           {NUMBER_KEYS.map((k) => {
             const d = DEFAULT_POLICY[k];
             return (
-              <li key={k} className="flex items-center justify-between gap-2 py-1.5">
+              <li key={k} className="flex break-inside-avoid items-center justify-between gap-2 border-b border-[var(--line)] py-0.5">
                 <span className="min-w-0">
                   {d.label}
                   {p[k] !== d.value && <span className="ml-1 text-xs text-[var(--muted)]">(처음 {d.value})</span>}
@@ -474,7 +476,7 @@ async function NumbersCard({ canEdit }: { canEdit: boolean }) {
                     <span className="ml-0.5 font-normal text-[var(--muted)]">{d.unit}</span>
                   </b>
                   {canEdit && (
-                    <Link href={`/settings/policies?key=${k}`} className={buttonClass("secondary")} aria-label={`${d.label} 고치기`} title="정책값에서 고치기">
+                    <Link href={`/settings/policies?key=${k}`} className="grid h-8 w-8 place-items-center rounded-md text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)]" aria-label={`${d.label} 고치기`} title="정책값에서 고치기">
                       ✎
                     </Link>
                   )}
@@ -521,7 +523,7 @@ async function HistoryCard({ canEdit }: { canEdit: boolean }) {
   const ids = [...new Set(hs.map((h) => h.by))];
   const names = new Map((ids.length ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(inArray(appUser.id, ids)) : []).map((u) => [u.id, u.name]));
   return (
-    <div className="max-w-3xl">
+    <div className="min-w-0">
       <Card title="인사 기준 바꾼 이력" help={{ kind: "panel", id: "set.pbHistory" }}>
         {hs.length ? (
           <ul className="divide-y divide-[var(--line)] text-sm">
