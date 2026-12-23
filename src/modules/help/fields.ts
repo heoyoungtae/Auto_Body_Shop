@@ -1709,8 +1709,8 @@ export const FIELD_HELP = {
   },
   "server.devDays": {
     label: "쓸 기간",
-    hint: "1~30일",
-    detail: "이 기간이 지나면 열쇠는 저절로 못 씁니다. 필요한 만큼만 짧게 정하고, 더 필요하면 새로 발급합니다.",
+    hint: "1~365일",
+    detail: "이 기간이 지나면 열쇠는 저절로 못 씁니다. 끝나면 새로 발급합니다.",
   },
   "server.devPassword": {
     label: "내 앱 비밀번호",
@@ -4852,16 +4852,6 @@ export const FIELD_HELP = {
     label: "급함",
     hint: "앱 때문에 일이 멈춰 있을 때만",
     detail: "급한 질문은 개발자가 읽을 때 맨 앞에 둡니다.",
-  },
-  "qna.keyLabel": {
-    label: "열쇠 이름",
-    hint: "누가 쓸 열쇠인지",
-    example: "Claude",
-    maxLength: 40,
-  },
-  "qna.keyDays": {
-    label: "쓸 기간",
-    hint: "지나면 저절로 못 씀",
   },
   "sg.title": {
     label: "제목",

@@ -19,7 +19,7 @@ describe("개발자 창구", () => {
   it("대표만, 앱 비밀번호가 맞아야 발급하고 열쇠는 해시로만 남긴다", async () => {
     await expect(issueDevKey(db, { id: ids.manager, roles: ["plant_manager"] }, { label: "Claude", days: 7, password: ids.password })).rejects.toThrow(/대표만/);
     await expect(issueDevKey(db, owner(), { label: "Claude", days: 7, password: "틀림" })).rejects.toThrow(/비밀번호/);
-    await expect(issueDevKey(db, owner(), { label: "Claude", days: 31, password: ids.password })).rejects.toThrow(/1~30일/);
+    await expect(issueDevKey(db, owner(), { label: "Claude", days: 366, password: ids.password })).rejects.toThrow(/1~365일/);
     const { token } = await issueDevKey(db, owner(), { label: "Claude", days: 7, password: ids.password });
     expect(token.startsWith("absdev_")).toBe(true);
     const view = await devKeysView(db);

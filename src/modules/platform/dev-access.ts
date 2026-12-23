@@ -2,6 +2,7 @@
 // 대표가 설정 › 서버에서 개발자 열쇠를 발급·회수한다. 열쇠를 가진 쪽은 /api/dev/query 로 조회(SELECT)만 할 수 있다.
 // 지키는 것: 쓰기 불가(읽기 전용 트랜잭션 + 조회 권한만 가진 DB 역할), 비밀 칸·로그인 표는 못 봄, 문장 하나만,
 // 쓸 때마다 감사 기록, 열쇠마다 하루 첫 사용은 대표 알림, 만료일 지나면 저절로 못 씀.
+// 같은 열쇠로 개발자 Q&A 창구(/api/qna/)도 쓴다(대표 2026-12-24 "토큰을 하나로 통합"): 질문 읽기·답 넣기·그 창구 설정만, 다른 자료는 여전히 읽기만.
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig } from "@/db/schema";
@@ -17,8 +18,8 @@ type Actor = { id: string; roles: readonly Role[] };
 
 /** 열쇠 앞머리. 바깥 보안(외국 접속 막기)이 이 앞머리만 보고 창구 주소를 지나가게 한다(열쇠 확인은 창구가 함) */
 export const DEV_PREFIX = "absdev_";
-/** 발급 기간 한도(일) */
-export const DEV_MAX_DAYS = 30;
+/** 발급 기간 한도(일). 대표 2026-12-24 "1-30이니 1년으로 늘리라" */
+export const DEV_MAX_DAYS = 365;
 /** 한 번에 돌려주는 줄 수 한도 */
 export const DEV_MAX_ROWS = 5000;
 /** 한 문장 시간 한도(초) */
