@@ -2458,6 +2458,8 @@ export const FIELD_HELP = {
   "staff.insFrom": { label: "적용 시작 달", hint: "예: 2026-12", example: "2026-12", maxLength: 7 },
   "staff.insPension": { label: "국민연금 기준소득월액", hint: "공단에 신고한 금액. 바뀔 때만 적음", detail: "공단 안내문이나 EDI의 기준소득월액입니다. 상·하한은 앱이 맞춥니다. 비우면 앞 줄 값, 앞 줄도 없으면 그 달 과세 보수로 계산합니다." },
   "staff.insHealth": { label: "건강보험 보수월액", hint: "공단에 신고한 금액. 바뀔 때만 적음", detail: "건강보험 고지서의 보수월액입니다. 장기요양보험은 건강보험료에서 계산합니다. 비우면 앞 줄 값, 앞 줄도 없으면 그 달 과세 보수로 계산합니다." },
+  "staff.insReason": { label: "고치는 까닭", hint: "5자 이상. 고친 기록에 남습니다", example: "공단 결정 금액 오기 정정", maxLength: 200 },
+  "staff.insPassword": { label: "대표 앱 비밀번호", hint: "지난 이력을 고칠 때 한 번 더 확인합니다" },
   "pb.owner": {
     label: "사업주",
     hint: "근로자가 아닌 대표(개인사업자)",

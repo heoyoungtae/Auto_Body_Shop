@@ -534,6 +534,8 @@ export const ACTION_LABEL: Record<string, string> = {
   // 인사
   "staff.profile": "직원 명부 고침",
   "staff.ins_bases": "4대보험 신고 보수 고침",
+  "staff.ins_past": "4대보험 신고 보수 지난 이력 고침",
+  "staff.ins_past_auth_failed": "4대보험 신고 보수 지난 이력 고치기 비밀번호 틀림",
   "competency.assess": "역량 평가",
   "competency.confirm": "역량 평가 확인",
   "competency.reject": "역량 평가 반려",

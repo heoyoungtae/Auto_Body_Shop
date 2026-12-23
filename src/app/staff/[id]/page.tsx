@@ -20,6 +20,7 @@ import { ProfileFields } from "../profile-fields";
 import { TempPasswordBox } from "../temp-password";
 import { StaffFilesCard } from "../staff-files";
 import { InsFillButton } from "../ins-fill";
+import { InsPastForm } from "../ins-past";
 import { contractInsBaseFor, insReportedOf } from "@/modules/staff/payroll";
 import { jobByTitle } from "@/modules/staff/job-rules";
 import { canSeeOnboarding, onboardingOf } from "@/modules/staff/onboarding";
@@ -31,9 +32,9 @@ const HIST_SHOW = 8;
 
 
 /** 근로자 명부 한 사람(F-11-01): 대표·회계가 적고, 본인은 본다 */
-export default async function StaffProfilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string }> }) {
+export default async function StaffProfilePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; notice?: string; ih?: string }> }) {
   const { id } = await params;
-  const { error, notice } = await searchParams;
+  const { error, notice, ih } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
   const [u] = await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.id, id));
@@ -54,6 +55,11 @@ export default async function StaffProfilePage({ params, searchParams }: { param
   const insCalc = full && !isOwner ? await contractInsBaseFor(db, id) : null;
   const insNow = insReportedOf(insBases, seoulDate().slice(0, 7));
   const insSame = !!insCalc && insNow?.health === insCalc.health && insNow?.pension === insCalc.pension;
+  // 사업주 분석용 인건비와 같은 방식(대표 12-23): 칸은 마지막 적용 한 줄, 🕘으로 지난 이력, 지난 줄은 대표만 까닭·비밀번호로
+  const insLast = insBases.at(-1);
+  const insHist = ih === "1";
+  const thisYm = seoulDate().slice(0, 7);
+  const insFillFrom = insCalc && insLast && insCalc.from <= insLast.from ? (thisYm > insLast.from ? thisYm : insLast.from) : insCalc?.from ?? "";
   const jobKey = jobByTitle(p?.job);
   const has = (k: DocKind) => docs.some((r) => r.d.kind === k && r.d.status !== "cancelled");
   const today = seoulDate();
@@ -115,7 +121,19 @@ export default async function StaffProfilePage({ params, searchParams }: { param
         </Card>
 
         {full && p && !isOwner && (
-          <Card title="4대보험 신고 보수" help={{ kind: "panel", id: "staff.insBases" }} fieldsInHelp>
+          <Card
+            id="ins"
+            title="4대보험 신고 보수"
+            help={{ kind: "panel", id: "staff.insBases" }}
+            fieldsInHelp
+            actions={
+              insBases.length ? (
+                <Link href={insHist ? `/staff/${id}#ins` : `/staff/${id}?ih=1#ins`} className="grid h-8 min-w-8 place-items-center rounded-md px-1.5 text-sm text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--accent)]" title={insHist ? "이력 접기" : "지난 이력 보기"} aria-label="4대보험 신고 보수 이력">
+                  🕘{insBases.length > 1 ? ` ${insBases.length}` : ""}
+                </Link>
+              ) : undefined
+            }
+          >
             <AssistForm id={`ins-bases-${id}`} action={saveInsBasesAction} className="space-y-2">
               <input type="hidden" name="userId" value={id} />
               {insCalc && (
@@ -124,18 +142,41 @@ export default async function StaffProfilePage({ params, searchParams }: { param
                     계약서 {insCalc.docNo} 기준 보수월액 <b className="tabular-nums">{insCalc.health.toLocaleString("ko-KR")}원</b> · 국민연금 <b className="tabular-nums">{insCalc.pension.toLocaleString("ko-KR")}원</b>
                     {insSame ? <span className="ml-1 text-[var(--ok)]">✓ 신고 보수와 같음</span> : insNow ? <span className="ml-1 text-[var(--warn)]">신고 보수와 다름</span> : null}
                   </span>
-                  {!insSame && <InsFillButton from={insCalc.from} pension={insCalc.pension} health={insCalc.health} />}
+                  {!insSame && <InsFillButton from={insFillFrom} pension={insCalc.pension} health={insCalc.health} />}
                 </div>
               )}
-              {[...insBases.map((r, i) => ({ k: String(i), r })), { k: "new", r: null }].map(({ k, r }) => (
-                <div key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <InlineMonth help="staff.insFrom" name={`insFrom_${k}`} label={r ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={r?.from ?? ""} />
-                  <InlineAmount help="staff.insPension" name={`insPension_${k}`} label="국민연금" defaultValue={r?.pension ?? undefined} />
-                  <InlineAmount help="staff.insHealth" name={`insHealth_${k}`} label="건강보험" defaultValue={r?.health ?? undefined} />
-                </div>
-              ))}
-              <SubmitButton>저장</SubmitButton>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <InlineMonth help="staff.insFrom" name="insFrom" label="적용 시작 달" defaultValue={insLast?.from ?? ""} min={insLast?.from} />
+                <InlineAmount help="staff.insPension" name="insPension" label="국민연금" defaultValue={insLast?.pension ?? undefined} narrow />
+                <InlineAmount help="staff.insHealth" name="insHealth" label="건강보험" defaultValue={insLast?.health ?? undefined} narrow />
+                <SubmitButton small>저장</SubmitButton>
+              </div>
             </AssistForm>
+            {insHist && insBases.length > 0 && (
+              <ul className="mt-3 divide-y divide-[var(--line)] border-t border-[var(--line)] text-sm">
+                {insBases
+                  .map((r, i) => ({ r, i }))
+                  .reverse()
+                  .map(({ r, i }) => {
+                    const next = insBases[i + 1];
+                    return (
+                      <li key={r.from} className="py-1.5">
+                        <div className="flex flex-wrap items-center gap-x-3">
+                          <span className="tabular-nums">{r.from} ~ {next ? `${next.from} 전` : "지금"}</span>
+                          <span className="tabular-nums">국민연금 <b>{r.pension != null ? `${r.pension.toLocaleString("ko-KR")}원` : "앞 줄 값"}</b> · 건강보험 <b>{r.health != null ? `${r.health.toLocaleString("ko-KR")}원` : "앞 줄 값"}</b></span>
+                          {!next && <span className="text-xs text-[var(--muted)]">마지막 적용(위 칸에서 고침)</span>}
+                        </div>
+                        {next && user.roles.includes("owner") && (
+                          <details className="mt-1">
+                            <summary className="cursor-pointer text-xs text-[var(--accent)]">이 줄 고치기(대표·까닭·비밀번호)</summary>
+                            <InsPastForm userId={id} row={r} prev={insBases[i - 1] ?? null} next={next} />
+                          </details>
+                        )}
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
           </Card>
         )}
 

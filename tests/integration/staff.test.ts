@@ -8,7 +8,7 @@ import type { Db } from "@/db/client";
 import { staffProfile } from "@/db/schema";
 import { assignStep, createWorkOrder, getWorkOrder } from "@/modules/repair/work";
 import { tenureText } from "@/modules/staff/rules";
-import { assessCompetency, confirmAssessment, getProfile, levelsOf, listStaff, pendingAssessments, registerStaff, saveProfile, type ProfileView } from "@/modules/staff/service";
+import { assessCompetency, confirmAssessment, editInsPast, getProfile, insBasesOf, saveInsLatest, levelsOf, listStaff, pendingAssessments, registerStaff, saveProfile, type ProfileView } from "@/modules/staff/service";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
 
@@ -177,5 +177,28 @@ describe("직원 서류함", () => {
     await saveProfile(db, owner(), ids.tech1, profile({ hiredOn: "2020-03-02", leftOn: "2023-01-10", leftReason: "개인 사정" }), now);
     expect((await filesToPurge(db, new Date("2026-01-11T03:00:00Z"))).length).toBe(1);
     expect((await filesToPurge(db, new Date("2026-01-09T03:00:00Z"))).length).toBe(0);
+  });
+});
+
+describe("4대보험 신고 보수 — 사업주와 같은 방식(대표 2026-12-23)", () => {
+  it("같은 달=변경, 뒤 달=새 이력, 앞 달 막음, 지난 줄은 대표·까닭·비밀번호·앞뒤 사이만", async () => {
+    await saveProfile(db, acct(), ids.tech1, profile(), now);
+    await saveInsLatest(db, acct(), ids.tech1, { from: "2026-12", pension: 3_000_000, health: 3_000_000 }, now);
+    await saveInsLatest(db, acct(), ids.tech1, { from: "2026-12", pension: 3_100_000, health: 3_100_000 }, now);
+    expect(await insBasesOf(db, ids.tech1)).toEqual([{ from: "2026-12", pension: 3_100_000, health: 3_100_000 }]);
+    await saveInsLatest(db, acct(), ids.tech1, { from: "2027-07", pension: 3_300_000, health: null }, now);
+    await expect(saveInsLatest(db, acct(), ids.tech1, { from: "2027-01", pension: 1, health: 1 }, now)).rejects.toThrow(/앞설 수 없/);
+    await expect(saveInsLatest(db, tech(), ids.tech1, { from: "2027-08", pension: 1, health: 1 }, now)).rejects.toThrow(/대표·회계/);
+    const base = { from: "2026-12", newFrom: "2027-01", pension: 3_000_000, health: 3_000_000, reason: "공단 결정 금액 정정", password: ids.password };
+    await expect(editInsPast(db, acct(), ids.tech1, base, now)).rejects.toThrow(/대표만/);
+    await expect(editInsPast(db, owner(), ids.tech1, { ...base, reason: "짧음" }, now)).rejects.toThrow(/까닭/);
+    await expect(editInsPast(db, owner(), ids.tech1, { ...base, password: "wrong" }, now)).rejects.toThrow(/비밀번호/);
+    await expect(editInsPast(db, owner(), ids.tech1, { ...base, newFrom: "2027-07" }, now)).rejects.toThrow(/앞이어야/);
+    await expect(editInsPast(db, owner(), ids.tech1, { ...base, from: "2027-07" }, now)).rejects.toThrow(/위 칸/);
+    await editInsPast(db, owner(), ids.tech1, base, now);
+    expect(await insBasesOf(db, ids.tech1)).toEqual([
+      { from: "2027-01", pension: 3_000_000, health: 3_000_000 },
+      { from: "2027-07", pension: 3_300_000, health: null },
+    ]);
   });
 });

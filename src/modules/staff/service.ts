@@ -279,24 +279,66 @@ export async function smsTempPassword(db: Db, actor: Actor, userId: string, appU
 
 /**
  * 4대보험 신고 보수(대표 2026-12-23 "보수월액으로 진행"): 공단에 신고한 국민연금 기준소득월액·건강보험 보수월액을 적용 시작 달과 함께 이력으로 둔다.
- * 급여 계산은 그 달에 맞는 줄을 쓴다(빈 칸은 앞 줄 값). 대표·회계 담당만
+ * 급여 계산은 그 달에 맞는 줄을 쓴다(빈 칸은 앞 줄 값). 대표·회계 담당만.
+ * 대표 12-23 "사업주와 같은 방식으로": 칸은 마지막 적용 한 줄만 — 같은 달이면 그 줄을 바꾸고, 뒤 달이면 새 이력, 앞 달은 막는다.
  */
-export async function saveInsBases(db: Db, actor: Actor, userId: string, rows: InsBaseRow[], now = new Date()) {
+const won = (n: number | null) => (n == null ? "앞 줄 값" : `${n.toLocaleString("ko-KR")}원`);
+const insText = (r: InsBaseRow) => `${r.from} 국민연금 ${won(r.pension)} · 건강보험 ${won(r.health)}`;
+function insAmounts(r: { pension: number | null; health: number | null }) {
+  for (const v of [r.pension, r.health]) if (v != null && !(v >= 0 && v <= 1_000_000_000)) throw new StaffError("금액을 확인해 주세요");
+}
+
+export async function saveInsLatest(db: Db, actor: Actor, userId: string, input: InsBaseRow, now = new Date()) {
   if (!canSeeRoster(actor)) throw new StaffError("4대보험 신고 보수는 대표·회계 담당이 적습니다");
-  const [p] = await db.select({ userId: staffProfile.userId }).from(staffProfile).where(eq(staffProfile.userId, userId));
+  const [p] = await db.select({ b: staffProfile.insBases }).from(staffProfile).where(eq(staffProfile.userId, userId));
   if (!p) throw new StaffError("근로자 명부를 먼저 저장해 주세요");
-  const clean: InsBaseRow[] = [];
-  for (const r of rows) {
-    if (!/^\d{4}-\d{2}$/.test(r.from)) throw new StaffError("적용 시작 달은 2026-12처럼 적어 주세요");
-    if (r.pension == null && r.health == null) continue;
-    for (const v of [r.pension, r.health]) if (v != null && !(v >= 0 && v <= 1_000_000_000)) throw new StaffError("금액을 확인해 주세요");
-    if (clean.some((x) => x.from === r.from)) throw new StaffError(`${r.from} 줄이 둘 있습니다`);
-    clean.push(r);
-  }
-  clean.sort((a, b) => a.from.localeCompare(b.from));
-  await db.update(staffProfile).set({ insBases: clean, updatedBy: actor.id, updatedAt: now }).where(eq(staffProfile.userId, userId));
-  await writeAudit(db, { actorId: actor.id, action: "staff.ins_bases", entityType: "app_user", entityId: userId, after: { rows: clean.length } });
-  return clean;
+  if (!/^\d{4}-\d{2}$/.test(input.from)) throw new StaffError("적용 시작 달은 2026-12처럼 적어 주세요");
+  if (input.pension == null && input.health == null) throw new StaffError("국민연금이나 건강보험 금액을 적어 주세요");
+  insAmounts(input);
+  const rows = [...(p.b ?? [])].sort((a, b) => a.from.localeCompare(b.from));
+  const last = rows.at(-1);
+  if (last && input.from < last.from) throw new StaffError(`적용 시작 달은 마지막 적용 달(${last.from})보다 앞설 수 없습니다. 지난 이력은 🕘 이력 보기에서 고칩니다`);
+  const before = last ? insText(last) : null;
+  const row: InsBaseRow = { from: input.from, pension: input.pension, health: input.health };
+  if (last && input.from === last.from) {
+    if (last.pension === row.pension && last.health === row.health) return rows;
+    rows[rows.length - 1] = row;
+  } else rows.push(row);
+  await db.update(staffProfile).set({ insBases: rows, updatedBy: actor.id, updatedAt: now }).where(eq(staffProfile.userId, userId));
+  await writeAudit(db, { actorId: actor.id, action: "staff.ins_bases", entityType: "app_user", entityId: userId, before: before ? { row: before } : undefined, after: { row: insText(row), kind: last?.from === row.from ? "변경" : "새 적용" } });
+  return rows;
+}
+
+/**
+ * 지난 이력 한 줄 고치기(사업주 분석용 인건비와 같은 조건): 대표만, 까닭 5자 이상, 앱 비밀번호 다시, 마지막 줄은 위 칸에서,
+ * 적용 달은 앞뒤 적용 달 사이로만. 감사 기록에 고치기 전·뒤와 까닭이 남는다
+ */
+export async function editInsPast(db: Db, actor: Actor, userId: string, input: { from: string; newFrom: string; pension: number | null; health: number | null; reason: string; password: string }, now = new Date()) {
+  if (!canSeeRoster(actor)) throw new StaffError("4대보험 신고 보수는 대표·회계 담당이 적습니다");
+  if (!actor.roles.includes("owner")) throw new StaffError("지난 이력은 대표만 고칩니다");
+  const reason = input.reason.trim();
+  if (reason.length < 5) throw new StaffError("고치는 까닭을 5자 이상 적어 주세요");
+  const { checkPassword } = await import("@/modules/platform/server-vault");
+  await checkPassword(db, actor, input.password, "staff.ins_past", userId);
+  const [p] = await db.select({ b: staffProfile.insBases }).from(staffProfile).where(eq(staffProfile.userId, userId));
+  const rows = [...(p?.b ?? [])].sort((a, b) => a.from.localeCompare(b.from));
+  const i = rows.findIndex((r) => r.from === input.from);
+  if (i < 0) throw new StaffError("고칠 이력 줄을 찾을 수 없습니다. 화면을 새로 고쳐 주세요");
+  if (i === rows.length - 1) throw new StaffError("마지막 적용 줄은 위 칸에서 고칩니다");
+  if (!/^\d{4}-\d{2}$/.test(input.newFrom)) throw new StaffError("적용 시작 달은 2026-12처럼 적어 주세요");
+  if (input.pension == null && input.health == null) throw new StaffError("국민연금이나 건강보험 금액을 적어 주세요");
+  insAmounts(input);
+  const prev = rows[i - 1];
+  const next = rows[i + 1];
+  if ((prev && input.newFrom <= prev.from) || input.newFrom >= next.from)
+    throw new StaffError(`적용 시작 달은 ${prev ? `${prev.from}보다 뒤, ` : ""}${next.from}보다 앞이어야 합니다`);
+  const old = rows[i];
+  const row: InsBaseRow = { from: input.newFrom, pension: input.pension, health: input.health };
+  if (old.from === row.from && old.pension === row.pension && old.health === row.health) throw new StaffError("바뀐 것이 없습니다");
+  rows[i] = row;
+  await db.update(staffProfile).set({ insBases: rows, updatedBy: actor.id, updatedAt: now }).where(eq(staffProfile.userId, userId));
+  await writeAudit(db, { actorId: actor.id, action: "staff.ins_past", entityType: "app_user", entityId: userId, before: { row: insText(old) }, after: { row: insText(row), reason: reason.slice(0, 200) } });
+  return rows;
 }
 
 export async function insBasesOf(db: Db, userId: string): Promise<InsBaseRow[]> {

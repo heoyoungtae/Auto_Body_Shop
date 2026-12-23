@@ -2,7 +2,7 @@
 // 직원 명부·역량 표(STD-11) 화면의 서버 동작
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { assessCompetency, confirmAssessment, registerStaff, reissueTempPassword, saveInsBases, saveProfile, smsTempPassword, type ProfileView } from "@/modules/staff/service";
+import { assessCompetency, confirmAssessment, registerStaff, reissueTempPassword, editInsPast, saveInsLatest, saveProfile, smsTempPassword, type ProfileView } from "@/modules/staff/service";
 import { appUrl } from "@/modules/customer/service";
 import { addStaffFile, checkStaffFile, removeStaffFile, StaffFileError } from "@/modules/staff/files";
 import { can } from "@/modules/auth/permissions";
@@ -151,25 +151,39 @@ export async function staffFileAction(form: FormData) {
   redirect(noticeUrl(back, msg) + "#files");
 }
 
-/** 4대보험 신고 보수(대표 2026-12-23): 줄마다 insFrom_i·insPension_i·insHealth_i, 새 줄 _new */
+/** 4대보험 신고 보수 마지막 적용 한 줄(대표 2026-12-23 "사업주와 같은 방식으로"): 칸 insFrom·insPension·insHealth */
+const wonNum = (form: FormData, k: string) => {
+  const d = String(form.get(k) ?? "").replace(/[^\d]/g, "");
+  return d ? Number(d) : null;
+};
 export async function saveInsBasesAction(form: FormData) {
   const user = await requireUser();
-  const s = (k: string) => String(form.get(k) ?? "").trim();
-  const id = s("userId");
+  const id = String(form.get("userId") ?? "").trim();
   const back = `/staff/${id}`;
-  const num = (k: string) => {
-    const d = s(k).replace(/[^\d]/g, "");
-    return d ? Number(d) : null;
-  };
   try {
-    const rows = [...form.keys()]
-      .filter((k) => k.startsWith("insFrom_"))
-      .map((k) => k.slice(8))
-      .filter((i) => s(`insFrom_${i}`) || num(`insPension_${i}`) != null || num(`insHealth_${i}`) != null)
-      .map((i) => ({ from: s(`insFrom_${i}`).slice(0, 7), pension: num(`insPension_${i}`), health: num(`insHealth_${i}`) }));
-    await saveInsBases(await getDb(), user, id, rows);
+    await saveInsLatest(await getDb(), user, id, { from: String(form.get("insFrom") ?? "").trim().slice(0, 7), pension: wonNum(form, "insPension"), health: wonNum(form, "insHealth") });
   } catch (e) {
-    redirect(errorUrl(back, userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)) + "#ins");
   }
-  redirect(noticeUrl(back, "4대보험 신고 보수를 저장했습니다. 급여대장 '다시 계산'부터 이 값으로 계산합니다"));
+  redirect(noticeUrl(back, "4대보험 신고 보수를 저장했습니다. 급여대장 '다시 계산'부터 이 값으로 계산합니다") + "#ins");
+}
+
+/** 4대보험 신고 보수 지난 이력 고치기(대표만·까닭·비밀번호): 칸 orig·insFrom·insPension·insHealth·reason·password */
+export async function editInsPastAction(form: FormData) {
+  const user = await requireUser();
+  const id = String(form.get("userId") ?? "").trim();
+  const back = `/staff/${id}?ih=1`;
+  try {
+    await editInsPast(await getDb(), user, id, {
+      from: String(form.get("orig") ?? ""),
+      newFrom: String(form.get("insFrom") ?? "").trim().slice(0, 7),
+      pension: wonNum(form, "insPension"),
+      health: wonNum(form, "insHealth"),
+      reason: String(form.get("reason") ?? ""),
+      password: String(form.get("password") ?? ""),
+    });
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)) + "#ins");
+  }
+  redirect(noticeUrl(back, "지난 이력을 고쳤습니다. 급여대장 '다시 계산'부터 이 값으로 계산합니다") + "#ins");
 }
