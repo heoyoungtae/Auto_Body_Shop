@@ -2,7 +2,7 @@
 // 근로계약서·서약서 화면의 서버 동작
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import type { ContractTerms } from "@/modules/staff/contract-rules";
+import { readAllowances, readSatWork, withSat, type ContractTerms } from "@/modules/staff/contract-rules";
 import { approveContract, cancelDocument, createPledge, markDelivered, saveContract, signDocument, updateLeaveChecks } from "@/modules/staff/documents";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -11,6 +11,11 @@ const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
 function termsOf(form: FormData): ContractTerms {
   const s = str(form);
   const num = (k: string) => Number(s(k).replace(/[^\d]/g, "")) || 0;
+  // 약정 연장시간 칸은 평일 몫. 토요일 근무 월 시간을 더해 저장한다
+  return withSat(termsBase(form, s, num), num("fixedOtHours"));
+}
+
+function termsBase(form: FormData, s: (k: string) => string, num: (k: string) => number): ContractTerms {
   return {
     contractType: s("contractType") as ContractTerms["contractType"],
     startOn: s("startOn"),
@@ -25,13 +30,13 @@ function termsOf(form: FormData): ContractTerms {
     holiday: Number(s("holiday")),
     payType: s("payType") as ContractTerms["payType"],
     basePay: num("basePay"),
-    allowances: [0, 1, 2].map((i) => ({ name: s(`allowName${i}`), amount: num(`allowAmount${i}`) })),
+    allowances: readAllowances(s, form.getAll("pre").map(String)),
     bonus: s("bonus"),
     payDay: num("payDay"),
     payMethod: s("payMethod") as ContractTerms["payMethod"],
     insurances: form.getAll("insurances").map(String),
     extra: s("extra"),
-    fixedOtHours: num("fixedOtHours"),
+    satWork: readSatWork(s),
   };
 }
 

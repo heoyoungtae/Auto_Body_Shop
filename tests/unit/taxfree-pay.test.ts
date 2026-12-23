@@ -100,6 +100,12 @@ describe("고정 수당 비과세 조건·한도", () => {
     const d = slip(terms({ basePay: 2_000_000, allowances: [{ name: "식대", amount: 150_000 }, { name: "중식비", amount: 100_000 }] }), 0);
     expect(d.taxfree).toBe(200_000);
   });
+  it("보육수당은 2026년부터 6세 이하 자녀 1명당 월 한도(자녀 수는 계약서 칸)", () => {
+    const t = terms({ allowances: [{ name: "보육수당", amount: 500_000, kids: 2 }] });
+    expect(slip(t, 0, { tfOk: ["childcare"] }).taxfree).toBe(400_000);
+    expect(slip(terms({ allowances: [{ name: "보육수당", amount: 500_000 }] }), 0, { tfOk: ["childcare"] }).taxfree).toBe(200_000);
+    expect(slip(t, 0, { tfOk: ["childcare"], ym: "2025-12", hiredOn: "2025-01-01" }).taxfree).toBe(200_000);
+  });
   it("교통비는 과세", () => {
     const d = slip(terms({ allowances: [{ name: "교통비", amount: 100_000 }] }), 0);
     expect(d.taxfree).toBe(0);

@@ -2,7 +2,7 @@ import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { seoulDate } from "@/modules/platform/time";
-import { CONTRACT_TYPES, DOC_KINDS, DOC_STATUS, fmtDays, INSURANCES, LEAVE_CHECKS, LEAVE_PLEDGE_TEXT, PAY_METHODS, PAY_TYPES, JD_ACK_TEXT, PLEDGE_JOIN_ITEMS, RULES_ACK_TEXT, WEEKDAYS, type ContractTerms, type DocKind, type PledgeTerms } from "@/modules/staff/contract-rules";
+import { CONTRACT_TYPES, DOC_KINDS, DOC_STATUS, fmtDays, INSURANCES, LEAVE_CHECKS, LEAVE_PLEDGE_TEXT, PAY_METHODS, PAY_TYPES, JD_ACK_TEXT, PLEDGE_JOIN_ITEMS, RULES_ACK_TEXT, SAT_CYCLES, otRateOf, weekdayOtOf, WEEKDAYS, type ContractTerms, type DocKind, type PledgeTerms } from "@/modules/staff/contract-rules";
 import { canWriteDocs, DELIVER_HOW, getDocument, type Party } from "@/modules/staff/documents";
 import { AssistForm } from "../../../_assist";
 import { CheckGroup, SelectField, TextAreaField, TextField } from "../../../_input";
@@ -228,6 +228,11 @@ function ContractBody({ t, party, shop, date, signPath, seal }: { t: ContractTer
         </li>
         <li className={li}>
           5. 근무일/휴일: 매주 {fmtDays(t.workDays)} 근무, 주휴일 매주 {WEEKDAYS[t.holiday]}요일
+          {t.satWork && t.satOtHours ? (
+            <p className="ml-4">
+              - 소정근로시간 외 근무: {SAT_CYCLES[t.satWork.cycle]} 토요일 {t.satWork.start}부터 {t.satWork.end}까지(휴게시간: {t.satWork.breakStart ? `${t.satWork.breakStart} ~ ${t.satWork.breakEnd}` : "없음"}) 근무한다. 이 근무는 근로자가 동의한 연장근로(휴무일 근로)로 보며, 월 평균 {t.satOtHours}시간을 아래 고정 연장근로수당에 넣어 지급한다.
+            </p>
+          ) : null}
         </li>
         <li className={li}>
           6. 임금
@@ -243,7 +248,10 @@ function ContractBody({ t, party, shop, date, signPath, seal }: { t: ContractTer
             </p>
             {t.fixedOtHours && t.fixedOtAmount ? (
               <p>
-                - 고정 연장근로수당: 월 {won(t.fixedOtAmount)}. 이는 월 {t.fixedOtHours}시간의 평일 연장근로에 대한 수당(통상시급 × {t.fixedOtHours}시간 × 가산)이며, 실제 연장근로에 따른 법정 수당이 이보다 많으면 그 차액을 그 달 임금과 함께 더 지급하고, 적더라도 감액하지 않는다. 휴일·야간 근로수당은 따로 지급하며, 연장근로는 근로자 동의와 사전 승인을 받아 한다. 이 수당은 통상임금에 넣지 않는다.
+                - 고정 연장근로수당: 월 {won(t.fixedOtAmount)}({otRateOf(t)}{t.satOtHours ? `: 평일 ${weekdayOtOf(t)}시간, ${SAT_CYCLES[t.satWork?.cycle ?? "alt"]} 토요일 ${t.satOtHours}시간` : ""}).{" "}
+                {t.fixedOtAsBase
+                  ? `이 금액은 실제 연장근로 시간과 상관없이 매달 고정으로 지급하며 통상임금에 넣는다.${t.satOtHours ? ` 위 ${SAT_CYCLES[t.satWork?.cycle ?? "alt"]} 토요일 근무는 이 금액으로 지급한다.` : ""} 그 밖에 근로자 동의와 사전 승인을 받아 한 연장근로는 ${t.fixedOtRate ? `연장 1시간 ${won(t.fixedOtRate)}으로` : "법에 따라"} 따로 지급하며, 휴일·야간 근로수당도 따로 지급한다.`
+                  : `이는 월 ${t.fixedOtHours}시간의 ${t.satOtHours ? "연장근로(평일 연장·토요일 근무)" : "평일 연장근로"}에 대한 수당이며, 실제 연장근로에 따른 수당이 이보다 많으면 그 차액을 그 달 임금과 함께 더 지급하고, 적더라도 감액하지 않는다. 휴일·야간 근로수당은 따로 지급하며, 연장근로는 근로자 동의와 사전 승인을 받아 한다. 이 수당은 통상임금에 넣지 않는다.`}
               </p>
             ) : null}
             <p>- 임금 지급일: 매월 {t.payDay}일(휴일의 경우는 전일 지급)</p>

@@ -34,7 +34,7 @@ export type Extra = {
 export const ALLOWANCE_TF = {
   meal: { label: "식대", ok: "회사가 식사를 현물로 주지 않습니다(점심을 주면 식대는 과세)" },
   car: { label: "자가운전보조금", ok: "직원 본인(배우자 공동) 명의 차를 직접 운전해 업무에 쓰고, 그 출장 교통비는 따로 받지 않습니다" },
-  childcare: { label: "출산·보육수당", ok: "직원(배우자)이 출산했거나 6세 이하 자녀가 있습니다(자녀 수와 상관없이 1명당 월 한도)" },
+  childcare: { label: "출산·보육수당", ok: "직원(배우자)이 출산했거나 6세 이하 자녀가 있습니다(2026년부터 자녀 1명당 월 한도, 자녀 수는 계약서 보육수당 칸)" },
 } as const;
 export type AllowanceTf = keyof typeof ALLOWANCE_TF;
 /** 수당 이름으로 비과세 종류를 고른다. 교통비·차량 없는 직원의 차량비는 과세(자가운전 조건이 안 맞음) */
@@ -404,7 +404,9 @@ export function computeSlip(input: {
         : `월 ${won(t.basePay)}${prorate ? ` × ${days}/${m.days}일(일할)` : ""}`,
   });
   // 고정 수당 비과세: 종류별 월 한도는 한 사람에 한 번(같은 종류 수당이 두 줄이어도 합쳐서 한도 안)
-  const tfCap: Record<AllowanceTf, number> = { meal: pol.mealExempt, car: pol.carExempt, childcare: pol.childcareExempt };
+  // 보육수당은 2026년부터 6세 이하 자녀 1명당 월 한도(소득세법 제12조 제3호 머목 개정, 2026-01-01 시행). 자녀 수는 계약서 보육수당 칸
+  const kidsN = input.ym >= "2026-01" ? Math.max(1, ...t.allowances.filter((a) => allowanceTf(a.name) === "childcare").map((a) => a.kids ?? 1)) : 1;
+  const tfCap: Record<AllowanceTf, number> = { meal: pol.mealExempt, car: pol.carExempt, childcare: pol.childcareExempt * kidsN };
   const tfLeft = { ...tfCap };
   /** 월정액급여 판정용: 일할하지 않은 금액 기준 비과세 */
   const tfLeftFull = { ...tfCap };
@@ -494,8 +496,9 @@ export function computeSlip(input: {
       warnings.push(`${fixedOt.overStreak}달 연속 약정 ${fixH}시간보다 많이 일해 차액이 생겼습니다(이달 ${att.overtime}시간). 약정 시간을 늘릴지 직원과 검토하세요`);
     if (fixedOt.underStreak >= n2)
       warnings.push(`${fixedOt.underStreak}달 연속 실제 연장이 약정 ${fixH}시간의 절반에 못 미칩니다(이달 ${att.overtime}시간). 약정을 줄이려면 직원 동의를 받아 새 계약서를 씁니다`);
-    if (pol.legal5 && t.fixedOtAmount + 10 < Math.floor(hourly * fixH * 1.5))
-      warnings.push(`계약서의 고정 연장근로수당 ${won(t.fixedOtAmount)}${josa(won(t.fixedOtAmount), "이")} 지금 기준(통상시급 × ${fixH}시간 × 1.5 = ${won(Math.floor(hourly * fixH * 1.5))})보다 적습니다. 차액은 실제 시간으로 계산해 손해는 없지만, 새 계약서로 고치세요`);
+    const fixWant = otRate ? Math.floor((otRate * fixH) / 10) * 10 : pol.legal5 ? Math.floor(hourly * fixH * 1.5) : 0;
+    if (fixWant && t.fixedOtAmount + 10 < fixWant)
+      warnings.push(`계약서의 고정 연장근로수당 ${won(t.fixedOtAmount)}${josa(won(t.fixedOtAmount), "이")} 지금 기준(${otRate ? `연장 1시간 ${won(otRate)}` : `통상시급 × 1.5`} × ${fixH}시간 = ${won(fixWant)})보다 적습니다. 차액은 실제 시간으로 계산해 손해는 없지만, 새 계약서로 고치세요`);
   } else if (att.overtime && exec)
     pays.push({
       code: "ot",
@@ -853,7 +856,7 @@ export function grossForNet(input: {
   const zero = { overtime: 0, night: 0, holiday: 0, holidayOver8: 0, absentDays: 0, sickDays: 0, shortHours: 0 };
   const at = (basePay: number) => {
     const t: ContractTerms = { ...input.terms, payType: "monthly", basePay };
-    if (t.fixedOtHours && t.fixedOtHours > 0) t.fixedOtAmount = fixedOtPay(t, pol.legal5);
+    if (t.fixedOtHours && t.fixedOtHours > 0) t.fixedOtAmount = fixedOtPay(t, pol.legal5, pol.otHourPay ?? 0);
     const otHours = !pol.fixedOtAsBase && t.fixedOtHours && t.fixedOtHours > 0 ? t.fixedOtHours : 0;
     return computeSlip({
       name: "",

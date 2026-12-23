@@ -2,7 +2,24 @@
 // 근로계약서 칸(표준근로계약서 항목 순서). 적는 동안 하루·주 근로시간, 시간당 임금, 법 위반·주의 사항을 바로 보여 준다.
 import { useEffect, useRef, useState } from "react";
 import { RevealRows } from "../../_reveal-rows";
-import { checkContract, fixedOtPay, CONTRACT_TYPES, INSURANCES, PAY_METHODS, PAY_TYPES, WEEKDAYS, type ContractTerms } from "@/modules/staff/contract-rules";
+import {
+  checkContract,
+  fixedOtPay,
+  presetOf,
+  readAllowances,
+  readSatWork,
+  satHours,
+  weekdayOtOf,
+  withSat,
+  CONTRACT_TYPES,
+  INSURANCES,
+  PAY_METHODS,
+  PAY_TYPES,
+  PRESET_ALLOWANCES,
+  SAT_CYCLES,
+  WEEKDAYS,
+  type ContractTerms,
+} from "@/modules/staff/contract-rules";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { grossForNet, type PayPolicy } from "@/modules/staff/payroll-rules";
 import { CheckGroup, DateField, NumberField, SelectField, TextAreaField, TextField } from "../../_input";
@@ -15,7 +32,7 @@ export function readTerms(form: HTMLFormElement | HTMLElement): ContractTerms {
   const v = (n: string) => (form.querySelector<HTMLInputElement>(`[name="${n}"]`)?.value ?? "").trim();
   const all = (n: string) => Array.from(form.querySelectorAll<HTMLInputElement>(`[name="${n}"]:checked`)).map((e) => e.value);
   const num = (n: string) => Number(v(n).replace(/[^\d]/g, "")) || 0;
-  return {
+  const t: ContractTerms = {
     contractType: v("contractType") as ContractTerms["contractType"],
     startOn: v("startOn"),
     endOn: v("endOn"),
@@ -29,19 +46,24 @@ export function readTerms(form: HTMLFormElement | HTMLElement): ContractTerms {
     holiday: Number(v("holiday")),
     payType: v("payType") as ContractTerms["payType"],
     basePay: num("basePay"),
-    allowances: [0, 1, 2].map((i) => ({ name: v(`allowName${i}`), amount: num(`allowAmount${i}`) })).filter((a) => a.name || a.amount),
+    allowances: readAllowances(v, all("pre")),
     bonus: v("bonus"),
     payDay: num("payDay"),
     payMethod: v("payMethod") as ContractTerms["payMethod"],
     insurances: all("insurances"),
     extra: v("extra"),
-    fixedOtHours: num("fixedOtHours"),
+    satWork: readSatWork(v),
   };
+  // 약정 연장시간 칸은 평일 몫. 토요일 근무 월 시간을 더한다(서버 저장과 같게)
+  return withSat(t, num("fixedOtHours"));
 }
 
-export function ContractFields({ t, source, minWage, legal5, fixedOtMax = 52, payPol }: { t: ContractTerms; source: string; minWage: number; legal5: boolean; fixedOtMax?: number; payPol?: PayPolicy }) {
+type CheckOpts = { fixedOtMax: number; otRate: number; asBase?: boolean; tfCap: Record<"meal" | "car" | "childcare", number> };
+
+export function ContractFields({ t, source, minWage, legal5, check, payPol }: { t: ContractTerms; source: string; minWage: number; legal5: boolean; check: CheckOpts; payPol?: PayPolicy }) {
   const root = useRef<HTMLDivElement>(null);
-  const [r, setR] = useState(() => checkContract(t, { minWage, legal5, fixedOtMax }));
+  const { fixedOtMax, otRate, tfCap } = check;
+  const [r, setR] = useState(() => checkContract(t, { minWage, legal5, ...check }));
   const [payType, setPayType] = useState(t.payType);
   const [cur, setCur] = useState(t);
   const read = () =>
@@ -50,7 +72,7 @@ export function ContractFields({ t, source, minWage, legal5, fixedOtMax = 52, pa
       const x = readTerms(root.current);
       setPayType(x.payType);
       setCur(x);
-      setR(checkContract(x, { minWage, legal5, fixedOtMax }));
+      setR(checkContract(x, { minWage, legal5, ...check }));
     }, 0);
   useEffect(() => {
     const form = root.current?.closest("form");
@@ -59,6 +81,11 @@ export function ContractFields({ t, source, minWage, legal5, fixedOtMax = 52, pa
   });
   const n = r.numbers;
   const brk = [{ value: "", label: "없음" }, ...TIME_OPTIONS];
+  /** 고른 수당 말고 직접 적은 수당(예전 계약서의 식대 등 고정 이름은 고르기로 옮겨 보임) */
+  const others = t.allowances.filter((a) => !presetOf(a.name));
+  const sw = t.satWork;
+  const sat = satHours(cur.satWork);
+  const picked = PRESET_ALLOWANCES.filter((p) => cur.allowances.some((a) => a.name === p.name));
   return (
     <div ref={root} className="space-y-5" onInput={read} onChange={read}>
       <fieldset className="space-y-3">
@@ -88,6 +115,22 @@ export function ContractFields({ t, source, minWage, legal5, fixedOtMax = 52, pa
         <p className="text-sm text-[var(--muted)]">
           하루 {n.daily}시간(휴게 {n.breakMinutes}분) · 주 {n.weekly}시간 · 월 소정근로시간(주휴 포함) {n.monthHours}시간
         </p>
+        <div className="grid gap-3 md:grid-cols-5">
+          <SelectField help="lc.satCycle" name="satCycle" defaultValue={sw?.cycle ?? ""} options={[{ value: "", label: "없음" }, ...Object.entries(SAT_CYCLES).map(([value, l]) => ({ value, label: `${l} 토요일` }))]} />
+          {cur.satWork && (
+            <>
+              <SelectField help="lc.satStart" name="satStart" defaultValue={sw?.start ?? "09:00"} options={TIME_OPTIONS} />
+              <SelectField help="lc.satEnd" name="satEnd" defaultValue={sw?.end ?? "12:00"} options={TIME_OPTIONS} />
+              <SelectField help="lc.satBreakStart" name="satBreakStart" defaultValue={sw?.breakStart ?? ""} options={brk} />
+              <SelectField help="lc.satBreakEnd" name="satBreakEnd" defaultValue={sw?.breakEnd ?? ""} options={brk} />
+            </>
+          )}
+        </div>
+        {cur.satWork && (
+          <p className="text-sm text-[var(--muted)]">
+            {sat ? `토요일 하루 ${sat.daily}시간(휴게 ${sat.breakMinutes}분) · 월 약 ${sat.monthly}시간 → 연장근로로 보아 고정 연장근로수당에 더합니다` : "토요일 근무 시각을 확인해 주세요"}
+          </p>
+        )}
       </fieldset>
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold">6. 임금</legend>
@@ -97,11 +140,37 @@ export function ContractFields({ t, source, minWage, legal5, fixedOtMax = 52, pa
           <NumberField help="lc.basePay" name="basePay" required defaultValue={t.basePay || null} unit={payType === "hourly" ? "원/시간" : "원/월"} min={1} />
           <TextField help="lc.bonus" name="bonus" defaultValue={t.bonus} />
         </div>
-        <RevealRows filled={t.allowances.length} className="space-y-3">
+        <CheckGroup help="lc.allowPick" name="pre" options={PRESET_ALLOWANCES.map((p) => ({ value: p.key, label: p.name }))} defaultChecked={PRESET_ALLOWANCES.filter((p) => t.allowances.some((a) => a.name === p.name)).map((p) => p.key)} />
+        {picked.length > 0 && (
+          <div className="flex flex-wrap gap-3">
+            {picked.map((p) => {
+              const old = t.allowances.find((a) => a.name === p.name);
+              const cap = p.tf ? tfCap[p.tf] : 0;
+              return (
+                <div key={p.key} className="flex flex-wrap gap-3">
+                  <NumberField help="lc.allowAmount" label={`${p.name} 금액`} name={`pre_${p.key}_amt`} defaultValue={old?.amount ?? (cap || null)} unit="원/월" />
+                  {"perKid" in p && p.perKid && <NumberField help="lc.kids" name={`pre_${p.key}_kids`} defaultValue={old?.kids ?? 1} unit="명" min={1} max={9} />}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {picked.length > 0 && (
+          <p className="text-sm text-[var(--muted)]">
+            {picked
+              .map((p) => {
+                const cap = p.tf ? tfCap[p.tf] : 0;
+                const kids = "perKid" in p && p.perKid ? (cur.allowances.find((a) => a.name === p.name)?.kids ?? 1) : 1;
+                return `${p.name}: ${p.note.replace("{cap}", won(cap))}${kids > 1 ? `, 이 직원 한도 월 ${won(cap * kids)}` : ""}`;
+              })
+              .join(" · ")}
+          </p>
+        )}
+        <RevealRows filled={others.length} className="space-y-3">
         {[0, 1, 2].map((i) => (
           <div key={i} className="grid gap-3 md:grid-cols-3">
-            <TextField help="lc.allowName" name={`allowName${i}`} defaultValue={t.allowances[i]?.name ?? ""} suggestions={["식대", "직책수당", "자격수당", "기술수당", "교통비"].map((value) => ({ value }))} />
-            <NumberField help="lc.allowAmount" name={`allowAmount${i}`} defaultValue={t.allowances[i]?.amount ?? null} unit="원/월" />
+            <TextField help="lc.allowName" name={`allowName${i}`} defaultValue={others[i]?.name ?? ""} suggestions={["직책수당", "자격수당", "기술수당", "가족수당"].map((value) => ({ value }))} />
+            <NumberField help="lc.allowAmount" name={`allowAmount${i}`} defaultValue={others[i]?.amount ?? null} unit="원/월" />
           </div>
         ))}
         </RevealRows>
@@ -110,11 +179,12 @@ export function ContractFields({ t, source, minWage, legal5, fixedOtMax = 52, pa
           <SelectField help="lc.payMethod" name="payMethod" required defaultValue={t.payMethod} options={opts(PAY_METHODS)} />
         </div>
         <div className="grid gap-3 md:grid-cols-3">
-          <NumberField help="lc.fixedOtHours" name="fixedOtHours" defaultValue={t.fixedOtHours || null} unit="시간/월" min={0} max={fixedOtMax} />
+          <NumberField help="lc.fixedOtHours" name="fixedOtHours" defaultValue={weekdayOtOf(t) || null} unit="시간/월" min={0} max={fixedOtMax} />
           <p className="self-end pb-2 text-sm md:col-span-2">
             {cur.fixedOtHours ? (
               <>
-                고정 연장근로수당 <b>월 {won(fixedOtPay(cur, legal5))}</b> = 통상시급 {won(n.hourly)} × {cur.fixedOtHours}시간 × {legal5 ? 1.5 : 1} · 주 약 {Math.round((cur.fixedOtHours / 4.345) * 10) / 10}시간
+                고정 연장근로수당 <b>월 {won(fixedOtPay(cur, legal5, otRate))}</b> = {otRate > 0 ? `연장 1시간 ${won(otRate)}` : `통상시급 ${won(n.hourly)} × ${legal5 ? 1.5 : 1}`} × {cur.fixedOtHours}시간
+                {cur.satOtHours ? ` (평일 ${weekdayOtOf(cur)}시간 + ${SAT_CYCLES[cur.satWork!.cycle]} 토요일 ${cur.satOtHours}시간)` : ""} · 주 약 {Math.round((cur.fixedOtHours / 4.345) * 10) / 10}시간
               </>
             ) : (
               <span className="text-[var(--muted)]">비우면 연장은 실제 시간만큼 계산합니다(지금 방식)</span>
