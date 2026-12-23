@@ -390,7 +390,7 @@ export function Sidebar({
                           {shown[i.href] != null && (
                             <span
                               className="rounded-full bg-[var(--danger)] px-1.5 text-xs text-white"
-                              title={shown[i.href] === "!" ? "로그인이 끊겨 감시하지 못합니다" : "새로 들어온 건수"}
+                              title={shown[i.href] === "!" ? "로그인이 끊겨 감시하지 못합니다" : "입고를 기다리는 건수(놓친 건 포함)"}
                             >
                               {shown[i.href]}
                             </span>

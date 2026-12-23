@@ -651,10 +651,10 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(await techbayWatchTick(db, new Date("2026-11-10T11:30:00Z"), f)).toMatchObject({ ran: false, why: "closed" });
     expect(await techbayWatchTick(db, new Date("2026-11-14T01:00:00Z"), f)).toMatchObject({ ran: false, why: "closed" });
     expect(reads).toBe(1);
-    // 한 건을 불러오면 숫자가 줄고, 새 건만 다시 알림
+    // 한 건을 불러와도 입고(수리 건) 전이면 숫자는 그대로(대표 2026-12-23 "접수건이 1이면 배지도 1"), 새 건만 다시 알림
     const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디", phone: "", memo: "", ...biz({ portal: "techbay" }) });
     await importTechbayOrders(db, advisor(), cid, ["rq1"], f, now, "requested");
-    expect(await techbayWatchBadge(db)).toBe(1);
+    expect(await techbayWatchBadge(db)).toBe(2);
     // 화면 목록 재사용(대표 2026-12-16 "알림과 동시에"): 감시가 본 주문이 화면 목록과 다르면 재사용을 버린다
     const box = (globalThis as unknown as { __tbIntake: { c: unknown } }).__tbIntake;
     const fake = (hs: string[]) => ({ t: Date.now(), at: now.toISOString(), v: { connected: true, requested: hs.map((h) => ({ hashId: h })), missed: [], since: null } });
@@ -668,6 +668,15 @@ describe("업체 주문 앱(테크베이)", () => {
     expect(box.c).not.toBeNull();
     box.c = null;
     expect(await titles(ids.advisor)).toContain("테크베이 상품화 접수 1건 새로 들어옴: 56다7890");
+    expect(await techbayWatchBadge(db)).toBe(3);
+    // 상품화 앱에서 완료됐거나 수리 건이 생기면 빠진다
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.extId, "rq1"));
+    await db.update(portalOrder).set({ payload: { ...po.payload, live: { status: "completed" } } }).where(eq(portalOrder.id, po.id));
+    expect(await techbayWatchBadge(db)).toBe(2);
+    await db.update(portalOrder).set({ payload: po.payload, checked: { at: now.toISOString(), by: ids.advisor, lines: [] } }).where(eq(portalOrder.id, po.id));
+    expect(await techbayWatchBadge(db)).toBe(3);
+    const { startRepair } = await import("@/modules/repair/service");
+    await startRepair(db, ids.advisor, po.consultationId!, now);
     expect(await techbayWatchBadge(db)).toBe(2);
     // 로그인이 끊기면 '!' 와 대표에게 알림(하루 한 번)
     out = true;
