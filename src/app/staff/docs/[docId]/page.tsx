@@ -1,3 +1,4 @@
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
@@ -45,6 +46,7 @@ export default async function StaffDocPage({ params, searchParams }: { params: P
   const self = user.id === d.userId;
   const date = d.signedAt ? seoulDate(d.signedAt) : seoulDate();
   const tone = d.status === "signed" ? "ok" : d.status === "cancelled" ? "danger" : "warn";
+  const ownerDoc = kind === "contract" && (await loadPeopleBasis(db)).owner?.userId === d.userId;
   return (
     <div>
       <div className="no-print space-y-3">
@@ -55,6 +57,12 @@ export default async function StaffDocPage({ params, searchParams }: { params: P
               {d.docNo} · {DOC_KINDS[kind].form} · <Badge tone={tone}>{DOC_STATUS[d.status as keyof typeof DOC_STATUS]}</Badge>
               {d.signedAt && ` · 서명 ${seoulDate(d.signedAt)}(${d.signedVia === "self" ? "본인 로그인" : "대면"})`}
               {d.deliveredAt && ` · 교부 ${seoulDate(d.deliveredAt)} ${DELIVER_HOW[d.deliveredHow as keyof typeof DELIVER_HOW] ?? ""}`}
+              {ownerDoc && (
+                <>
+                  {" · "}
+                  <Badge tone="neutral">사업주라 급여에 쓰지 않음</Badge>
+                </>
+              )}
             </>
           }
           actions={

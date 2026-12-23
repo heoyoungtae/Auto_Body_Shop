@@ -141,6 +141,9 @@ export const FUND_KINDS = {
   capital_in: { label: "자본금 넣음", dr: "103", cr: "331" },
   owner_in: { label: "대표가 사업 통장에 넣음", dr: "103", cr: "338" },
   owner_out: { label: "대표가 가져감(생활비 등)", dr: "338", cr: "103" },
+  // 개인사업자 대표 본인 4대보험(대표 2026-12-23): 국민연금은 비용 아님(종합소득세 연금보험료 공제) → 인출금, 건강보험은 필요경비 → 복리후생비
+  owner_pension: { label: "대표 본인 국민연금 냄(비용 아님)", dr: "338", cr: "103" },
+  owner_health: { label: "대표 본인 건강보험 냄(필요경비)", dr: "811", cr: "103" },
   loan_in: { label: "돈 빌림(대출 받음)", dr: "103", cr: "293" },
   loan_repay: { label: "빌린 돈 갚음(원금)", dr: "293", cr: "103" },
   interest: { label: "이자 냄", dr: "951", cr: "103" },
@@ -167,6 +170,8 @@ export const CLS_FUND: Record<string, { in?: FundKind; out?: FundKind }> = {
   tax: { in: "vat_refund", out: "tax_pay" },
   social: { out: "withhold_pay" },
   owner: { in: "owner_in", out: "owner_out" },
+  owner_pension: { out: "owner_pension" },
+  owner_health: { out: "owner_health" },
 };
 
 /** 기초 잔액에 적는 계정(나머지는 앱이 만든다). 자본금은 자산 − 부채로 저절로 맞춘다 */

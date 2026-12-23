@@ -1,3 +1,4 @@
+import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { seoulDate } from "@/modules/platform/time";
 import { payPolicy } from "@/modules/staff/payroll";
 import { isLegal5 } from "@/modules/staff/headcount";
@@ -35,6 +36,13 @@ export default async function NewStaffDocPage({ params, searchParams }: { params
     );
   }
 
+  if (kind === "contract" && (await loadPeopleBasis(db)).owner?.userId === id)
+    return (
+      <>
+        <PageTitle help="staff.docNew" crumbs={crumbs}>{title}</PageTitle>
+        <ErrorBox message="사업주(대표)는 근로자가 아니어서 근로계약서를 쓰지 않습니다. 작업시간 분석용 금액은 설정 › 인사 기준 › 숫자 기준 › 사업주에서 적습니다." />
+      </>
+    );
   if (kind === "contract") {
     let terms: ContractTerms;
     let source: string;

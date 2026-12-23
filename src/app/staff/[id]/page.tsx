@@ -42,6 +42,7 @@ export default async function StaffProfilePage({ params, searchParams }: { param
     );
   }
   const [p, hist, docs, onboard, pb] = await Promise.all([getProfile(db, user, id), competencyHistory(db, id), listDocuments(db, user, id), onboardingOf(db, id), loadPeopleBasis(db)]);
+  const isOwner = pb.owner?.userId === id;
   const jobKey = jobByTitle(p?.job);
   const has = (k: DocKind) => docs.some((r) => r.d.kind === k && r.d.status !== "cancelled");
   const today = seoulDate();
@@ -112,7 +113,8 @@ export default async function StaffProfilePage({ params, searchParams }: { param
                   </Link>
                   <span className="text-xs text-[var(--muted)]">{d.docNo}</span>
                   <Badge tone={d.status === "signed" ? "ok" : d.status === "cancelled" ? "neutral" : "warn"}>{DOC_STATUS[d.status as keyof typeof DOC_STATUS]}</Badge>
-                  {d.kind === "contract" && d.status === "signed" && !d.deliveredAt && <Badge tone="warn">교부 필요</Badge>}
+                  {d.kind === "contract" && d.status === "signed" && !d.deliveredAt && !isOwner && <Badge tone="warn">교부 필요</Badge>}
+                  {d.kind === "contract" && isOwner && <Badge tone="neutral">사업주라 급여에 쓰지 않음</Badge>}
                 </li>
               ))}
             </ul>
@@ -121,11 +123,14 @@ export default async function StaffProfilePage({ params, searchParams }: { param
           )}
           {full && (
             <>
-              {(!has("contract") || !has("pledge_join")) && <p className="mt-2 text-sm text-[var(--warn)]">{[!has("contract") && "근로계약서", !has("pledge_join") && "정보보호 서약서"].filter(Boolean).join("·")}{josa([!has("contract") && "근로계약서", !has("pledge_join") && "정보보호 서약서"].filter(Boolean).join("·"), "을")} 아직 받지 않았습니다.</p>}
+              {isOwner && <p className="mt-2 text-sm text-[var(--muted)]">사업주(대표)는 근로자가 아니어서 근로계약서를 쓰지 않습니다. 작업시간 분석의 인건비는 설정 › 인사 기준 › 숫자 기준 › 사업주의 분석용 월 인건비를 씁니다.</p>}
+              {((!has("contract") && !isOwner) || !has("pledge_join")) && <p className="mt-2 text-sm text-[var(--warn)]">{[!has("contract") && !isOwner && "근로계약서", !has("pledge_join") && "정보보호 서약서"].filter(Boolean).join("·")}{josa([!has("contract") && !isOwner && "근로계약서", !has("pledge_join") && "정보보호 서약서"].filter(Boolean).join("·"), "을")} 아직 받지 않았습니다.</p>}
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link href={`/staff/${id}/docs/new?kind=contract`} className={buttonClass("secondary")}>
-                  근로계약서 쓰기
-                </Link>
+                {!isOwner && (
+                  <Link href={`/staff/${id}/docs/new?kind=contract`} className={buttonClass("secondary")}>
+                    근로계약서 쓰기
+                  </Link>
+                )}
                 <Link href={`/staff/${id}/docs/new?kind=pledge_join`} className={buttonClass("secondary")}>
                   정보보호 서약서
                 </Link>

@@ -6,7 +6,10 @@ import { appUser } from "@/db/schema";
 import { DEFAULT_POLICY } from "@/modules/platform/policy";
 import type { ContractTerms } from "@/modules/staff/contract-rules";
 import { computeSlip, type PayPolicy } from "@/modules/staff/payroll-rules";
-import { loadPeopleBasis, saveNoOtPay, seedNoOtPayTick } from "@/modules/staff/people-basis-store";
+import { ownerPayOf } from "@/modules/staff/people-basis";
+import { loadPeopleBasis, saveNoOtPay, saveOwner, seedNoOtPayTick, seedOwnerTick } from "@/modules/staff/people-basis-store";
+import { monthLaborCost, payrollTargets } from "@/modules/staff/payroll";
+import { saveContract } from "@/modules/staff/documents";
 import { seedShop, testDb } from "./db";
 
 const terms: ContractTerms = {
@@ -68,5 +71,24 @@ describe("연장수당 없는 직원(임원) 설정", () => {
     expect(await seedNoOtPayTick(db)).toBe(0);
     expect((await loadPeopleBasis(db)).noOtPay).toEqual([ids.tech2]);
     await expect(saveNoOtPay(db, { id: ids.tech1, roles: ["technician"] }, [], {})).rejects.toThrow(/대표/);
+  });
+});
+
+describe("사업주(대표 2026-12-23)", () => {
+  it("처음 한 번 정민섭을 사업주로, 연장수당 없는 직원 목록에서 빼고, 급여 대상·근로계약서에서 빠지고 분석용 인건비만", async () => {
+    await db.update(appUser).set({ name: "정민섭" }).where(eq(appUser.id, ids.tech2));
+    await seedNoOtPayTick(db);
+    expect((await loadPeopleBasis(db)).noOtPay).toContain(ids.tech2);
+    expect(await seedOwnerTick(db)).toBeGreaterThan(0);
+    const pb = await loadPeopleBasis(db);
+    expect(pb.owner?.userId).toBe(ids.tech2);
+    expect(pb.noOtPay).not.toContain(ids.tech2);
+    expect(await seedOwnerTick(db)).toBe(0);
+    await saveOwner(db, { id: ids.owner, roles: ["owner"] }, { userId: ids.tech2, pay: [{ from: "2026-12", amount: 6_860_000 }] }, { [ids.tech2]: "정민섭" });
+    expect(ownerPayOf((await loadPeopleBasis(db)).owner, "2026-11")).toBeNull();
+    expect(ownerPayOf((await loadPeopleBasis(db)).owner, "2027-01")).toBe(6_860_000);
+    expect((await payrollTargets(db, "2026-12")).some((t) => t.id === ids.tech2)).toBe(false);
+    expect((await monthLaborCost(db, "2026-12")).get(ids.tech2)).toMatchObject({ cost: 6_860_000, otCost: 0, owner: true });
+    await expect(saveContract(db, { id: ids.owner, roles: ["owner"] }, ids.tech2, {} as never)).rejects.toThrow(/사업주/);
   });
 });

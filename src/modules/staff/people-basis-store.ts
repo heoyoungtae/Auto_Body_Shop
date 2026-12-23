@@ -6,7 +6,7 @@ import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
-import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, normPeopleBasis, type PeopleBasis, type SkillDef } from "./people-basis";
+import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, normPeopleBasis, ownerPayOf, type OwnerPay, type OwnerSetting, type PeopleBasis, type SkillDef } from "./people-basis";
 import { isSkill } from "./rules";
 import { josa } from "@/modules/platform/josa";
 
@@ -14,18 +14,19 @@ const KEY = "people.basis";
 const HISTORY_MAX = 50;
 type Actor = { id: string; roles: readonly Role[] };
 export type PeopleBasisHistory = { at: string; by: string; what: string; before: Partial<PeopleBasis> };
-type Stored = PeopleBasis & { history: PeopleBasisHistory[] };
-const PARTS = ["skills", "levels", "boardFilter", "rscAlertMin", "processSkill", "assignPool", "assignOrder", "onboard", "review", "exit", "depts", "staffDept", "noOtPay"] as const;
+/** ownerSeeded: 사업주 처음 값을 한 번 넣었음(그 뒤로는 설정 그대로) */
+type Stored = PeopleBasis & { history: PeopleBasisHistory[]; ownerSeeded?: boolean };
+const PARTS = ["skills", "levels", "boardFilter", "rscAlertMin", "processSkill", "assignPool", "assignOrder", "onboard", "review", "exit", "depts", "staffDept", "noOtPay", "owner"] as const;
 export type PeoplePart = (typeof PARTS)[number];
 
 async function loadStored(db: Db): Promise<Stored> {
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
   const d = (c?.data ?? {}) as Record<string, unknown>;
   const history = (Array.isArray(d.history) ? d.history : []).filter((h): h is PeopleBasisHistory => !!h && typeof h === "object" && typeof (h as PeopleBasisHistory).at === "string");
-  return { ...normPeopleBasis(d), history };
+  return { ...normPeopleBasis(d), history, ...(d.ownerSeeded ? { ownerSeeded: true } : {}) };
 }
 
-const pick = (d: PeopleBasis): PeopleBasis => ({ skills: d.skills, levels: d.levels, boardFilter: d.boardFilter, rscAlertMin: d.rscAlertMin, processSkill: d.processSkill, assignPool: d.assignPool, assignOrder: d.assignOrder, onboard: d.onboard, review: d.review, exit: d.exit, depts: d.depts, staffDept: d.staffDept, noOtPay: d.noOtPay });
+const pick = (d: PeopleBasis): PeopleBasis => ({ skills: d.skills, levels: d.levels, boardFilter: d.boardFilter, rscAlertMin: d.rscAlertMin, processSkill: d.processSkill, assignPool: d.assignPool, assignOrder: d.assignOrder, onboard: d.onboard, review: d.review, exit: d.exit, depts: d.depts, staffDept: d.staffDept, noOtPay: d.noOtPay, owner: d.owner });
 
 /** 지금 인사·작업 배정 기준(저장한 것이 없으면 처음 값) */
 export async function loadPeopleBasis(db: Db): Promise<PeopleBasis> {
@@ -52,7 +53,7 @@ async function put(db: Db, actor: Actor, next: PeopleBasis, what: string, now: D
   if (!Object.keys(before).length) throw new UserError("바뀐 것이 없습니다");
   const last = d.history.at(-1)?.at;
   const at = last && Date.parse(last) >= now.getTime() ? new Date(Date.parse(last) + 1).toISOString() : now.toISOString();
-  const data: Stored = { ...clean, history: [...d.history, { at, by: actor.id, what, before }].slice(-HISTORY_MAX) };
+  const data: Stored = { ...clean, history: [...d.history, { at, by: actor.id, what, before }].slice(-HISTORY_MAX), ...(d.ownerSeeded ? { ownerSeeded: true } : {}) };
   await db.insert(appConfig).values({ key: KEY, data, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: actor.id, updatedAt: now } });
   await writeAudit(db, { actorId: actor.id, action: "people.basis", entityType: "app_config", entityId: KEY, before, after: { what } });
   return clean;
@@ -164,6 +165,70 @@ export async function seedNoOtPayTick(db: Db, now = new Date()) {
   return rows.length;
 }
 
+/**
+ * 사업주 지정과 분석용 월 인건비(대표 2026-12-23). 사업주는 '연장수당 없는 직원' 목록에서도 뺀다(급여대장에 없으므로)
+ */
+export async function saveOwner(db: Db, actor: Actor, input: { userId: string; pay: OwnerPay[] }, names: Record<string, string>, now = new Date()) {
+  mustEdit(actor);
+  const cur = await loadPeopleBasis(db);
+  if (input.userId && !names[input.userId]) throw new UserError("사업주로 고른 사람을 찾을 수 없습니다");
+  for (const p of input.pay) if (!/^\d{4}-\d{2}$/.test(p.from) || !(p.amount >= 0)) throw new UserError("적용 시작 달과 금액을 확인해 주세요");
+  const owner = input.userId ? { userId: input.userId, pay: input.pay } : null;
+  const next = normPeopleBasis({ ...cur, owner, noOtPay: cur.noOtPay.filter((u) => u !== input.userId) });
+  const now1 = owner ? ownerPayOf(next.owner, now.toISOString().slice(0, 7)) : null;
+  return put(db, actor, next, owner ? `사업주: ${names[owner.userId]}${now1 != null ? ` · 분석용 월 ${now1.toLocaleString("ko-KR")}원` : ""}` : "사업주 지정 없음", now);
+}
+
+/**
+ * 처음 한 번(대표 2026-12-23 "1~6번까지 제안대로 진행"): 대표 정민섭을 사업주로, 그 사람의 가장 늦게 서명한 근로계약서 월 임금(기본급 + 고정 수당)을
+ * 계약 시작 달부터의 분석용 월 인건비 첫 값으로 넣고, '연장수당 없는 직원' 목록에서 뺀다. 그 뒤로는 설정에서 고친다.
+ * 같이: 근로계약서로 관리·감독자가 된 직원도 그 목록에서 뺀다(계약서 기준으로 계산, 대표 12-23 "추천대로") — 매번 확인.
+ */
+export async function seedOwnerTick(db: Db, now = new Date()) {
+  const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, KEY));
+  const d = (c?.data ?? {}) as Record<string, unknown>;
+  const cur = await loadStored(db);
+  let next: PeopleBasis = pick(cur);
+  let n = 0;
+  const { appUser, staffDocument } = await import("@/db/schema");
+  const { and, desc } = await import("drizzle-orm");
+  if (!d.ownerSeeded) {
+    const [u] = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.name, "정민섭"));
+    let owner: OwnerSetting | null = null;
+    if (u) {
+      const [doc] = await db
+        .select({ terms: staffDocument.terms })
+        .from(staffDocument)
+        .where(and(eq(staffDocument.userId, u.id), eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
+        .orderBy(desc(staffDocument.signedAt))
+        .limit(1);
+      const t = doc?.terms as { basePay?: number; payType?: string; startOn?: string; allowances?: { amount: number }[] } | undefined;
+      const amount = t && t.payType === "monthly" ? Number(t.basePay ?? 0) + (t.allowances ?? []).reduce((a, x) => a + (Number(x.amount) || 0), 0) : 0;
+      owner = { userId: u.id, pay: amount ? [{ from: (t?.startOn ?? now.toISOString()).slice(0, 7), amount }] : [] };
+    }
+    next = normPeopleBasis({ ...next, owner, noOtPay: next.noOtPay.filter((x) => x !== owner?.userId) });
+    n++;
+  }
+  if (next.noOtPay.length) {
+    const docs = await db
+      .select({ u: staffDocument.userId, terms: staffDocument.terms })
+      .from(staffDocument)
+      .where(and(eq(staffDocument.kind, "contract"), eq(staffDocument.status, "signed")))
+      .orderBy(desc(staffDocument.signedAt));
+    const latest = new Map<string, unknown>();
+    for (const r of docs) if (!latest.has(r.u)) latest.set(r.u, r.terms);
+    const keep = next.noOtPay.filter((u) => !(latest.get(u) as { supervisor?: unknown } | undefined)?.supervisor);
+    if (keep.length !== next.noOtPay.length) {
+      next = normPeopleBasis({ ...next, noOtPay: keep });
+      n++;
+    }
+  }
+  if (!n) return 0;
+  const data: Stored = { ...cur, ...next, history: cur.history, ownerSeeded: true };
+  await db.insert(appConfig).values({ key: KEY, data, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedAt: now } });
+  return n;
+}
+
 const RESET: Record<PeoplePart | "assign" | "skillBook", string> = {
   assign: "작업 배정을 처음 값으로",
   skillBook: "역량 직무·단계를 처음 값으로",
@@ -180,6 +245,7 @@ const RESET: Record<PeoplePart | "assign" | "skillBook", string> = {
   depts: "부서 목록·직원 부서를 처음 값으로",
   staffDept: "직원 부서를 저절로(종사 업무)로",
   noOtPay: "연장수당 없는 직원(임원)을 비움",
+  owner: "사업주 지정·분석용 인건비를 비움",
 };
 export type PeopleReset = keyof typeof RESET;
 export const isPeopleReset = (s: string): s is PeopleReset => s in RESET;
