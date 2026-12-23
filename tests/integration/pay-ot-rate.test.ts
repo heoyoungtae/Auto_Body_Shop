@@ -130,3 +130,15 @@ describe("사업주 분석용 인건비 마지막 적용·지난 이력(대표 2
     expect((await loadPeopleBasis(db)).owner?.pay).toEqual([{ from: "2027-01", amount: 6_500_000 }, { from: "2027-03", amount: 7_000_000 }]);
   });
 });
+
+describe("고정 연장 방식은 계약서대로(대표 2026-12-23)", () => {
+  it("계약서에 적힌 방식이 설정보다 먼저, 없으면 설정", () => {
+    const ft = { ...terms, fixedOtHours: 20, fixedOtAmount: 540_000 };
+    const base = { name: "x", ym: "2026-12", hiredOn: "2026-10-01", leftOn: null, att: { ...att, overtime: 30, night: 0 }, incomeTax: 0, incomeTaxSource: "auto" as const, family: 1, extras: [] };
+    const a = computeSlip({ ...base, terms: { ...ft, fixedOtAsBase: false }, pol: { ...pol, otHourPay: 27_000, fixedOtAsBase: true } });
+    expect(a.pays.find((x) => x.code === "fixot")!.amount).toBe(540_000);
+    expect(a.pays.find((x) => x.code === "ot")!.amount).toBe(30 * 27_000 - 540_000);
+    const b = computeSlip({ ...base, terms: ft, pol: { ...pol, otHourPay: 27_000, fixedOtAsBase: true } });
+    expect(b.pays.find((x) => x.code === "fixbase")).toBeTruthy();
+  });
+});
