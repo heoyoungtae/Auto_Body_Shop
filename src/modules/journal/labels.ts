@@ -769,6 +769,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "daily.work_remove": "일용직 근무 지움",
   "daily.paid": "일용직 임금 지급 표시",
   "daily.report": "일용직 신고 자료 봄",
+  "daily.contract_signed": "일용직 근로계약서 서명 받음",
+  "daily.stay_checked": "일용직 체류자격 확인",
   "user.activate": "계정 다시 씀",
   "user.deactivate": "계정 멈춤",
   "user.signature": "내 서명 올림",

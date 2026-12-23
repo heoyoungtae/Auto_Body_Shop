@@ -2,7 +2,7 @@
 // 일용직(인사·급여 › 일용직) 화면의 서버 동작
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { addDailyWork, markDailyPaid, removeDailyWork, saveDailyWorker, setDailyActive, type DailyWorkerInput } from "@/modules/staff/daily";
+import { addDailyWork, markDailyMust, markDailyPaid, removeDailyWork, saveDailyWorker, setDailyActive, type DailyWorkerInput } from "@/modules/staff/daily";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
@@ -32,7 +32,24 @@ function workerOf(form: FormData): DailyWorkerInput {
     breakEnd: s("breakEnd"),
     helps: form.getAll("helps").map(String),
     note: s("note"),
+    foreigner: s("foreigner") === "1",
+    stayCheckedOn: s("stayCheckedOn"),
+    contractSignedOn: s("contractSignedOn"),
   };
+}
+
+/** 꼭 할 일 끝냄: 근로계약서 서명 받음·체류자격 확인함(오늘) */
+export async function dailyMustAction(form: FormData) {
+  const user = await requireUser();
+  const s = str(form);
+  const back = `/staff/daily/${s("id")}`;
+  const what = s("what") === "stay" ? "stay" : "contract";
+  try {
+    await markDailyMust(await getDb(), user, s("id"), what, s("on"));
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, what === "contract" ? "근로계약서 서명 받은 날을 적었습니다" : "체류자격 확인한 날을 적었습니다"));
 }
 
 export async function registerDailyAction(form: FormData) {

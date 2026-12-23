@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { dailyWork, dailyWorker } from "@/db/schema";
-import { addDailyWork, dailyMonth, dailyReport, listDailyWorkers, markDailyPaid, removeDailyWork, saveDailyWorker, type DailyWorkerInput } from "@/modules/staff/daily";
+import { addDailyWork, dailyMonth, dailyReport, dailyWorkerDetail, listDailyWorkers, markDailyMust, markDailyPaid, removeDailyWork, saveDailyWorker, type DailyWorkerInput } from "@/modules/staff/daily";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -73,5 +73,20 @@ describe("일용근로자", () => {
   it("31일 넘게 한 번에 넣지 않음", async () => {
     const id = await saveDailyWorker(db, owner(), input());
     await expect(addDailyWork(db, owner(), { workerId: id, from: "2026-11-01", to: "2026-12-05", workStart: "09:00", workEnd: "18:00", helps: ["paint"], note: "" }, new Date("2026-12-15T09:00:00Z"))).rejects.toThrow(/31일/);
+  });
+
+  it("꼭 할 일: 서명 받음·체류자격 확인 표시", async () => {
+    const id = await saveDailyWorker(db, owner(), input({ foreigner: true }));
+    let d = await dailyWorkerDetail(db, owner(), id);
+    expect(d.musts.find((m) => m.key === "contract")?.state).toBe("todo");
+    expect(d.musts.find((m) => m.key === "stay")?.state).toBe("todo");
+    await markDailyMust(db, owner(), id, "contract", "2026-12-23");
+    await markDailyMust(db, owner(), id, "stay", "2026-12-23");
+    d = await dailyWorkerDetail(db, owner(), id);
+    expect(d.musts.find((m) => m.key === "contract")?.state).toBe("done");
+    expect(d.musts.find((m) => m.key === "stay")?.state).toBe("done");
+    const other = await saveDailyWorker(db, owner(), input({ name: "박일용", rrn: "910101-1234567" }));
+    await expect(markDailyMust(db, owner(), other, "stay", "2026-12-23")).rejects.toThrow(/외국인/);
+    await expect(markDailyMust(db, tech(), id, "contract", "2026-12-23")).rejects.toThrow();
   });
 });

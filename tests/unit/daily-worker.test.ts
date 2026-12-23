@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CALENDAR } from "@/modules/platform/business-days";
 import { contractEndTodos } from "@/modules/staff/contract-todo";
-import { addMonths, currentStretch, dailyIncomeTax, dailyPay, dateRange, helpOfProcess, hourlyOf, maskRrn, splitHelp, weeklyHolidayChecks, workSpan } from "@/modules/staff/daily-rules";
+import { addMonths, currentStretch, DAILY_MUSTS, dailyIncomeTax, dailyMusts, dailyPay, dateRange, helpOfProcess, hourlyOf, maskRrn, splitHelp, weeklyHolidayChecks, workSpan } from "@/modules/staff/daily-rules";
 import { countHeadcount } from "@/modules/staff/headcount";
 
 const tax = { deduct: 150_000, rate: 6000, credit: 55000, smallSkip: 1000 };
@@ -111,5 +111,36 @@ describe("상시 인원에 일용직은 일한 날만", () => {
     const daily = new Map<string, number>();
     for (const d of dateRange("2026-10-25", "2026-11-24")) daily.set(d, 1);
     expect(countHeadcount(four, "2026-11-25", DEFAULT_CALENDAR, daily).legal5).toBe(true);
+  });
+});
+
+describe("꼭 할 일", () => {
+  const p = { gapDays: 30, regularMonths: 3, insDays: 8, insHours: 60, pensionPay: 2_200_000 };
+  const w = { contractSignedOn: null, foreigner: false, stayCheckedOn: null, address: "" };
+  const st = (xs: ReturnType<typeof dailyMusts>) => Object.fromEntries(xs.map((x) => [x.key, x.state]));
+  it("모든 항목에 불이익이 적혀 있고 반드시·해당하면·선택으로 나뉨", () => {
+    expect(DAILY_MUSTS.every((m) => m.penalty)).toBe(true);
+    expect(DAILY_MUSTS.filter((m) => m.level === "must").map((m) => m.key)).toEqual(["contract", "slip", "tax", "report"]);
+  });
+  it("일하기 전: 계약서 할 일, 외국인 아니면 체류자격 해당 없음", () => {
+    expect(st(dailyMusts(w, [], p, "2026-12-23"))).toMatchObject({ contract: "todo", stay: "na", ins: "na", regular: "na" });
+  });
+  it("일했는데 계약서 서명 없으면 빠짐, 외국인 확인 없으면 빠짐", () => {
+    const works = [{ workDate: "2026-12-22", minutes: 480, gross: 200_000 }];
+    expect(st(dailyMusts({ ...w, foreigner: true }, works, p, "2026-12-23"))).toMatchObject({ contract: "late", stay: "late" });
+    expect(st(dailyMusts({ ...w, contractSignedOn: "2026-12-22", foreigner: true, stayCheckedOn: "2026-12-22" }, works, p, "2026-12-23"))).toMatchObject({ contract: "done", stay: "done" });
+  });
+  it("1개월 넘게 이어서 월 8일 이상이면 4대 보험 할 일, 30일 넘으면 명부", () => {
+    const days = [...dateRange("2026-11-02", "2026-11-30"), ...dateRange("2026-12-01", "2026-12-20")].filter((d) => new Date(`${d}T00:00:00Z`).getUTCDay() % 6 !== 0);
+    const works = days.map((d) => ({ workDate: d, minutes: 480, gross: 200_000 }));
+    const r = st(dailyMusts(w, works, p, "2026-12-23"));
+    expect(r.ins).toBe("todo");
+    expect(r.roster).toBe("todo");
+    expect(r.regular).toBe("na");
+    const more = [...works, ...["2027-01-05", "2027-01-15", "2027-01-25"].map((d) => ({ workDate: d, minutes: 480, gross: 200_000 }))];
+    expect(st(dailyMusts(w, more, p, "2027-01-25")).regular).toBe("todo");
+    expect(st(dailyMusts(w, more, p, "2027-02-03")).regular).toBe("late");
+    // 마지막으로 일한 뒤 끊는 날 수가 지나면 이어진 고용이 아님
+    expect(st(dailyMusts(w, works, p, "2027-02-03")).regular).toBe("na");
   });
 });
