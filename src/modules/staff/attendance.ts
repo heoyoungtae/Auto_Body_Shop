@@ -2,7 +2,7 @@
 // 신청은 전자결재 문서로 올리고(별도 표 없음), 연차 사용량·주 연장근로는 확정·진행 중 문서에서 센다.
 import { isLegal5 } from "./headcount";
 import { can } from "@/modules/auth/permissions";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appUser, approvalDoc, staffProfile, userRole } from "@/db/schema";
 import { act, approveAsOwner, createDraft, submit, withdrawAndDiscard, type DocRow } from "@/modules/approval/service";
@@ -270,6 +270,50 @@ export async function removeLeave(db: Db, actor: Actor, docId: string, reason: s
   }
   await tell(done ? "지움" : "지우기 결재 중");
   return { done, needOwner: false, doc: c };
+}
+
+/**
+ * 결재 화면 '취소'로 연장근무(지시·신청)를 취소할 때(대표 2026-12-23 "대표 승인없이 전결처리"):
+ * 공장장·대표가 누르면 전 직원 근태 지우기와 같이 직원 이름으로 올려 누른 사람이 바로 승인한다(전결 규정 '연장·휴일 근로' = 공장장).
+ * 예전에는 누른 사람 이름으로 올라가 '공장장 본인 건'으로 잘못 보고 대표 승인을 기다렸다. 그 밖의 문서는 null(원래 취소 결재)
+ */
+export async function cancelOvertimeDirect(db: Db, actor: Actor, docId: string, reason: string, now = new Date()): Promise<DocRow | null> {
+  const [doc] = await db.select().from(approvalDoc).where(eq(approvalDoc.id, docId));
+  if (!doc || doc.formCode !== LEAVE_FORM || doc.cancelsId || (doc.data as LeaveData)?.leaveKind !== "overtime") return null;
+  if (!can(actor, "leave.approve") || doc.drafterId === actor.id) return null;
+  const r = await removeLeave(db, actor, docId, reason, now);
+  const [after] = await db.select().from(approvalDoc).where(eq(approvalDoc.id, r.doc.id));
+  return after ?? r.doc;
+}
+
+/**
+ * 공장장·대표 이름으로 올라가 대표 승인을 기다리는 연장근무 취소 문서를 전결로 끝낸다(대표 2026-12-23, LV-2612-0212).
+ * 잘못 올라간 취소 문서는 회수·버리고, 같은 사유로 직원 이름 취소를 올려 올린 사람이 승인한다. 1분 보고마다(대상이 있을 때만)
+ */
+export async function overtimeCancelDirectTick(db: Db, now = new Date()) {
+  const rows = await db.select().from(approvalDoc).where(and(eq(approvalDoc.formCode, LEAVE_FORM), eq(approvalDoc.status, "in_progress"), isNotNull(approvalDoc.cancelsId)));
+  let n = 0;
+  for (const c of rows) {
+    if (!c.drafterId) continue;
+    const [target] = await db.select().from(approvalDoc).where(eq(approvalDoc.id, c.cancelsId as string));
+    if (!target || (target.data as LeaveData)?.leaveKind !== "overtime" || target.drafterId === c.drafterId) continue;
+    if (target.status !== "confirmed" && target.status !== "checked") continue;
+    const roles = (await db.select({ role: userRole.role }).from(userRole).where(eq(userRole.userId, c.drafterId))).map((r) => r.role as Role);
+    const actor = { id: c.drafterId, roles };
+    if (!can(actor, "leave.approve")) continue;
+    // 아직 아무도 승인하지 않은 것만(회수할 수 있을 때)
+    const steps = (c.steps ?? []) as { kind: string; doneBy?: string[] }[];
+    if (steps.some((s) => s.kind !== "draft" && (s.doneBy?.length ?? 0) > 0)) continue;
+    try {
+      await withdrawAndDiscard(db, c.id, c.drafterId, now);
+      const reason = String((c.data as { reason?: string })?.reason ?? "").trim() || "취소";
+      await removeLeave(db, actor, target.id, reason, now);
+      n++;
+    } catch {
+      // 다음 보고 때 다시 본다
+    }
+  }
+  return n;
 }
 
 /**

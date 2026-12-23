@@ -128,19 +128,19 @@ export async function cancelAction(form: FormData) {
   const user = await requireUser();
   const id = String(form.get("id"));
   let cancelId: string;
+  let direct = false;
   try {
-    cancelId = (
-      await requestCancel(
-        await getDb(),
-        id,
-        user.id,
-        String(form.get("reason") ?? ""),
-      )
-    ).id;
+    const db = await getDb();
+    const reason = String(form.get("reason") ?? "");
+    // 연장근무 지시·신청은 공장장·대표가 전결로 바로 취소(대표 2026-12-23 "대표 승인없이 전결처리")
+    const { cancelOvertimeDirect } = await import("@/modules/staff/attendance");
+    const d = await cancelOvertimeDirect(db, user, id, reason);
+    direct = d?.status === "confirmed" || d?.status === "checked";
+    cancelId = (d ?? (await requestCancel(db, id, user.id, reason))).id;
   } catch (e) {
     redirect(errorUrl(`/approvals/${id}`, userMessage(e)));
   }
-  redirect(noticeUrl(`/approvals/${cancelId}`, "취소 문서를 상신했습니다"));
+  redirect(noticeUrl(`/approvals/${cancelId}`, direct ? "전결로 취소했습니다" : "취소 문서를 상신했습니다"));
 }
 
 /** 작성 중(임시저장) 문서를 쓴 사람이 결재에 올린다 */
