@@ -179,6 +179,64 @@ export async function saveOwner(db: Db, actor: Actor, input: { userId: string; p
   return put(db, actor, next, owner ? `사업주: ${names[owner.userId]}${now1 != null ? ` · 분석용 월 ${now1.toLocaleString("ko-KR")}원` : ""}` : "사업주 지정 없음", now);
 }
 
+const YM_RE = /^\d{4}-\d{2}$/;
+const wonS = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+
+/**
+ * 사업주 마지막 적용 저장(대표 2026-12-23 "적용 시작은 마지막만 나타나게"): 적은 달이 마지막 적용 달과 같으면 그 줄 금액 변경,
+ * 뒤면 새 이력(그 줄이 마지막 적용), 앞이면 막음. 사업주를 바꾸거나 '지정 안 함'도 여기서
+ */
+export async function saveOwnerLatest(db: Db, actor: Actor, input: { userId: string; from: string; amount: number | null }, names: Record<string, string>, now = new Date()) {
+  mustEdit(actor);
+  const cur = await loadPeopleBasis(db);
+  if (!input.userId) return put(db, actor, normPeopleBasis({ ...cur, owner: null }), "사업주 지정 없음", now);
+  if (!names[input.userId]) throw new UserError("사업주로 고른 사람을 찾을 수 없습니다");
+  const pay = cur.owner?.userId === input.userId ? [...cur.owner.pay] : [];
+  const last = pay.at(-1);
+  let what = `사업주: ${names[input.userId]}`;
+  if (input.from || input.amount != null) {
+    if (!YM_RE.test(input.from) || input.amount == null || !(input.amount >= 0)) throw new UserError("적용 시작 달과 월 금액을 함께 적어 주세요");
+    if (last && input.from < last.from) throw new UserError(`적용 시작 달은 마지막 적용 달(${last.from})보다 앞설 수 없습니다. 지난 이력은 이력 보기에서 고칩니다`);
+    if (last && input.from === last.from) {
+      if (last.amount !== input.amount) what += ` · ${last.from} 분석용 월 ${wonS(last.amount)} → ${wonS(input.amount)}(변경)`;
+      pay[pay.length - 1] = { from: last.from, amount: input.amount };
+    } else {
+      pay.push({ from: input.from, amount: input.amount });
+      what += ` · ${input.from}부터 분석용 월 ${wonS(input.amount)}(새 적용)`;
+    }
+  }
+  const owner: OwnerSetting = { userId: input.userId, pay };
+  return put(db, actor, normPeopleBasis({ ...cur, owner, noOtPay: cur.noOtPay.filter((u) => u !== input.userId) }), what, now);
+}
+
+/**
+ * 사업주 지난 이력 고치기(대표 2026-12-23 "가능하도록 하되 까다로운 조건"): 대표만, 까닭 필수(5자 이상), 앱 비밀번호 다시,
+ * 마지막 줄은 여기서 고치지 않음, 적용 달은 앞뒤 적용 달 사이로만. 바꾼 이력에 남아 되돌릴 수 있다
+ */
+export async function editOwnerPast(db: Db, actor: Actor, input: { from: string; newFrom: string; amount: number; reason: string; password: string }, now = new Date()) {
+  mustEdit(actor);
+  if (!actor.roles.includes("owner")) throw new UserError("지난 이력은 대표만 고칩니다");
+  const reason = input.reason.trim();
+  if (reason.length < 5) throw new UserError("고치는 까닭을 5자 이상 적어 주세요");
+  const { checkPassword } = await import("@/modules/platform/server-vault");
+  await checkPassword(db, actor, input.password, "people.owner_past", KEY);
+  const cur = await loadPeopleBasis(db);
+  const pay = [...(cur.owner?.pay ?? [])];
+  const i = pay.findIndex((p) => p.from === input.from);
+  if (i < 0) throw new UserError("고칠 이력 줄을 찾을 수 없습니다. 화면을 새로 고쳐 주세요");
+  if (i === pay.length - 1) throw new UserError("마지막 적용 줄은 위 칸에서 고칩니다");
+  if (!YM_RE.test(input.newFrom) || !(input.amount >= 0)) throw new UserError("적용 시작 달과 월 금액을 확인해 주세요");
+  const prev = pay[i - 1];
+  const next = pay[i + 1];
+  if ((prev && input.newFrom <= prev.from) || input.newFrom >= next.from)
+    throw new UserError(`적용 시작 달은 ${prev ? `${prev.from}보다 뒤, ` : ""}${next.from}보다 앞이어야 합니다`);
+  const old = pay[i];
+  if (old.from === input.newFrom && old.amount === input.amount) throw new UserError("바뀐 것이 없습니다");
+  pay[i] = { from: input.newFrom, amount: input.amount };
+  const owner: OwnerSetting = { userId: cur.owner!.userId, pay };
+  return put(db, actor, normPeopleBasis({ ...cur, owner }), `사업주 지난 이력 고침: ${old.from} 월 ${wonS(old.amount)} → ${input.newFrom} 월 ${wonS(input.amount)} (까닭: ${reason.slice(0, 200)})`, now);
+}
+
 /**
  * 처음 한 번(대표 2026-12-23 "1~6번까지 제안대로 진행"): 대표 정민섭을 사업주로, 그 사람의 가장 늦게 서명한 근로계약서 월 임금(기본급 + 고정 수당)을
  * 계약 시작 달부터의 분석용 월 인건비 첫 값으로 넣고, '연장수당 없는 직원' 목록에서 뺀다. 그 뒤로는 설정에서 고친다.
