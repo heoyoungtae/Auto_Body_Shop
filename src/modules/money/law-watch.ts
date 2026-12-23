@@ -116,6 +116,16 @@ const d8 = (s: unknown) => {
   return /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6)}` : "";
 };
 
+/**
+ * 법제처가 사용자 확인에 실패하면 {"result":"사용자 정보 검증에 실패하였습니다.","msg":"…서버장비의 IP주소 및 도메인주소를 등록해 주세요."}를 준다
+ * (2026-12-23 대표 PC 브라우저로 확인: OC=test 도 이렇게 거절됨). 그 글을 그대로 알린다
+ */
+export function lawApiRefusal(body: unknown): string | null {
+  const b = body as { result?: unknown; msg?: unknown; LawSearch?: unknown };
+  if (!b || typeof b !== "object" || b.LawSearch || typeof b.result !== "string") return null;
+  return `법제처 거절: ${b.result}${typeof b.msg === "string" ? ` ${b.msg}` : ""} (open.law.go.kr 마이페이지에서 등록한 서버 IP·도메인이 지금 서버 주소와 같은지 확인)`;
+}
+
 /** lawSearch.do JSON 에서 이름이 꼭 맞는 법령의 가장 최근 공포일·시행일. 형식이 다르면 null */
 export function parseLawSearch(body: unknown, name: string, loose = false): LawStamp | null {
   const k = (s: string) => (loose ? s.replace(/[\s·ㆍ]/g, "") : s);
@@ -177,6 +187,8 @@ export async function checkLaws(
     } catch (e) {
       return finish({ status: "failed", message: `국가법령정보 접속 안 됨(${law.name}: ${e instanceof Error ? e.message : String(e)})` });
     }
+    const refused = lawApiRefusal(body);
+    if (refused) return finish({ status: "failed", message: refused });
     const s = parseLawSearch(body, law.name);
     if (!s) return finish({ status: "failed", message: `${law.name}${josa(law.name, "을")} 찾지 못함(OC 값·신청 승인 확인)` });
     found[law.name] = s;

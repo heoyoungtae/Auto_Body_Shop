@@ -5,6 +5,7 @@ import { getDb } from "@/db/runtime";
 import { lawViewHref } from "@/modules/law/cite";
 import { LAW_REFS, lawSummaries, refLaws } from "@/modules/law/store";
 import { LAW_API_GUIDE, lawWatchStatus, WATCHED_LAWS, legalLawNames } from "@/modules/money/law-watch";
+import { serverOpsView } from "@/modules/platform/server-ops";
 import { AssistForm } from "../../_assist";
 import { TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
@@ -18,6 +19,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
   const owner = user.roles.includes("owner");
   const db = await getDb();
   const st = await lawWatchStatus(db);
+  const ip = (await serverOpsView(db)).status?.publicIp ?? "";
   const legal = await legalLawNames(db);
   const names = [...new Set([...refLaws(), ...WATCHED_LAWS.map((l) => l.name)])].sort((a, b) => a.localeCompare(b, "ko"));
   const rows = await lawSummaries(db, names);
@@ -41,6 +43,11 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
               마지막 확인 {fmtTime(new Date(st.lastAt))}: {st.lastMessage}
             </p>
           )}
+          {st.hasKey && st.lastStatus === "failed" && (st.lastMessage ?? "").includes("법제처 거절") && (
+            <p className="mt-1 text-xs text-[var(--danger)]">
+              서버 인터넷 주소가 바뀌었으면 open.law.go.kr 마이페이지에서 서버 IP를 <b>{ip || "지금 공인 IP"}</b>로 고칩니다.
+            </p>
+          )}
           {!st.hasKey && (
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
               <li>
@@ -49,7 +56,10 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                 </a>
                 에 회원 가입합니다(무료).
               </li>
-              <li>위 메뉴 &lsquo;OPEN API&rsquo; › &lsquo;OPEN API 신청&rsquo;에서 사용 목적(사내 업무 앱의 법령 근거 확인)을 적고 신청합니다. 서버 주소를 묻으면 app.jmotors.co.kr 와 공인 IP를 적습니다.</li>
+              <li>
+                위 메뉴 &lsquo;OPEN API&rsquo; › &lsquo;OPEN API 신청&rsquo;에서 사용 목적(사내 업무 앱의 법령 근거 확인)을 적고, 서버 도메인 <b>app.jmotors.co.kr</b>과 서버 IP{" "}
+                <b>{ip || "(설정 › 서버 › 서버 정보의 공인 IP)"}</b>를 꼭 등록합니다. 등록하지 않으면 법제처가 &lsquo;사용자 정보 검증에 실패&rsquo;로 거절합니다. 법령 종류는 &lsquo;법령&rsquo;을 고릅니다.
+              </li>
               <li>승인 메일이 오면(보통 하루~이틀), 가입한 이메일의 @ 앞부분이 OC 값입니다. 아래 칸에 넣고 저장합니다.</li>
               <li>&lsquo;지금 확인&rsquo;을 눌러 &lsquo;법령 ○개 확인&rsquo;이 나오면 끝입니다. 첫 확인은 근거 조문을 받느라 며칠에 나눠 받습니다.</li>
             </ol>

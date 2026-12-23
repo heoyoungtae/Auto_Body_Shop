@@ -101,3 +101,13 @@ describe("법령 원문 자동 갱신", () => {
     expect(await candidateReminders(db, new Date("2026-12-25T00:00:00Z"))).toContain("0건");
   });
 });
+
+describe("법제처 거절", () => {
+  it("사용자 검증 실패 글을 그대로 알린다", async () => {
+    await saveLawKey(db, owner(), "myshop");
+    const f = (async () => new Response(JSON.stringify({ result: "사용자 정보 검증에 실패하였습니다.", msg: "OPEN API 호출 시 사용자 검증을 위하여 정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요." }), { status: 200 })) as unknown as typeof fetch;
+    const r = await checkLaws(db, new Date("2026-12-23T00:00:00Z"), { f, force: true });
+    expect(r.status).toBe("failed");
+    expect(r.message).toContain("사용자 정보 검증에 실패");
+  });
+});
