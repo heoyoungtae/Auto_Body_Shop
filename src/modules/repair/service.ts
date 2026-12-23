@@ -46,7 +46,7 @@ import { bodyOf, cleanCells, isView, shapeOf, sideCell, viewsOf } from "./body-m
 import { loadSubParts, subPartsOf } from "./sub-parts";
 import { loadAliases, standardSubName } from "./sub-names";
 import { checkedLines, checkedRework, needsTechbayCheck, settleTechbayLine, techbayGaps } from "@/modules/partner/techbay-check";
-import type { LineItem, OurMethod } from "@/modules/partner/techbay-items";
+import { sheetDamage, type LineItem, type OurMethod } from "@/modules/partner/techbay-items";
 import { noteAppPhoto } from "./photo-meta";
 import { methodOfWorks, tidyWorks, worksFromMethod } from "./works";
 import { smallPartOf } from "./estimate-rules";
@@ -462,7 +462,9 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
   for (const it of l.items) {
     const k = it.kind === "W" ? "S" : it.kind;
     const s = suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null });
-    const method = l.method ?? s.method;
+    // 판금만(도장 없이)은 수리 방법 판금·도장에 작업 칸을 판금(+탈부착)만 둔다(대표 2026-12-24)
+    const sd = sheetDamage(l.method);
+    const method = sd.method ?? s.method;
     // 입고 도면에서 그 부위를 옮겨 찍었으면 그 자리, 아니면 대표 면 가운데
     // '조수석 앞 범퍼'처럼 좌우 없는 부위에 쪽이 붙으면 그쪽 칸(대표 2026-12-10)
     const basis = await loadBasis(db);
@@ -482,7 +484,7 @@ async function insertTechbayLine(db: Db, actorId: string, roId: string, l: { no:
       innerPanel: !!it.inner,
       withDetach: !!it.detach,
       // 할 작업(대표 2026-12-12): 요청 방법에서. 작은 부품(가니시·스키드플레이트 등) 교환은 도장 없이 탈부착·교환. 견적이 생기면 견적 줄대로 다시 맞춘다
-      works: worksOrNull(worksFromMethod({ method, paintScope: it.scope === "part" ? "part" : "full", withDetach: !!it.detach }, !!smallPartOf(it.sub, basis.calc))),
+      works: worksOrNull(worksFromMethod({ method, paintScope: it.scope === "part" ? "part" : "full", withDetach: !!it.detach }, !!smallPartOf(it.sub, basis.calc)).filter((w) => !sd.noPaint || (w !== "paint" && w !== "spot"))),
       kind: k,
       method,
       suggested: s.method,

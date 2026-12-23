@@ -213,6 +213,7 @@ export async function savePartsTaskAction(form: FormData) {
         ownParts: form.has("ownParts") ? s(form, "ownParts") !== "0" : cur.ownParts,
         bodyAuto: form.has("bodyAutoOn") ? { on: s(form, "bodyAutoOn") !== "0", send: s(form, "bodyAutoSend") !== "0" } : cur.bodyAuto,
         notBumper: form.has("notBumper") ? s(form, "notBumper").split(/[,\s·]+/).map((w) => w.trim()).filter(Boolean) : cur.notBumper,
+        sheetOnly: form.has("sheetOnly") ? s(form, "sheetOnly").split(/[,·]+/).map((w) => w.replace(/\s+/g, "")).filter(Boolean) : cur.sheetOnly,
         appOnly: form.has("appOnly") ? s(form, "appOnly") !== "0" : cur.appOnly,
         rscOnlyMark: form.has("rscOnlyMark") ? s(form, "rscOnlyMark") !== "0" : cur.rscOnlyMark,
         panelBody: form.has("panelBody") ? s(form, "panelBody") !== "0" : cur.panelBody,

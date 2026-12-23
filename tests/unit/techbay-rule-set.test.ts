@@ -28,7 +28,8 @@ describe("기본 규칙 고치기", () => {
   });
   it("표에 바꾼 표시, 겹침 경고, 이상한 값 버림", () => {
     const ov = { "method:3": { add: ["뽑기"], remove: ["칠"] }, "method:1": { add: ["뽑기"] } };
-    const row = techbayBaseRules(ov).find((g) => g.title === "요청 방법")!.rows[3];
+    // 표는 읽는 차례(교환 → 판금만 → 판금 → 덴트 → 도장 …)라 method:3(도장)은 다섯째 줄
+    const row = techbayBaseRules(ov).find((g) => g.title === "요청 방법")!.rows[4];
     expect(row.added).toEqual(["뽑기"]);
     expect(row.removed).toEqual(["칠"]);
     expect(row.words).not.toContain("칠");

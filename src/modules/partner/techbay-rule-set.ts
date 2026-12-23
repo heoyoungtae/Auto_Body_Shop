@@ -4,7 +4,7 @@
 import { ALL_WORDS, DEFAULT_TEXT_RULES, FR_WORDS, KIND_WORDS, PART_WORDS, plainWords, SIDE_WORDS, type TextRules } from "@/modules/repair/damage-text";
 import type { ZoneKind } from "@/modules/repair/damage-text";
 
-export type ReqMethod = "partial" | "paint" | "replace" | "detach" | "pdr" | "polish";
+export type ReqMethod = "partial" | "paint" | "replace" | "detach" | "pdr" | "polish" | "sheet";
 
 /** 요청 방법 낱말(위에서부터 먼저 맞음) */
 export const METHOD_WORDS: [ReqMethod, string][] = [
@@ -15,7 +15,13 @@ export const METHOD_WORDS: [ReqMethod, string][] = [
   ["detach", "재조립|탈부착|유격|체결|재장착|장착"],
   ["partial", "수리"],
   ["polish", "광택|폴리싱|컴파운드|기스제거|흠집제거"],
+  // 판금만(도장 없이, 대표 2026-12-24 88라6343 '도색 없이 최대한 조정'): 저장 이름(method:7)을 지키려고 끝에 두고, 읽는 차례는 METHOD_ORDER 로 교환 다음
+  ["sheet", "도색없이|도장없이|도색안함|도장안함"],
 ];
+/** 요청 방법을 읽는 차례(METHOD_WORDS 번호). 판금만은 '도색'·'판금' 낱말보다 먼저 봐야 '도색 없이'가 도장으로 읽히지 않는다 */
+export const METHOD_ORDER: number[] = [0, 7, 1, 2, 3, 4, 5, 6];
+/** 램프 받침(브래킷)으로 읽는 낱말: 헤드램프·리어램프 줄에서만 세부 부위 '브래킷'(램프를 떼고 받침을 고침) */
+export const LAMP_BRACKET_WORDS = "철판|받침|브래킷|브라켓";
 /** 큰 판에 붙은 작은 부품(정규식 조각, 이름) */
 export const SUB_WORDS: [string, string][] = [
   ["가니시|가니쉬", "가니시"],
@@ -41,7 +47,7 @@ export type RuleRowDef = { key: string; group: string; defaults: string };
 
 /** 고칠 수 있는 줄. key 는 저장 이름이라 바꾸지 않는다 */
 export const RULE_ROWS: RuleRowDef[] = [
-  ...METHOD_WORDS.map(([, w], i) => ({ key: `method:${i}`, group: "요청 방법", defaults: w })),
+  ...METHOD_ORDER.map((i) => ({ key: `method:${i}`, group: "요청 방법", defaults: METHOD_WORDS[i][1] })),
   { key: "scope:part", group: "도장 범위·함께 하는 일", defaults: SCOPE_PART_WORDS },
   { key: "scope:inner", group: "도장 범위·함께 하는 일", defaults: INNER_WORDS },
   { key: "side:l", group: "좌우·앞뒤", defaults: `${SIDE_WORDS.l}|운` },
@@ -53,6 +59,7 @@ export const RULE_ROWS: RuleRowDef[] = [
   { key: "pos:all", group: "좌우·앞뒤", defaults: ALL_WORDS },
   ...PART_WORDS.map((p) => ({ key: `part:${p.part}`, group: "부위 이름", defaults: p.words.length ? DEFAULT_TEXT_RULES.parts.find(([, g]) => g === p.part)![0] : "" })),
   ...SUB_WORDS.map(([w, name]) => ({ key: `sub:${name}`, group: "작은 부품", defaults: w })),
+  { key: "lamp:bracket", group: "작은 부품", defaults: LAMP_BRACKET_WORDS },
   ...(["C", "R", "W", "D", "S"] as ZoneKind[]).map((k) => ({ key: `kind:${k}`, group: "손상 종류", defaults: KIND_WORDS[k] })),
 ];
 const BUILTIN_SUBS = new Set(SUB_WORDS.map(([, n]) => n));
@@ -104,8 +111,8 @@ function rowSource(def: string, o?: RuleOverride, drop?: string) {
 }
 
 /** home: 부위 없이 그 작은 부품만 적었을 때 붙일 큰 부위 낱말 */
-export type CompiledRules = { text: TextRules; method: [ReqMethod, string][]; scopePart: string; inner: string; sub: [string, string][]; home: Record<string, string> };
-export const DEFAULT_RULES: CompiledRules = { text: DEFAULT_TEXT_RULES, method: METHOD_WORDS, scopePart: SCOPE_PART_WORDS, inner: INNER_WORDS, sub: SUB_WORDS, home: SUB_HOME };
+export type CompiledRules = { text: TextRules; method: [ReqMethod, string][]; scopePart: string; inner: string; sub: [string, string][]; home: Record<string, string>; lampBracket: string };
+export const DEFAULT_RULES: CompiledRules = { text: DEFAULT_TEXT_RULES, method: METHOD_ORDER.map((i) => METHOD_WORDS[i]), scopePart: SCOPE_PART_WORDS, inner: INNER_WORDS, sub: SUB_WORDS, home: SUB_HOME, lampBracket: LAMP_BRACKET_WORDS };
 
 const cache = new Map<string, CompiledRules>();
 /** 고친 것을 합친 낱말표. 고친 것이 없으면 기본표 그대로 */
@@ -128,12 +135,13 @@ export function compileRules(ov?: RuleOverrides | null): CompiledRules {
       kind: { C: src("kind:C"), R: src("kind:R"), W: src("kind:W"), D: src("kind:D"), S: src("kind:S") },
       abbr: { l: has("side:l", "운"), r: has("side:r", "조") },
     },
-    method: METHOD_WORDS.map(([m], i) => [m, src(`method:${i}`)]),
+    method: METHOD_ORDER.map((i) => [METHOD_WORDS[i][0], src(`method:${i}`)]),
     scopePart: src("scope:part"),
     inner: src("scope:inner"),
     // 직접 더한 작은 부품을 먼저(더 자세한 이름: '번호판 가니시'가 '가니시'보다 먼저 맞게, 대표 2026-12-21)
     sub: [...customSubs(ov).map((c): [string, string] => [c.words.map(esc).join("|"), c.name]), ...SUB_WORDS.map(([, name]): [string, string] => [src(`sub:${name}`), name])],
     home: { ...SUB_HOME, ...Object.fromEntries(customSubs(ov).filter((c) => c.home).map((c) => [c.name, c.home])) },
+    lampBracket: src("lamp:bracket"),
   };
   if (cache.size > 50) cache.clear();
   cache.set(k, c);

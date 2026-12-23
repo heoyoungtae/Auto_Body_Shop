@@ -83,6 +83,8 @@ type Damage = {
 
 /** 도장하지 않는 부위 묶음(유리·램프·그릴·휠은 교환·탈부착만) */
 const NO_PAINT = new Set(["wheel", "glass", "lamp", "grille"]);
+/** 도장 없는 판금 줄 이름 끝(공정 칸 '판금(도장 없이)' 낱말과 맞음) */
+export const SHEET_ONLY_SUFFIX = "(도장 없이)";
 
 /**
  * 큰 판에 붙은 작은 부품(세부 부위 이름으로 안다): 가니시·몰딩·트림·클래딩·스커트·스키드플레이트는 몰딩 공임, 트렁크 스포일러는 스포일러 공임.
@@ -182,6 +184,8 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     const name = partName(d.part, d.subPart);
     if (smallPartOf(d.subPart)) return labor(d, "detach", "RI-molding", `${name} 탈부착`);
     const g = partGroup(d.part);
+    // 램프는 헤드·리어 따로(도장 때 함께 떼는 줄과 같은 공임 코드)
+    if (g === "lamp") return labor(d, cat, d.part.endsWith("headlamp") ? "RI-headlamp" : "RI-taillamp", `${partName(d.part, null)} 탈부착`);
     return t[`RI-${g}`] != null ? labor(d, cat, `RI-${g}`, `${name} 탈부착`) : labor(d, cat, `RR-${g}`, `${name} 탈부착`);
   };
   const priced = (d: Damage, category: LineCategory, code: string, name: string): LineDraft => ({ ...base, damageId: d.id, category, laborCode: code, name, ...(p ? fixed(code) : { laborWon: t[code] }) });
@@ -202,7 +206,9 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     } else if (d.method === "partial") {
       // 범퍼 오버홀: 범퍼를 판금하고 한판 도장까지 하면 그 범퍼의 판금·도장·탈부착 줄을 '범퍼 오버홀'로 묶는다. 휠 판금은 '복원'(대표 2026-12-02)
       const ovh = g === "bumper" && d.paintScope !== "part";
-      push(labor(d, ovh ? "bumper" : g === "wheel" ? "restore" : "sheet", `SHT-${g}`, `${name} 판금`));
+      // 작업 칸에 도장이 없으면 '판금(도장 없이)': 공정 칸도 판금만(샌딩 없음, 설정 › 파츠×작업, 대표 2026-12-24). 휠 복원은 원래 도장 줄이 없어 그대로
+      const bare = noPaint(d) && g !== "wheel";
+      push(labor(d, ovh ? "bumper" : g === "wheel" ? "restore" : "sheet", `SHT-${g}`, `${name} 판금${bare ? SHEET_ONLY_SUFFIX : ""}`));
       if (!NO_PAINT.has(g) && !noPaint(d)) push(paint(d, ovh ? "bumper" : undefined));
       if (d.withDetach) push(detach(d, ovh ? "bumper" : "detach"));
     } else if (d.method === "paint") {

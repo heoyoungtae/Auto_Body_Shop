@@ -22,7 +22,10 @@ import { normalizePlate } from "@/modules/customer/rules";
 import { carOf } from "@/modules/repair/body-map";
 import type { TechbayOrder } from "./techbay";
 import { loadRules, loadWords, techbayCheckView } from "./techbay-check";
-import { resolveCheck, type CheckedLine } from "./techbay-items";
+import { resolveCheck, sheetDamage, type CheckedLine } from "./techbay-items";
+
+/** 읽은 요청에서 견적 줄이 하나도 안 나왔을 때(금액 0원) */
+export const NO_LINES = "이 요청으로 만들 견적 줄이 없습니다(이 부위에 그 방법 공임이 없음). 입고 전 확인에서 요청 방법이나 부위를 고르세요";
 import { withMemoBad } from "./rework-memo";
 
 /** 예상 견적 한 줄(견적 항목) */
@@ -70,6 +73,7 @@ export function previewOf(
   const partOf = new Map<string, string>();
   for (const l of lines) {
     if (l.skip || open.has(l.no) || !l.method) continue;
+    const sd = sheetDamage(l.method);
     l.items.forEach((it, i) => {
       const k = it.kind === "W" ? "S" : it.kind;
       const id = `${l.no}-${i}`;
@@ -80,7 +84,9 @@ export function previewOf(
         part: it.part,
         subPart: it.sub ?? null,
         sizeCm: null,
-        method: l.method ?? suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null }).method,
+        method: sd.method ?? suggestMethod({ kind: k, paintLayer: "none", crease: false, broken: false, structural: false, sizeCm: null }).method,
+        // 판금만(도장 없이): 작업 칸 판금(+탈부착)만 → 도장 줄 없음(입고 때 진단 줄과 같게)
+        ...(sd.noPaint ? { works: [...(it.detach ? ["detach"] : []), "sheet"] } : {}),
         calibrate: !!needsCalibration(it.part, opts.options),
         kind: k,
         paintScope: it.scope === "part" ? "part" : "full",
@@ -110,7 +116,9 @@ export function previewOf(
   }
   const reqs: PreviewReq[] = lines.map((l) => {
     const ls = byReq.get(l.no) ?? [];
-    return { no: l.no, text: l.text, skip: l.skip, why: l.skip ? null : open.get(l.no) ?? (l.method ? null : "요청 방법을 읽지 못했습니다"), lines: ls, won: ls.reduce((s, x) => s + x.won, 0) };
+    // 읽기는 했는데 견적 줄이 하나도 안 나온 요청(예: 램프 도장)은 0원으로 조용히 두지 않고 확인을 묻는다(대표 2026-12-24 88라6343)
+    const none = !l.skip && !!l.method && !open.has(l.no) && l.items.length > 0 && !ls.length;
+    return { no: l.no, text: l.text, skip: l.skip, why: l.skip ? null : open.get(l.no) ?? (!l.method ? "요청 방법을 읽지 못했습니다" : none ? NO_LINES : null), lines: ls, won: ls.reduce((s, x) => s + x.won, 0) };
   });
   const t = totals(drafts);
   const all = [...reqs.flatMap((r) => r.lines), ...extra];

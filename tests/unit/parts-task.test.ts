@@ -389,3 +389,21 @@ describe("판 줄 오판 바로잡기(대표 2026-12-14 180두8049)", () => {
     expect(partOf("l_quarter:lamp", { ...cfg, learned: { ...learned, parts: { "l_quarter:lamp": { part: "뒷범퍼", n: 9, share: 90 } } } })).toEqual({ part: "기타 부품", from: "rule" });
   });
 });
+
+describe("도장 없는 판금(대표 2026-12-24 88라6343 포터 리어램프 받침)", () => {
+  const cells = (ls: ReturnType<typeof line>[], cfg = DEFAULT_PARTS_TASK) => planCells(ls, cfg, []).map((c) => `${c.part}:${c.process}`).sort();
+  it("램프 받침 판금은 차체, 판금(도장 없이)은 판금 칸만, 램프는 탈거·장착", () => {
+    const br = { name: "조수석 리어램프(브래킷) 판금(도장 없이)" };
+    expect(lineKey(br, "r_taillamp")).toBe("r_taillamp:bracket");
+    expect(rulePart("r_taillamp:bracket")).toBe("차체");
+    const ls = [line("s", br.name, "sheet", "SHT-lamp", 30, lineKey(br, "r_taillamp")), line("d", "조수석 리어램프 탈부착", "detach", "RI-taillamp", 20, lineKey({ name: "조수석 리어램프 탈부착" }, "r_taillamp"))];
+    expect(cells(ls)).toEqual(["기타 부품:assemble", "기타 부품:detach", "차체:assemble", "차체:detach", "차체:sheet"]);
+  });
+  it("낱말을 비우면 판금 줄은 예전처럼 판금·샌딩, 같은 파츠에 도장 줄이 있으면 샌딩·도장도 켬(합집합)", () => {
+    const s = line("s", "조수석 앞도어 판금(도장 없이)", "sheet", "SHT-door", 60, "r_f_door");
+    expect(cells([s])).toEqual(["차체:sheet"]);
+    expect(cells([s], { ...DEFAULT_PARTS_TASK, sheetOnly: [] })).toEqual(["차체:putty", "차체:sheet"]);
+    expect(cells([s, line("p", "조수석 뒷도어 도장", "paint", "PNT-door", 60, "r_r_door")])).toEqual(["차체:paint", "차체:putty", "차체:sheet"]);
+    expect(cells([line("x", "조수석 앞도어 판금", "sheet", "SHT-door", 60, "r_f_door")])).toEqual(["차체:putty", "차체:sheet"]);
+  });
+});
