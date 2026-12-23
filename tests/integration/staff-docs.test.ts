@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { staffDocument, staffProfile } from "@/db/schema";
-import { checkContract, contractNumbers, monthlyStdHours, type ContractTerms } from "@/modules/staff/contract-rules";
+import { checkContract, contractNumbers, monthlyStdHours, weekdayOtOf, withSat, type ContractTerms } from "@/modules/staff/contract-rules";
 import { ackRules, approveContract, contractDefaults, rulesAckStatus, createPledge, getDocument, listDocuments, markDelivered, saveContract, signDocument, updateLeaveChecks } from "@/modules/staff/documents";
 import { saveProfile, type ProfileView } from "@/modules/staff/service";
 import { seedShop, testDb } from "./db";
@@ -111,9 +111,25 @@ describe("근로계약서 흐름", () => {
     const { doc } = await saveContract(db, acct(), ids.tech1, terms({ fixedOtHours: 20 }), undefined, now);
     const t = doc.terms as ContractTerms;
     expect(t.fixedOtHours).toBe(20);
-    expect(t.fixedOtAmount).toBe(Math.floor((Math.floor(2_500_000 / 209) * 20 * 1.5) / 10) * 10);
+    // 설정 '연장근로수당 시간당 금액'(처음 값 27,000원, 대표 2026-12-23) × 약정 시간
+    expect(t.fixedOtAmount).toBe(27_000 * 20);
+    expect(t.fixedOtRate).toBe(27_000);
     const { doc: d2 } = await saveContract(db, acct(), ids.tech2, terms({ fixedOtHours: 0 }), undefined, now);
     expect((d2.terms as ContractTerms).fixedOtAmount).toBeUndefined();
+  });
+
+  it("격주 토요일 근무는 월 평균 시간을 고정 연장에 더하고, 보육수당은 자녀 수를 적는다", async () => {
+    const sat = withSat(terms({ satWork: { cycle: "alt", start: "09:00", end: "12:00", breakStart: "", breakEnd: "" } }), 10);
+    expect(sat.satOtHours).toBe(6.5);
+    expect(sat.fixedOtHours).toBe(16.5);
+    expect(weekdayOtOf(sat)).toBe(10);
+    const { doc } = await saveContract(db, acct(), ids.tech1, { ...sat, allowances: [{ name: "보육수당", amount: 400_000, kids: 2 }, { name: "식대", amount: 200_000 }] }, undefined, now);
+    const t = doc.terms as ContractTerms;
+    expect(t.fixedOtAmount).toBe(Math.floor((27_000 * 16.5) / 10) * 10);
+    expect(t.satWork?.cycle).toBe("alt");
+    // 토요일이 근무 요일에 있으면 막음
+    await expect(saveContract(db, acct(), ids.tech1, { ...sat, workDays: [1, 2, 3, 4, 5, 6] }, undefined, now)).rejects.toThrow(/토요일/);
+    await expect(saveContract(db, acct(), ids.tech1, { ...sat, allowances: [{ name: "보육수당", amount: 200_000, kids: 0 }] }, undefined, now)).rejects.toThrow(/자녀 수/);
   });
 
   it("서약서는 하나씩, 퇴직 확인서는 반납 항목을 다 확인해야 서명한다", async () => {

@@ -7,7 +7,7 @@ import { getDb } from "@/db/runtime";
 import { appUser, staffDocument, staffProfile } from "@/db/schema";
 import { loadPolicy } from "@/modules/platform/policy";
 import { DOC_KINDS, isDocKind, LEAVE_CHECKS, PLEDGE_JOIN_ITEMS, type ContractTerms } from "@/modules/staff/contract-rules";
-import { canWriteDocs, contractDefaults } from "@/modules/staff/documents";
+import { canWriteDocs, contractCheckOpts, contractDefaults } from "@/modules/staff/documents";
 import { AssistForm } from "../../../../_assist";
 import { CheckGroup, DateField, TextAreaField } from "../../../../_input";
 import { SubmitButton } from "../../../../_submit";
@@ -56,7 +56,7 @@ export default async function NewStaffDocPage({ params, searchParams }: { params
           <AssistForm id={`contract-${id}`} draft action={saveContractAction} className="space-y-5">
             <input type="hidden" name="userId" value={id} />
             {edit && <input type="hidden" name="docId" value={edit} />}
-            <ContractFields t={terms} source={source} minWage={pol["wage.minimum_hourly"]} legal5={legal5} fixedOtMax={pol["pay.fixed_ot_max_hours"]} payPol={await payPolicy(db, seoulDate())} />
+            <ContractFields t={terms} source={source} minWage={pol["wage.minimum_hourly"]} legal5={legal5} check={contractCheckOpts(pol)} payPol={await payPolicy(db, seoulDate())} />
             <SubmitButton>저장</SubmitButton>
           </AssistForm>
         </Card>

@@ -86,7 +86,17 @@ export async function contractDefaults(db: Db, actor: Actor, userId: string): Pr
 export async function contractCheck(db: Db, t: ContractTerms) {
   const pol = await loadPolicy(db, ISO.test(t.startOn) ? t.startOn : seoulDate());
   const on = ISO.test(t.startOn) ? t.startOn : seoulDate();
-  return checkContract(t, { minWage: pol["wage.minimum_hourly"], legal5: await isLegal5(db, on), fixedOtMax: pol["pay.fixed_ot_max_hours"] });
+  return checkContract(t, { minWage: pol["wage.minimum_hourly"], legal5: await isLegal5(db, on), ...contractCheckOpts(pol) });
+}
+
+/** 계약서 검사에 쓰는 설정값(화면·서버 같게): 약정 상한·연장 1시간 금액·비과세 월 한도 */
+export function contractCheckOpts(pol: Awaited<ReturnType<typeof loadPolicy>>) {
+  return {
+    fixedOtMax: pol["pay.fixed_ot_max_hours"],
+    otRate: pol["pay.ot_hour_pay"],
+    asBase: pol["pay.fixed_ot_as_base"] === 1,
+    tfCap: { meal: pol["tax.meal_exempt"], car: pol["tax.car_exempt"], childcare: pol["tax.childcare_exempt"] },
+  };
 }
 
 /** 근로계약서 저장(새로 쓰기 또는 서명 전 고치기). 대표가 쓰면 바로 서명 대기, 회계가 쓰면 대표 확인 대기 */
@@ -98,10 +108,19 @@ export async function saveContract(db: Db, actor: Actor, userId: string, terms: 
   if (r.errors.length) throw new DocError(r.errors.join(" / "));
   t.annualText = await annualText(db, t.startOn);
   // 고정 연장근로수당: 저장할 때 금액을 정해 고정(서명본에 그대로 적힘)
-  if (t.fixedOtHours && t.fixedOtHours > 0) t.fixedOtAmount = fixedOtPay(t, await isLegal5(db, t.startOn));
-  else {
+  if (t.fixedOtHours && t.fixedOtHours > 0) {
+    const pol = await loadPolicy(db, t.startOn);
+    const rate = pol["pay.ot_hour_pay"];
+    t.fixedOtAmount = fixedOtPay(t, await isLegal5(db, t.startOn), rate);
+    if (rate > 0) t.fixedOtRate = rate;
+    else delete t.fixedOtRate;
+    if (pol["pay.fixed_ot_as_base"] === 1) t.fixedOtAsBase = true;
+    else delete t.fixedOtAsBase;
+  } else {
     delete t.fixedOtHours;
     delete t.fixedOtAmount;
+    delete t.fixedOtRate;
+    delete t.fixedOtAsBase;
   }
   const approved = can(actor, "contract.approve");
   let row: Row;
