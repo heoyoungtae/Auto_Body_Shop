@@ -109,6 +109,11 @@ export type ContractTerms = {
   /** 저장할 때 설정 '4대 보험 근로자 몫 회사 부담'·'소득세 근로자 몫 회사 부담'(대표 2026-12-23 계약서에 명시) */
   insByCompany?: boolean;
   taxByCompany?: boolean;
+  /**
+   * 관리·감독 업무 종사자(근로기준법 제63조 4호·시행령 제34조, 대표 2026-12-23 허준수). 있으면 근로시간·휴게·휴일 규정 적용 제외 →
+   * 연장·휴일 근로수당 없음, 야간 가산은 지급. 고정 연장·토요일 근무 칸은 쓰지 않는다. duties: 맡은 관리·감독 업무
+   */
+  supervisor?: { duties: string };
   /** 연말정산 환급금은 회사에 돌려주고 추가 납부액은 회사가 냄(대표 2026-12-23) */
   yearEndByCompany?: boolean;
   /** 소정근로시간 밖 토요일 근무. 있으면 그 월 시간(satOtHours)을 fixedOtHours에 더해 고정 연장근로수당으로 준다 */
@@ -154,8 +159,20 @@ export function satHours(w: SatWork | undefined) {
   return { daily: d.hours, breakMinutes: d.breakMinutes, monthly: Math.round(d.hours * SAT_PER_MONTH[w.cycle] * 10) / 10 };
 }
 
-/** 입력한 평일 약정 연장시간에 토요일 근무 월 시간을 더해 fixedOtHours를 정한다(계약서 칸 → 저장 값) */
+/** 화면·서버가 같이 쓰는 관리·감독자 읽기(supervisor 체크 + supervisorDuties) */
+export function readSupervisor(get: (name: string) => string, on: boolean): ContractTerms["supervisor"] {
+  return on ? { duties: get("supervisorDuties").trim() } : undefined;
+}
+
+/** 입력한 평일 약정 연장시간에 토요일 근무 월 시간을 더해 fixedOtHours를 정한다(계약서 칸 → 저장 값). 관리·감독자는 둘 다 없음 */
 export function withSat(t: ContractTerms, weekdayOt: number): ContractTerms {
+  if (t.supervisor) {
+    const r: ContractTerms = { ...t };
+    delete r.satWork;
+    delete r.satOtHours;
+    delete r.fixedOtHours;
+    return r;
+  }
   const sat = satHours(t.satWork);
   const satH = sat?.monthly ?? 0;
   const total = Math.round(((weekdayOt > 0 ? weekdayOt : 0) + satH) * 10) / 10;
@@ -263,6 +280,13 @@ export function checkContract(t: ContractTerms, o: { minWage: number; legal5: bo
   for (const a of t.allowances) if (!a.name.trim() || !(a.amount > 0)) errors.push("수당은 이름과 금액을 둘 다 적거나 둘 다 비웁니다");
   for (const a of t.allowances)
     if (OT_ALLOWANCE.test(a.name)) errors.push(`'${a.name}'${josa(a.name, "은")} 고정 수당 칸이 아니라 '약정 연장시간' 칸에 시간으로 적습니다. 수당 칸에 넣으면 통상시급이 부풀어 연장수당이 잘못 계산됩니다`);
+  if (t.supervisor) {
+    if (!t.supervisor.duties) errors.push("관리·감독자로 정하려면 맡은 관리·감독 업무를 적어 주세요(예: 작업 배정·근태 승인·품질 관리)");
+    if (t.fixedOtHours || t.satWork) errors.push("관리·감독자는 연장근로 규정이 적용되지 않아 약정 연장시간·토요일 근무를 넣지 않습니다");
+    warnings.push(
+      "관리·감독자 지위는 계약서 문구가 아니라 실제 근무 실태(노무관리 결정 참여, 출퇴근 재량, 지위에 맞는 대우, 실무 비중)로 판단합니다. 연장·휴일 근로수당은 주지 않고, 밤 10시~오전 6시 야간 가산은 줍니다",
+    );
+  }
   if (t.satWork) {
     const sat = satHours(t.satWork);
     if (!sat) errors.push("토요일 근무 시각을 확인해 주세요(시작·끝, 휴게는 근무 시간 안에)");

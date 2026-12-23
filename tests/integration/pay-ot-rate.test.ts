@@ -44,6 +44,12 @@ describe("연장근로수당 시간당 금액", () => {
     expect(d.pays.find((x) => x.code === "night")).toBeUndefined();
     expect(d.att.overtime).toBe(10);
   });
+  it("근로계약서 관리·감독자: 연장·휴일 0원, 야간 가산은 줌", () => {
+    const d = computeSlip({ name: "x", terms: { ...terms, supervisor: { duties: "작업 배정" } }, ym: "2026-11", hiredOn: "2026-10-01", leftOn: null, att: { ...att, holiday: 8 }, pol: { ...pol, otHourPay: 27_000 }, incomeTax: 0, incomeTaxSource: "auto", family: 1, extras: [] });
+    expect(d.pays.find((x) => x.code === "ot")).toMatchObject({ amount: 0 });
+    expect(d.pays.find((x) => x.code === "hol")).toMatchObject({ amount: 0 });
+    expect(d.pays.find((x) => x.code === "night")!.amount).toBeGreaterThan(0);
+  });
 });
 
 let db: Db;

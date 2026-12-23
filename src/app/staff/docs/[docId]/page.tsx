@@ -233,6 +233,11 @@ function ContractBody({ t, party, shop, date, signPath, seal }: { t: ContractTer
               - 소정근로시간 외 근무: {SAT_CYCLES[t.satWork.cycle]} 토요일 {t.satWork.start}부터 {t.satWork.end}까지(휴게시간: {t.satWork.breakStart ? `${t.satWork.breakStart} ~ ${t.satWork.breakEnd}` : "없음"}) 근무한다. 이 근무는 근로자가 동의한 연장근로(휴무일 근로)로 보며, 월 평균 {t.satOtHours}시간을 아래 고정 연장근로수당에 넣어 지급한다.
             </p>
           ) : null}
+          {t.supervisor ? (
+            <p className="ml-4">
+              - 관리·감독자 지위: 근로자는 {t.supervisor.duties || "관리·감독"} 업무를 맡는 관리·감독 업무 종사자로서 출퇴근과 근무 시간을 스스로 정해 일하며, 근로기준법 제63조 제4호에 따라 근로시간·휴게·휴일에 관한 규정을 적용하지 않는다. 연장·휴일 근로에 대한 수당은 위 임금에 포함된 것으로 보고 따로 지급하지 않으며, 오후 10시부터 다음 날 오전 6시 사이의 야간근로 가산수당은 법에 따라 지급한다.
+            </p>
+          ) : null}
         </li>
         <li className={li}>
           6. 임금

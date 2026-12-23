@@ -8,6 +8,7 @@ import {
   presetOf,
   readAllowances,
   readSatWork,
+  readSupervisor,
   satHours,
   weekdayOtOf,
   withSat,
@@ -53,6 +54,7 @@ export function readTerms(form: HTMLFormElement | HTMLElement): ContractTerms {
     insurances: all("insurances"),
     extra: v("extra"),
     satWork: readSatWork(v),
+    supervisor: readSupervisor(v, all("supervisor").length > 0),
   };
   // 약정 연장시간 칸은 평일 몫. 토요일 근무 월 시간을 더한다(서버 저장과 같게)
   return withSat(t, num("fixedOtHours"));
@@ -115,6 +117,14 @@ export function ContractFields({ t, source, minWage, legal5, check, payPol }: { 
         <p className="text-sm text-[var(--muted)]">
           하루 {n.daily}시간(휴게 {n.breakMinutes}분) · 주 {n.weekly}시간 · 월 소정근로시간(주휴 포함) {n.monthHours}시간
         </p>
+        <div className="grid gap-3 md:grid-cols-[1fr_3fr]">
+          <CheckGroup help="lc.supervisor" name="supervisor" options={[{ value: "1", label: "관리·감독자로 정함" }]} defaultChecked={t.supervisor ? ["1"] : []} />
+          {cur.supervisor && <TextField help="lc.supervisorDuties" name="supervisorDuties" required defaultValue={t.supervisor?.duties ?? ""} />}
+        </div>
+        {cur.supervisor ? (
+          <p className="text-sm text-[var(--muted)]">근로시간·휴게·휴일 규정을 적용하지 않습니다(제63조). 연장·휴일 근로수당 없음, 야간 가산은 지급합니다. 약정 연장시간·토요일 근무 칸은 쓰지 않습니다.</p>
+        ) : (
+        <>
         <div className="grid gap-3 md:grid-cols-5">
           <SelectField help="lc.satCycle" name="satCycle" defaultValue={sw?.cycle ?? ""} options={[{ value: "", label: "없음" }, ...Object.entries(SAT_CYCLES).map(([value, l]) => ({ value, label: `${l} 토요일` }))]} />
           {cur.satWork && (
@@ -130,6 +140,8 @@ export function ContractFields({ t, source, minWage, legal5, check, payPol }: { 
           <p className="text-sm text-[var(--muted)]">
             {sat ? `토요일 하루 ${sat.daily}시간(휴게 ${sat.breakMinutes}분) · 월 약 ${sat.monthly}시간 → 연장근로로 보아 고정 연장근로수당에 더합니다` : "토요일 근무 시각을 확인해 주세요"}
           </p>
+        )}
+        </>
         )}
       </fieldset>
       <fieldset className="space-y-3">
@@ -178,6 +190,7 @@ export function ContractFields({ t, source, minWage, legal5, check, payPol }: { 
           <NumberField help="lc.payDay" name="payDay" required defaultValue={t.payDay} unit="일(매월)" min={1} max={31} />
           <SelectField help="lc.payMethod" name="payMethod" required defaultValue={t.payMethod} options={opts(PAY_METHODS)} />
         </div>
+        {!cur.supervisor && (
         <div className="grid gap-3 md:grid-cols-3">
           <NumberField help="lc.fixedOtHours" name="fixedOtHours" defaultValue={weekdayOtOf(t) || null} unit="시간/월" min={0} max={fixedOtMax} />
           <p className="self-end pb-2 text-sm md:col-span-2">
@@ -191,6 +204,7 @@ export function ContractFields({ t, source, minWage, legal5, check, payPol }: { 
             )}
           </p>
         </div>
+        )}
         <p className="text-sm text-[var(--muted)]">
           시간당 {n.hourly ? won(n.hourly) : "—"} (최저임금 {won(minWage)}){payType === "monthly" && n.monthHours ? ` · 최저 월 ${won(minWage * n.monthHours)}` : ""}
         </p>

@@ -2,7 +2,7 @@
 // 근로계약서·서약서 화면의 서버 동작
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { readAllowances, readSatWork, withSat, type ContractTerms } from "@/modules/staff/contract-rules";
+import { readAllowances, readSatWork, readSupervisor, withSat, type ContractTerms } from "@/modules/staff/contract-rules";
 import { approveContract, cancelDocument, createPledge, markDelivered, saveContract, signDocument, updateLeaveChecks } from "@/modules/staff/documents";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -37,6 +37,7 @@ function termsBase(form: FormData, s: (k: string) => string, num: (k: string) =>
     insurances: form.getAll("insurances").map(String),
     extra: s("extra"),
     satWork: readSatWork(s),
+    supervisor: readSupervisor(s, form.has("supervisor")),
   };
 }
 
