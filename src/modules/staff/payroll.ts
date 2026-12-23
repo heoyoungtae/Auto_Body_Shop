@@ -40,6 +40,7 @@ import {
   monthRange,
   payDateFor,
   summarizeAttendance,
+  otAsBaseOf,
   ALLOWANCE_TF,
   isExtraTf,
   type AllowanceTf,
@@ -278,6 +279,11 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       skipped.push(u.name);
       continue;
     }
+    // 계약서 토요일 근무 시간(고정 연장 차액 정산 계약만. 기본급으로 보는 계약은 토요일 근무를 그 금액으로 지급하므로 셈하지 않음)
+    const sw = u.terms.satWork;
+    const swFrom = sw ? hm(sw.start) : null;
+    const swTo = sw ? hm(sw.end) : null;
+    const satSched = sw && !otAsBaseOf(u.terms, pol) && swFrom != null && swTo != null && swTo > swFrom ? { from: swFrom, to: swTo } : null;
     // 연장·휴일근로: 승인 시각 ∩ 실제 출퇴근만 인정. 승인 없는 시간은 따로 센다(수당 없음, 경고)
     const att: SlipData["att"] = summarizeAttendance(
       done.filter(({ d }) => d.drafterId === u.id).map(({ data }) => data),
@@ -288,8 +294,11 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       () => breaksForTerms(pt.hours, u.terms),
       // 휴일 출근을 영업일처럼 세는 설정(대표 2026-12-19)이면 쉬는 날도 정해진 시작~끝 안 실제 근무를 휴일근로로
       // 토요일 등 휴무일이 '기본급 포함'(대표 2026-12-21, 처음 값)이면 그날 출근은 셈하지 않고 승인된 연장(지시·신청)만 연장근로로
-      scheduledDay(false, pt.hours)
+      scheduledDay(false, pt.hours) || satSched
         ? (day) => {
+            // 계약서에 정한 소정근로시간 외 토요일 근무(차액 정산 계약, 대표 2026-12-23): 그 시간 안 출근은 지시 없이도 연장근로
+            if (satSched && weeklyOffOnly(cal, day) && new Date(`${day}T00:00:00Z`).getUTCDay() === 6) return satSched;
+            if (!scheduledDay(false, pt.hours)) return null;
             if ((pt.hours.offDayPay ?? "base") === "base" && weeklyOffOnly(cal, day)) return null;
             const sch = scheduleFor(pt.hours, u.terms);
             return { from: sch.start, to: sch.end };

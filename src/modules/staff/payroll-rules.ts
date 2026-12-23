@@ -344,6 +344,9 @@ export function summarizeAttendance(
   return { ...a, overtime: r2(a.overtime), night: r2(a.night), holiday: r2(a.holiday), holidayOver8: r2(a.holidayOver8), otApproved: r2(a.otApproved) };
 }
 
+/** 이 계약서의 고정 연장 방식: 계약서에 적힌 값(fixedOtAsBase), 없으면 설정 '고정 연장 금액을 기본급으로 보기' */
+export const otAsBaseOf = (t: Pick<ContractTerms, "fixedOtAsBase">, pol: Pick<PayPolicy, "fixedOtAsBase">) => t.fixedOtAsBase ?? !!pol.fixedOtAsBase;
+
 /**
  * 한 사람 한 달 급여 계산.
  * 월급: 기본급·고정 수당(입·퇴사 달은 일할) + 연장·야간·휴일 수당 − 결근·무급 병가·지각 등 공제.
@@ -387,7 +390,8 @@ export function computeSlip(input: {
   /** 계약서의 관리·감독자(제63조 4호): 연장·휴일 수당 없음, 야간 가산은 줌 */
   const sup = !!input.terms.supervisor;
   const exec = !!input.noOtPay || sup;
-  const otAsBase = !!pol.fixedOtAsBase;
+  // 고정 연장 방식은 서명한 계약서에 적힌 대로(대표 2026-12-23 "고쳐라"). 그 칸이 없는 예전 계약서만 지금 설정값
+  const otAsBase = otAsBaseOf(t, pol);
   const n = contractNumbers(t, { otAsBase });
   const m = monthRange(input.ym);
   const from = input.hiredOn && input.hiredOn > m.from ? input.hiredOn : m.from;
