@@ -27,7 +27,52 @@ export const PAY_METHODS = { account: "근로자 명의 예금통장에 입금",
 export const INSURANCES = { employment: "고용보험", accident: "산재보험", pension: "국민연금", health: "건강보험" } as const;
 export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
-export type Allowance = { name: string; amount: number };
+/** kids: 보육수당의 6세 이하 자녀 수(2026년부터 자녀 1명당 월 한도, 소득세법 제12조 제3호 머목) */
+export type Allowance = { name: string; amount: number; kids?: number };
+
+/**
+ * 기타 급여 고르기(대표 2026-12-23): 자주 주는 수당은 이름을 고정해 체크만 한다. 이름이 고정이라 급여 계산이 비과세 종류를 바로 안다.
+ * tf: 비과세 종류(없으면 과세), perKid: 자녀 수만큼 한도
+ */
+export const PRESET_ALLOWANCES = [
+  { key: "meal", name: "식대", tf: "meal", note: "비과세 월 {cap}까지(회사가 식사를 현물로 주지 않을 때)" },
+  { key: "car", name: "자가운전보조금", tf: "car", note: "비과세 월 {cap}까지(본인 명의·부부 공동명의 차를 직접 운전해 업무에 쓸 때)" },
+  { key: "childcare", name: "보육수당", tf: "childcare", perKid: true, note: "6세 이하 자녀 1명당 비과세 월 {cap}(2026년부터 자녀 수만큼)" },
+  { key: "commute", name: "교통비", tf: null, note: "과세(출퇴근 교통비는 비과세 아님)" },
+] as const;
+export type PresetKey = (typeof PRESET_ALLOWANCES)[number]["key"];
+export const presetOf = (name: string) => PRESET_ALLOWANCES.find((p) => p.name === name.trim());
+
+/** 화면·서버가 같이 쓰는 기타 급여 읽기: 고른 수당(pre 체크 값 + pre_키_amt·pre_childcare_kids) + 그 밖의 수당 3줄(allowName0~2) */
+export function readAllowances(get: (name: string) => string, picked: string[]): Allowance[] {
+  const num = (n: string) => Number(get(n).replace(/[^\d]/g, "")) || 0;
+  const out: Allowance[] = [];
+  for (const p of PRESET_ALLOWANCES) {
+    if (!picked.includes(p.key)) continue;
+    const a: Allowance = { name: p.name, amount: num(`pre_${p.key}_amt`) };
+    if ("perKid" in p && p.perKid) a.kids = num(`pre_${p.key}_kids`);
+    out.push(a);
+  }
+  for (const i of [0, 1, 2]) {
+    const name = get(`allowName${i}`).trim();
+    const amount = num(`allowAmount${i}`);
+    if (name || amount) out.push({ name, amount });
+  }
+  return out;
+}
+
+/** 화면·서버가 같이 쓰는 토요일 근무 읽기(satCycle 비면 없음) */
+export function readSatWork(get: (name: string) => string): SatWork | undefined {
+  const cycle = get("satCycle");
+  if (!(cycle in SAT_CYCLES)) return undefined;
+  return { cycle: cycle as SatWork["cycle"], start: get("satStart"), end: get("satEnd"), breakStart: get("satBreakStart"), breakEnd: get("satBreakEnd") };
+}
+
+/** 소정근로시간 밖에 정해 두고 하는 토요일 근무(대표 2026-12-23 '격주 토요일'). 주 40시간을 넘기므로 연장근로(휴무일 근로)로 본다 */
+export const SAT_CYCLES = { alt: "격주", every: "매주" } as const;
+export type SatWork = { cycle: keyof typeof SAT_CYCLES; start: string; end: string; breakStart: string; breakEnd: string };
+/** 한 달 평균 토요일 수: 1년 52.14주 ÷ 12달(격주는 그 절반) */
+const SAT_PER_MONTH = { alt: 365 / 7 / 12 / 2, every: 365 / 7 / 12 } as const;
 export type ContractTerms = {
   contractType: ContractType;
   startOn: string;
@@ -57,6 +102,14 @@ export type ContractTerms = {
    */
   fixedOtHours?: number;
   fixedOtAmount?: number;
+  /** 저장할 때 쓴 연장 1시간 금액(설정 '연장근로수당 시간당 금액'). 없으면 통상시급 × 가산으로 정한 것 */
+  fixedOtRate?: number;
+  /** 저장할 때 설정 '고정 연장 금액을 기본급으로 보기'가 켜져 있었는지. 계약서 문구가 급여 계산과 같게 바뀐다 */
+  fixedOtAsBase?: boolean;
+  /** 소정근로시간 밖 토요일 근무. 있으면 그 월 시간(satOtHours)을 fixedOtHours에 더해 고정 연장근로수당으로 준다 */
+  satWork?: SatWork;
+  /** 토요일 근무 월 환산 시간(fixedOtHours 안에 든 몫). 저장할 때 정한다 */
+  satOtHours?: number;
 };
 
 /** job: 직무기술서 확인서에 담는 직무 이름들(주 직무 + 겸직) */
@@ -88,6 +141,29 @@ export function dailyHours(t: Pick<ContractTerms, "workStart" | "workEnd" | "bre
   return { hours: (e - s - brk) / 60, breakMinutes: brk };
 }
 
+/** 토요일 근무 하루 시간과 월 환산 시간(소수 첫째 자리) */
+export function satHours(w: SatWork | undefined) {
+  if (!w || !(w.cycle in SAT_CYCLES)) return null;
+  const d = dailyHours({ workStart: w.start, workEnd: w.end, breakStart: w.breakStart, breakEnd: w.breakEnd });
+  if (!d) return null;
+  return { daily: d.hours, breakMinutes: d.breakMinutes, monthly: Math.round(d.hours * SAT_PER_MONTH[w.cycle] * 10) / 10 };
+}
+
+/** 입력한 평일 약정 연장시간에 토요일 근무 월 시간을 더해 fixedOtHours를 정한다(계약서 칸 → 저장 값) */
+export function withSat(t: ContractTerms, weekdayOt: number): ContractTerms {
+  const sat = satHours(t.satWork);
+  const satH = sat?.monthly ?? 0;
+  const total = Math.round(((weekdayOt > 0 ? weekdayOt : 0) + satH) * 10) / 10;
+  const r: ContractTerms = { ...t, fixedOtHours: total || undefined, satOtHours: satH || undefined };
+  if (!t.satWork) delete r.satWork;
+  if (!satH) delete r.satOtHours;
+  if (!total) delete r.fixedOtHours;
+  return r;
+}
+
+/** 계약서 칸에 보일 평일 약정 연장시간(저장 값에서 토요일 몫을 뺌) */
+export const weekdayOtOf = (t: ContractTerms) => Math.max(0, Math.round(((t.fixedOtHours ?? 0) - (t.satOtHours ?? 0)) * 10) / 10);
+
 /** 월 소정근로시간(주휴 포함): (주 시간 + 주휴 시간) × 365 ÷ 7 ÷ 12. 주 15시간 미만은 주휴 없음 */
 export function monthlyStdHours(weekly: number) {
   const paidHoliday = weekly >= 15 ? Math.min(8, (weekly / 40) * 8) : 0;
@@ -105,13 +181,25 @@ export function contractNumbers(t: ContractTerms, o: { otAsBase?: boolean } = {}
   return { daily, breakMinutes: d?.breakMinutes ?? 0, weekly, monthHours, hourly, fixedAllowances: fixed };
 }
 
-/** 고정 연장근로수당 금액(10원 아래 버림). 통상시급은 기본급 + 고정 수당으로만 구한다(고정 연장수당 제외) */
-export function fixedOtPay(t: ContractTerms, legal5: boolean) {
+/**
+ * 고정 연장근로수당 금액(10원 아래 버림). otRate(설정 '연장근로수당 시간당 금액', 대표 2026-12-23 "시간당 27,000원")가 있으면
+ * 그 금액 × 약정 시간, 0이면 통상시급(기본급 + 고정 수당, 고정 연장수당 제외) × 시간 × 가산.
+ */
+export function fixedOtPay(t: ContractTerms, legal5: boolean, otRate = 0) {
   const h = t.fixedOtHours ?? 0;
   if (!(h > 0)) return 0;
+  if (otRate > 0) return Math.floor((otRate * h) / 10) * 10;
   const { hourly } = contractNumbers(t);
   return Math.floor((hourly * h * (legal5 ? 1.5 : 1)) / 10) * 10;
 }
+
+/** 계약서 본문에 적는 고정 연장 계산 근거 */
+export const otRateOf = (t: ContractTerms) =>
+  t.fixedOtRate ? `연장 1시간 ${t.fixedOtRate.toLocaleString("ko-KR")}원 × ${t.fixedOtHours}시간` : `통상시급 × ${t.fixedOtHours}시간 × 가산`;
+
+/** 고정 연장 계산식 글(화면·검사 알림) */
+export const fixedOtCalcText = (t: ContractTerms, legal5: boolean, otRate = 0) =>
+  otRate > 0 ? `연장 1시간 ${otRate.toLocaleString("ko-KR")}원 × ${t.fixedOtHours}시간` : `통상시급 × ${t.fixedOtHours}시간 × ${legal5 ? 1.5 : 1}`;
 
 /** 이름만 보고 연장수당을 고정 수당 칸에 넣었는지(통상시급이 부풀어 잘못 계산됨) */
 export const OT_ALLOWANCE = /연장|시간외|오버타임|\bOT\b|야근|포괄/i;
@@ -125,7 +213,7 @@ const addYears = (iso: string, n: number) => {
  * 계약 내용 검사. 법을 어기는 값은 errors(저장 막음), 알아 둘 것은 warnings.
  * minWage: 그 해 최저임금(시급), legal5: 상시 5명 이상(근로기준법 제50·53·54조 등 전부 적용)
  */
-export function checkContract(t: ContractTerms, o: { minWage: number; legal5: boolean; fixedOtMax?: number }) {
+export function checkContract(t: ContractTerms, o: { minWage: number; legal5: boolean; fixedOtMax?: number; otRate?: number; asBase?: boolean; tfCap?: Record<"meal" | "car" | "childcare", number> }) {
   const errors: string[] = [];
   const warnings: string[] = [];
   if (!(t.contractType in CONTRACT_TYPES)) errors.push("계약 형태를 골라 주세요");
@@ -170,6 +258,27 @@ export function checkContract(t: ContractTerms, o: { minWage: number; legal5: bo
   for (const a of t.allowances) if (!a.name.trim() || !(a.amount > 0)) errors.push("수당은 이름과 금액을 둘 다 적거나 둘 다 비웁니다");
   for (const a of t.allowances)
     if (OT_ALLOWANCE.test(a.name)) errors.push(`'${a.name}'${josa(a.name, "은")} 고정 수당 칸이 아니라 '약정 연장시간' 칸에 시간으로 적습니다. 수당 칸에 넣으면 통상시급이 부풀어 연장수당이 잘못 계산됩니다`);
+  if (t.satWork) {
+    const sat = satHours(t.satWork);
+    if (!sat) errors.push("토요일 근무 시각을 확인해 주세요(시작·끝, 휴게는 근무 시간 안에)");
+    else {
+      if (t.workDays.includes(6)) errors.push("토요일이 근무 요일(소정근로)에 들어 있습니다. 소정근로시간 밖 토요일 근무로 넣으려면 근무 요일에서 토요일을 빼세요");
+      if (t.holiday === 6) errors.push("토요일이 주휴일입니다. 주휴일 근무는 휴일근로라 고정 연장근로수당에 넣지 않습니다");
+      const need = sat.daily > 8 ? 60 : sat.daily >= 4 ? 30 : 0;
+      if (sat.breakMinutes < need) errors.push(`토요일 ${sat.daily}시간 일하면 휴게가 ${need}분 이상이어야 합니다(근로기준법 제54조)`);
+      const weekOt = Math.max(0, n.daily * t.workDays.length - 40) + sat.daily;
+      if (o.legal5 && weekOt > 12) errors.push(`토요일 근무를 넣으면 한 주 연장이 ${weekOt}시간으로 12시간을 넘습니다(근로기준법 제53조)`);
+      if (sat.daily > 8) warnings.push(`토요일 하루 ${sat.daily}시간 중 8시간을 넘는 몫은 실제 근무에서 따로 따집니다`);
+    }
+  }
+  for (const a of t.allowances) {
+    const p = presetOf(a.name);
+    if (p && "perKid" in p && p.perKid && !(Number(a.kids) >= 1)) errors.push(`${p.name}의 6세 이하 자녀 수를 적어 주세요`);
+    if (p?.tf && o.tfCap) {
+      const cap = o.tfCap[p.tf] * ("perKid" in p && p.perKid ? Math.max(1, a.kids ?? 1) : 1);
+      if (a.amount > cap) warnings.push(`${p.name} 월 ${a.amount.toLocaleString("ko-KR")}원 중 비과세 한도 ${cap.toLocaleString("ko-KR")}원을 넘는 ${(a.amount - cap).toLocaleString("ko-KR")}원은 과세됩니다`);
+    }
+  }
   const ot = t.fixedOtHours ?? 0;
   if (ot) {
     const max = o.fixedOtMax ?? 52;
@@ -177,8 +286,11 @@ export function checkContract(t: ContractTerms, o: { minWage: number; legal5: bo
     else if (ot > max) errors.push(`약정 연장시간은 월 ${max}시간까지입니다(주 12시간 한도, 정책값 '고정 연장 약정 상한')`);
     else {
       warnings.push(
-        `고정 연장근로수당 월 ${fixedOtPay(t, o.legal5).toLocaleString("ko-KR")}원(통상시급 × ${ot}시간 × ${o.legal5 ? 1.5 : 1})은 약정 시간 안의 평일 연장 대가입니다. 실제 연장이 더 많으면 그 달 차액을 더 주고, 적어도 깎지 않습니다. 연장은 지금처럼 미리 승인받습니다`,
+        `고정 연장근로수당 월 ${fixedOtPay(t, o.legal5, o.otRate).toLocaleString("ko-KR")}원(${fixedOtCalcText(t, o.legal5, o.otRate)})은 약정 시간 안의 ${t.satOtHours ? `연장(평일 ${weekdayOtOf(t)}시간 + 토요일 근무 ${t.satOtHours}시간)` : "평일 연장"} 대가입니다. ${o.asBase ? "설정 '고정 연장 금액을 기본급으로 보기'가 켜져 있어 이 금액은 매달 고정으로 주고 통상임금에 넣으며, 그 밖에 승인받은 연장은 따로 줍니다" : "실제 연장이 더 많으면 그 달 차액을 더 주고, 적어도 깎지 않습니다. 연장은 지금처럼 미리 승인받습니다"}`,
       );
+      const legalRate = n.hourly * (o.legal5 ? 1.5 : 1);
+      if (o.otRate && o.otRate + 0.5 < legalRate)
+        warnings.push(`연장 1시간 ${o.otRate.toLocaleString("ko-KR")}원이 이 계약의 법정 기준(통상시급 ${n.hourly.toLocaleString("ko-KR")}원 × ${o.legal5 ? 1.5 : 1} = ${Math.round(legalRate).toLocaleString("ko-KR")}원)보다 적습니다. 설정 › 인사 기준에서 확인하세요`);
       if (ot > 30) warnings.push("약정 시간이 많으면 실제로 덜 일한 달에도 다 줘야 합니다. 실제 평균보다 조금 낮게 잡는 편이 좋습니다");
     }
   }

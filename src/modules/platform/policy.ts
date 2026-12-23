@@ -745,7 +745,7 @@ export const DEFAULT_POLICY = {
   },
   "tax.childcare_exempt": {
     value: 200_000,
-    unit: "원(월)",
+    unit: "원(월, 자녀 1명당)",
     label: "보육수당 비과세 한도",
     clause: "11.5",
     min: 0,
