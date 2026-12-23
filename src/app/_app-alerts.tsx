@@ -8,6 +8,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./_ui";
+import { appLocked } from "./_lock-state";
 import { HORN_KINDS, hornKind, hornOn, hornVolume, playHorn, quietHours, setHornDefault, setHornKind, setHornOn, setHornVolume, setQuietHours, unlockHorn, type HornKind } from "./_horn";
 import { staffPushOffAction, staffPushOnAction, staffVapidAction } from "./_push-actions";
 
@@ -65,7 +66,8 @@ export function AppAlerts({ unread, hornDefault = true, askPush = true }: { unre
     window.addEventListener("pointerdown", unlock, { once: true });
     const onNew = () => {
       playHorn();
-      router.refresh();
+      // 잠긴 동안은 화면을 다시 받지 않는다(풀 때 잠금이 한 번 다시 받음)
+      if (!appLocked()) router.refresh();
     };
     const onMsg = (e: MessageEvent) => {
       if (e.data?.type === "staff-push") onNew();

@@ -4,6 +4,7 @@
 // 다시 답하면 화면을 새로 불러온다(대기 서버로 전환됐어도 같은 주소라 그대로 이어 씀). 직원·고객에게는 대기 서버 이야기를 하지 않는다.
 // 대표에게만 '대기 서버로 전환' 단추(대기 서버 화면 standby 주소를 엶).
 import { useEffect, useRef, useState } from "react";
+import { whenUnlocked } from "./_lock-state";
 
 export function ServerDown({ standby }: { standby: string }) {
   const [since, setSince] = useState<number | null>(null);
@@ -29,7 +30,8 @@ export function ServerDown({ standby }: { standby: string }) {
         if (ok) {
           fails = 0;
           if (sinceRef.current) {
-            location.reload();
+            // 잠긴 동안이면 풀린 뒤에 새로 고친다(잠금 화면으로 넘어가 보던 화면을 잃지 않게)
+            whenUnlocked(() => location.reload());
             return;
           }
         } else if (++fails >= 2 && !sinceRef.current) {

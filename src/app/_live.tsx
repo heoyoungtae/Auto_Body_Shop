@@ -6,6 +6,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { dirtyFields } from "./_leave-guard";
+import { appLocked } from "./_lock-state";
 
 export type Msg = { topic: "work"; ro: string[] } | { topic: "data"; t: string[]; ids?: string[] } | { reset: true };
 type Conn = "on" | "off";
@@ -74,7 +75,8 @@ export function useLiveRefresh({ on, backupSec, paused = false }: { on: boolean;
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const run = () => {
-    if (pausedRef.current || document.visibilityState !== "visible") {
+    // 잠긴 동안은 다시 받지 않는다(잠금 화면으로 넘어가 보던 화면을 잃음). 풀 때 잠금이 한 번 다시 받는다
+    if (pausedRef.current || document.visibilityState !== "visible" || appLocked()) {
       due.current = true;
       return;
     }
@@ -151,6 +153,11 @@ export function LiveAll({ on, backupSec }: { on: boolean; backupSec: number }) {
   const restUntil = useRef(0);
   const refresh = () => {
     if (own > 0) return;
+    // 잠긴 동안은 다시 받지 않는다. 풀 때 잠금이 한 번 다시 받고, 쓰던 칸이 있으면 저장 뒤 받도록 밀어 둔다
+    if (appLocked()) {
+      if (dirtyFields().length) due.current = true;
+      return;
+    }
     if (document.visibilityState !== "visible") {
       due.current = true;
       return;
