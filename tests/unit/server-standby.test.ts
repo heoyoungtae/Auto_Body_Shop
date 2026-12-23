@@ -274,8 +274,12 @@ describe("새 버전 만들기 실패 처리(대표 2026-12-23)", () => {
   const agent = readFileSync("deploy/minipc/agent.sh", "utf8");
   it("update.sh 는 까닭을 골라 build-fail.json 에 남기고, 성공하면 지운다", () => {
     const blk = upd.slice(upd.indexOf('g reset -q --hard "$new"'));
-    expect(blk).toMatch(/docker compose build -q app > "\$bout" 2>&1/);
-    for (const k of ["bkind=disk", "bkind=mem", "bkind=net", "bkind=code"]) expect(blk).toContain(k);
+    // -q 면 오류 줄이 안 남는다(12-23 15:19 실패 기록에 까닭이 없었음)
+    expect(blk).toMatch(/docker compose build app > "\$bout" 2>&1/);
+    expect(blk).not.toMatch(/compose build -q/);
+    for (const k of ["bkind=disk", "bkind=mem", "bkind=net", "bkind=code", "bkind=unknown"]) expect(blk).toContain(k);
+    expect(blk).toMatch(/SIGKILL/);
+    expect(blk).toContain("/proc/meminfo");
     expect(blk).toMatch(/rm -f "\$bout" "\$bstate\/build-fail\.json"/);
     // 마지막 줄은 까닭이 든 실패 줄(agent 가 결과 글로 씀)
     expect(blk).toMatch(/btail" \| sed[^\n]*\n\s+rm -f "\$bout"\n[^\n]*\n\s+log "새 버전 만들기 실패\(\$\{bwhy\}\)/);
@@ -284,6 +288,7 @@ describe("새 버전 만들기 실패 처리(대표 2026-12-23)", () => {
     expect(agent).toContain('buildFail: $buildFail}');
     expect(agent).toMatch(/elif \[ -n "\$bf_retry" \]; then/);
     expect(agent).toMatch(/-ge 600 \] && bf_retry=1/);
+    expect(agent).toMatch(/\[ "\$bf_kind" = unknown \]; \} && \[ "\$bf_n" = 1 \]/);
     expect(agent).toMatch(/if \[ -n "\$bf_block" \]; then\n[^\n]*만들기에 실패한 버전/);
   });
 });

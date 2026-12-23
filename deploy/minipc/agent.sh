@@ -426,14 +426,14 @@ if [ -f "$STATE/auto.json" ] && [ "$(jq -r '.on' "$STATE/auto.json" 2>/dev/null)
   fi
 fi
 # 새 버전 만들기 실패(대표 2026-12-23, update.sh 가 build-fail.json 을 남김). GitHub 맨 끝이 아직 실패한 그 버전일 때만:
-# 인터넷·메모리(일시적)로 처음 실패했으면 10분 뒤 저절로 한 번 더(bf_retry), 그 밖이거나 두 번째면 예약 자동 올리기도 쉰다(bf_block)
+# 인터넷·메모리·까닭 모름(일시적)으로 처음 실패했으면 10분 뒤 저절로 한 번 더(bf_retry), 그 밖이거나 두 번째면 예약 자동 올리기도 쉰다(bf_block)
 bf_retry=""; bf_block=""; bf_ver=""
 if [ -f "$STATE/build-fail.json" ]; then
   bf_ver=$(jq -r '.ver // ""' "$STATE/build-fail.json" 2>/dev/null); bf_kind=$(jq -r '.kind // ""' "$STATE/build-fail.json" 2>/dev/null)
   bf_n=$(jq -r '.count // 1' "$STATE/build-fail.json" 2>/dev/null); bf_at=$(date -d "$(jq -r '.at // ""' "$STATE/build-fail.json" 2>/dev/null)" +%s 2>/dev/null || echo 0)
   bf_tip=$(timeout 20 sudo -u "$OWNER" git -C "$REPO" ls-remote origin "refs/heads/$(g rev-parse --abbrev-ref HEAD)" 2>/dev/null | cut -c1-7)
   if [ -n "$bf_ver" ] && [ "$bf_tip" = "$bf_ver" ]; then
-    if { [ "$bf_kind" = net ] || [ "$bf_kind" = mem ]; } && [ "$bf_n" = 1 ]; then
+    if { [ "$bf_kind" = net ] || [ "$bf_kind" = mem ] || [ "$bf_kind" = unknown ]; } && [ "$bf_n" = 1 ]; then
       [ $(($(date +%s) - bf_at)) -ge 600 ] && bf_retry=1
     else
       bf_block=1
