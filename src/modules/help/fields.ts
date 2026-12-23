@@ -2461,6 +2461,8 @@ export const FIELD_HELP = {
     detail: "고른 사람은 근로계약서·급여대장·원천세·급여 이체에서 빠집니다. 출퇴근·공정 칸 기록은 그대로입니다.",
   },
   "pb.ownerFrom": { label: "적용 시작 달", hint: "예: 2026-12", example: "2026-12", maxLength: 7 },
+  "pb.ownerReason": { label: "고치는 까닭", hint: "5자 이상. 바꾼 이력에 남습니다", example: "계약 금액 오기 정정", maxLength: 200 },
+  "pb.ownerPassword": { label: "대표 앱 비밀번호", hint: "지난 이력을 고칠 때 한 번 더 확인합니다" },
   "pb.ownerPay": {
     label: "분석용 월 인건비",
     hint: "작업시간 분석에만 씀(급여 아님)",

@@ -1,6 +1,7 @@
 "use client";
 // 사업주 지난 이력 한 줄 고치기(대표 2026-12-23 "가능하도록 하되 까다로운 조건"): 대표만·까닭·비밀번호, 고치기 전에 바뀌는 달과 금액을 미리 보여 준다
 import { useState } from "react";
+import { InlineAmount, InlineMonth, InlineText, PasswordField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { editOwnerPastAction } from "./actions";
 
@@ -10,12 +11,10 @@ const addM = (ym: string, d: number) => {
   const t = y * 12 + (m - 1) + d;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
 };
-const box = "h-9 rounded-md border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-sm";
 
 export function OwnerPastForm({ row, prev, next }: { row: { from: string; amount: number }; prev: { from: string; amount: number } | null; next: { from: string } }) {
   const [from, setFrom] = useState(row.from);
-  const [amt, setAmt] = useState(row.amount.toLocaleString("ko-KR"));
-  const n = Number(amt.replace(/[^\d]/g, "")) || 0;
+  const [n, setN] = useState(row.amount);
   const min = prev ? addM(prev.from, 1) : undefined;
   const max = addM(next.from, -1);
   const ok = /^\d{4}-\d{2}$/.test(from) && (!min || from >= min) && from <= max;
@@ -31,15 +30,8 @@ export function OwnerPastForm({ row, prev, next }: { row: { from: string; amount
     <form action={editOwnerPastAction} className="mt-2 space-y-2 rounded-md bg-[var(--surface-2)] p-2 text-sm">
       <input type="hidden" name="orig" value={row.from} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex items-center gap-1.5">
-          <span className="text-[var(--muted)]">적용 시작 달</span>
-          <input name="from" type="month" required value={from} min={min} max={max} onChange={(e) => setFrom(e.target.value)} onClick={(e) => e.currentTarget.showPicker?.()} className={`${box} w-[9.5rem]`} />
-        </label>
-        <label className="flex items-center gap-1.5">
-          <span className="text-[var(--muted)]">월 금액</span>
-          <input name="amt" inputMode="numeric" required value={amt} onChange={(e) => { const d = e.target.value.replace(/[^\d]/g, ""); setAmt(d ? Number(d).toLocaleString("ko-KR") : ""); }} className={`${box} w-32 text-right tabular-nums`} />
-          원
-        </label>
+        <InlineMonth help="pb.ownerFrom" name="from" label="적용 시작 달" required defaultValue={row.from} min={min} max={max} onValue={setFrom} />
+        <InlineAmount help="pb.ownerPay" name="amt" label="월 금액" required defaultValue={row.amount} onValue={(v) => setN(v ?? 0)} />
       </div>
       <p className="text-xs text-[var(--muted)]">옮길 수 있는 달: {min ?? "처음"} ~ {max}</p>
       {!ok ? (
@@ -53,14 +45,8 @@ export function OwnerPastForm({ row, prev, next }: { row: { from: string; amount
       ) : (
         <p className="text-xs text-[var(--muted)]">바뀐 것이 없습니다</p>
       )}
-      <label className="block">
-        <span className="text-[var(--muted)]">고치는 까닭(5자 이상)</span>
-        <input name="reason" required minLength={5} maxLength={200} className={`${box} mt-1 w-full`} />
-      </label>
-      <label className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[var(--muted)]">대표 앱 비밀번호</span>
-        <input name="password" type="password" required autoComplete="current-password" className={`${box} w-48`} />
-      </label>
+      <InlineText help="pb.ownerReason" name="reason" required grow />
+      <PasswordField help="pb.ownerPassword" name="password" required autoComplete="current-password" />
       <SubmitButton disabled={!ok || !lines.length}>지난 이력 고치기</SubmitButton>
     </form>
   );
