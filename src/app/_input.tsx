@@ -1302,6 +1302,17 @@ export function InlineText({ help, name, label, required, placeholder, width = "
   );
 }
 
+/** 한 줄 달 칸(YYYY-MM): 누르면 달력(달 고르기)이 뜬다. 대표 2026-12-23 "달력이 나오지도 않네" */
+export function InlineMonth({ help, name, label, required, defaultValue, labelClass }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; defaultValue?: string; labelClass?: string }) {
+  const id = useId();
+  const h = FIELD_HELP[help];
+  return (
+    <InlineShell id={id} help={help} label={label} required={required} labelClass={labelClass}>
+      <input id={id} name={name} type="month" required={required} defaultValue={defaultValue} title={"hint" in h ? h.hint : undefined} onClick={(e) => e.currentTarget.showPicker?.()} className={`h-9 w-40 ${inlineBox}`} />
+    </InlineShell>
+  );
+}
+
 /** 한 줄 금액 칸: 치는 대로 천 단위 쉼표. compare 를 주면 칸 옆에 그 금액과 같음·차이를 바로 보인다(받은 청구서 대조) */
 export function InlineAmount({ help, name, label, required, placeholder, compare, onValue, labelClass, defaultValue }: { help: FieldHelpKey; name: string; label?: string; required?: boolean; placeholder?: string; compare?: number; onValue?: (n: number | null) => void; labelClass?: string; /** 처음 금액(예: 청구서 남은 금액) */ defaultValue?: number }) {
   const id = useId();
