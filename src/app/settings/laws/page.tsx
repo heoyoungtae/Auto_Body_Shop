@@ -27,51 +27,47 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
   const places = LAW_REFS.reduce((t, r) => t + r.places.length, 0);
   return (
     <>
-      <PageTitle help="settings.laws" sub="앱 글에 적힌 법령 근거와 그 조문입니다. 법이 바뀌면 조문을 새로 받아 보이고 대표에게 알립니다.">
-        법령 근거
-      </PageTitle>
+      <PageTitle help="settings.laws">법령 근거</PageTitle>
       {q.notice && <Notice>{q.notice}</Notice>}
       <ErrorBox message={q.error} />
       <Panels>
-        <Card title="법제처 Open API 연결" help={{ kind: "panel", id: "set.lawApi" }}>
-          <p className="text-sm">
-            {st.hasKey ? <Badge tone="ok">연결됨</Badge> : <Badge tone="danger">OC 값 없음</Badge>}{" "}
-            {st.hasKey ? "매일 새벽 4시 30분에 확인합니다." : "OC 값이 없어 법령을 확인하지 못합니다."}
+        {/* 화면 정리정돈(대표 2026-12-23): 설명·신청 순서는 패널 제목 ?로, 상태·등록 값·입력은 한 줄씩 폭 끝까지 */}
+        <Card wide title="법제처 Open API 연결" help={{ kind: "panel", id: "set.lawApi" }}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {st.hasKey ? <Badge tone="ok">연결됨</Badge> : <Badge tone="danger">OC 값 없음</Badge>}
+            <span>{st.hasKey ? "매일 새벽 4시 30분에 확인합니다." : "OC 값이 없어 법령을 확인하지 못합니다."}</span>
+            {st.lastAt && (
+              <span className="text-xs text-[var(--muted)]">
+                마지막 확인 {fmtTime(new Date(st.lastAt))}: {st.lastMessage}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-sm">
+            <span className="text-[var(--muted)]">신청 때 등록 ·</span> 도메인 <b>app.jmotors.co.kr</b> · 서버 IP <b>{ip || "(설정 › 서버 › 서버 정보의 공인 IP)"}</b>
+            {" · "}
+            <a href={LAW_API_GUIDE} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
+              open.law.go.kr
+            </a>
           </p>
-          {st.lastAt && (
-            <p className="mt-1 text-xs text-[var(--muted)]">
-              마지막 확인 {fmtTime(new Date(st.lastAt))}: {st.lastMessage}
-            </p>
-          )}
           {st.hasKey && st.lastStatus === "failed" && (st.lastMessage ?? "").includes("법제처 거절") && (
-            <p className="mt-1 text-xs text-[var(--danger)]">
-              서버 인터넷 주소가 바뀌었으면 open.law.go.kr 마이페이지에서 서버 IP를 <b>{ip || "지금 공인 IP"}</b>로 고칩니다.
-            </p>
+            <p className="mt-1 text-xs text-[var(--danger)]">서버 IP가 바뀌었으면 open.law.go.kr 마이페이지에서 위 서버 IP로 고칩니다.</p>
           )}
-          {!st.hasKey && (
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
-              <li>
-                <a href={LAW_API_GUIDE} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
-                  국가법령정보 공동활용(open.law.go.kr)
-                </a>
-                에 회원 가입합니다(무료).
-              </li>
-              <li>
-                위 메뉴 &lsquo;OPEN API&rsquo; › &lsquo;OPEN API 신청&rsquo;에서 사용 목적(사내 업무 앱의 법령 근거 확인)을 적고, 서버 도메인 <b>app.jmotors.co.kr</b>과 서버 IP{" "}
-                <b>{ip || "(설정 › 서버 › 서버 정보의 공인 IP)"}</b>를 꼭 등록합니다. 등록하지 않으면 법제처가 &lsquo;사용자 정보 검증에 실패&rsquo;로 거절합니다. 법령 종류는 &lsquo;법령&rsquo;을 고릅니다.
-              </li>
-              <li>승인 메일이 오면(보통 하루~이틀), 가입한 이메일의 @ 앞부분이 OC 값입니다. 아래 칸에 넣고 저장합니다.</li>
-              <li>&lsquo;지금 확인&rsquo;을 눌러 &lsquo;법령 ○개 확인&rsquo;이 나오면 끝입니다. 첫 확인은 근거 조문을 받느라 며칠에 나눠 받습니다.</li>
-            </ol>
+          {(st.notFound.length > 0 || st.syncFail.length > 0) && (
+            <div className="mt-1 text-xs text-[var(--warn)]">
+              {st.notFound.length > 0 && <p>법제처에서 못 찾은 이름: {st.notFound.join(", ")}</p>}
+              {st.syncFail.length > 0 && <p>조문을 못 받은 법령: {st.syncFail.join(", ")}</p>}
+            </div>
           )}
           {owner ? (
-            <div className="mt-3 grid gap-2">
-              <AssistForm id="law-key" action={saveLawKeyAction} className="grid gap-2 md:grid-cols-[1fr_auto] md:items-end">
-                <TextField help="tax.lawKey" name="lawKey" type="password" autoComplete="off" required={!st.hasKey} />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <AssistForm id="law-key" action={saveLawKeyAction} className="flex flex-wrap items-center gap-2">
+                <div className="w-80 max-w-full">
+                  <TextField help="tax.lawKey" label="OC 값" noHelp name="lawKey" type="password" autoComplete="off" required={!st.hasKey} />
+                </div>
                 <SubmitButton variant="secondary">{st.hasKey ? "바꾸기" : "저장"}</SubmitButton>
               </AssistForm>
               {st.hasKey && (
-                <div className="flex flex-wrap gap-2">
+                <>
                   <AssistForm id="law-check" action={checkLawsAction} guard={false}>
                     <SubmitButton variant="secondary">지금 확인</SubmitButton>
                   </AssistForm>
@@ -79,23 +75,15 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                     <input type="hidden" name="intent" value="clear" />
                     <SubmitButton variant="danger">OC 값 지우기</SubmitButton>
                   </AssistForm>
-                </div>
+                </>
               )}
             </div>
           ) : (
-            <p className="mt-2 text-xs text-[var(--muted)]">OC 값은 대표가 넣습니다.</p>
-          )}
-          {(st.notFound.length > 0 || st.syncFail.length > 0) && (
-            <div className="mt-2 text-xs text-[var(--warn)]">
-              {st.notFound.length > 0 && <p>법제처에서 못 찾은 이름: {st.notFound.join(", ")}</p>}
-              {st.syncFail.length > 0 && <p>조문을 못 받은 법령: {st.syncFail.join(", ")}</p>}
-            </div>
+            <p className="mt-1 text-xs text-[var(--muted)]">OC 값은 대표가 넣습니다.</p>
           )}
         </Card>
-        <Card title={`확인할 개정 ${open.length}건`} help={{ kind: "panel", id: "set.lawOpen" }}>
-          {open.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">확인할 개정이 없습니다.</p>
-          ) : (
+        {open.length > 0 && (
+          <Card wide title={`확인할 개정 ${open.length}건`} help={{ kind: "panel", id: "set.lawOpen" }}>
             <ul className="divide-y divide-[var(--line)] text-sm">
               {open.map((r) => (
                 <li key={r.law} className="py-1.5">
@@ -109,8 +97,8 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                 </li>
               ))}
             </ul>
-          )}
-        </Card>
+          </Card>
+        )}
         <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
