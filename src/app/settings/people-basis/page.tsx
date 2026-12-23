@@ -14,7 +14,7 @@ import { ASSIGN_ORDERS, ASSIGN_POOLS, BOARD_FILTERS, defaultPeopleBasis, deptOf,
 import { isDefaultPeople, loadPeopleBasis, peopleBasisHistory } from "@/modules/staff/people-basis-store";
 import { AssistForm } from "../../_assist";
 import { RevealRows } from "../../_reveal-rows";
-import { CheckGroup, NumberField, RadioRow, SelectField, TextField } from "../../_input";
+import { CheckGroup, InlineAmount, InlineChecks, InlineSelect, InlineText, NumberField, RadioRow, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
@@ -394,17 +394,14 @@ async function OwnerCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean })
       <Card title="사업주(대표)" help={{ kind: "panel", id: "set.pbOwner" }}>
         {canEdit ? (
           <AssistForm id="pb-owner" action={saveOwnerAction} className="space-y-2">
-            <SelectField help="pb.owner" name="ownerId" defaultValue={o?.userId ?? ""} options={[{ value: "", label: "지정 안 함" }, ...staff.map((u) => ({ value: u.id, label: u.name }))]} />
-            {(o?.pay ?? []).map((p, i) => (
-              <div key={p.from} className="grid gap-2 sm:grid-cols-2">
-                <TextField help="pb.ownerFrom" name={`from_${i}`} defaultValue={p.from} />
-                <NumberField help="pb.ownerPay" name={`amt_${i}`} defaultValue={p.amount} unit="원/월" />
+            <InlineSelect help="pb.owner" name="ownerId" defaultValue={o?.userId ?? ""} options={[{ value: "", label: "지정 안 함" }, ...staff.map((u) => ({ value: u.id, label: u.name }))]} />
+            <p className="pt-1 text-xs text-[var(--muted)]">분석용 월 인건비(급여 아님) · 금액이 바뀌면 맨 아래 빈 줄에 적용 시작 달과 함께 적습니다</p>
+            {[...(o?.pay ?? []).map((p, i) => ({ k: String(i), p })), { k: "new", p: null }].map(({ k, p }) => (
+              <div key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <InlineText help="pb.ownerFrom" name={`from_${k}`} label={p ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={p?.from ?? ""} placeholder="예: 2027-03" width="w-28" />
+                <InlineAmount help="pb.ownerPay" name={`amt_${k}`} label={p ? "월 금액" : "새 월 금액"} defaultValue={p?.amount} />
               </div>
             ))}
-            <div className="grid gap-2 sm:grid-cols-2">
-              <TextField help="pb.ownerFrom" name="from_new" />
-              <NumberField help="pb.ownerPay" name="amt_new" defaultValue={null} unit="원/월" />
-            </div>
             <SubmitButton>저장</SubmitButton>
           </AssistForm>
         ) : (
@@ -445,7 +442,7 @@ async function NoOtPayCard({ pb, canEdit }: { pb: PeopleBasis; canEdit: boolean 
         {sups.length > 0 && <p className="mb-2 text-sm">근로계약서 관리·감독자: {sups.map((u) => u.name).join(", ")}</p>}
         {canEdit ? (
           <AssistForm id="pb-no-ot" action={saveNoOtPayAction} className="space-y-2">
-            <CheckGroup help="pb.noOtPay" name="noOt" options={staff.map((u) => ({ value: u.id, label: u.name }))} defaultChecked={pb.noOtPay} />
+            <InlineChecks help="pb.noOtPay" name="noOt" label="고른 사람" options={staff.map((u) => ({ value: u.id, label: u.name }))} defaultChecked={pb.noOtPay} />
             <SubmitButton>저장</SubmitButton>
           </AssistForm>
         ) : (

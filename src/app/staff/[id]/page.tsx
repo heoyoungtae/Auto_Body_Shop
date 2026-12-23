@@ -8,7 +8,7 @@ import { CONTRACT_KIND, tenureText } from "@/modules/staff/rules";
 import { levelLabel, skillLabel } from "@/modules/staff/people-basis";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
 import { canSeeRoster, competencyHistory, getProfile, insBasesOf } from "@/modules/staff/service";
-import { NumberField, TextField } from "../../_input";
+import { InlineAmount, InlineText } from "../../_input";
 import { DOC_KINDS, DOC_STATUS, type DocKind } from "@/modules/staff/contract-rules";
 import { listDocuments } from "@/modules/staff/documents";
 import { AssistForm } from "../../_assist";
@@ -109,11 +109,12 @@ export default async function StaffProfilePage({ params, searchParams }: { param
           <Card title="4대보험 신고 보수" help={{ kind: "panel", id: "staff.insBases" }}>
             <AssistForm id={`ins-bases-${id}`} action={saveInsBasesAction} className="space-y-2">
               <input type="hidden" name="userId" value={id} />
+              <p className="text-xs text-[var(--muted)]">공단에 신고한 금액 · 바뀌면 맨 아래 빈 줄에 적용 시작 달과 바뀐 칸만 적습니다</p>
               {[...insBases.map((r, i) => ({ k: String(i), r })), { k: "new", r: null }].map(({ k, r }) => (
-                <div key={k} className="grid gap-2 sm:grid-cols-3">
-                  <TextField help="staff.insFrom" name={`insFrom_${k}`} defaultValue={r?.from ?? ""} />
-                  <NumberField help="staff.insPension" name={`insPension_${k}`} defaultValue={r?.pension ?? null} unit="원" />
-                  <NumberField help="staff.insHealth" name={`insHealth_${k}`} defaultValue={r?.health ?? null} unit="원" />
+                <div key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <InlineText help="staff.insFrom" name={`insFrom_${k}`} label={r ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={r?.from ?? ""} placeholder="예: 2027-07" width="w-28" />
+                  <InlineAmount help="staff.insPension" name={`insPension_${k}`} label="국민연금" defaultValue={r?.pension ?? undefined} />
+                  <InlineAmount help="staff.insHealth" name={`insHealth_${k}`} label="건강보험" defaultValue={r?.health ?? undefined} />
                 </div>
               ))}
               <SubmitButton>저장</SubmitButton>
