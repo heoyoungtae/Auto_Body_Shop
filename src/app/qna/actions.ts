@@ -14,12 +14,23 @@ export async function askAction(form: FormData) {
   const user = await requireUser();
   const s = str(form);
   let r = { id: "", docNo: "", blocked: false };
+  let photoErr = "";
   try {
-    r = await askQuestion(await getDb(), user, { topic: s("topic"), title: s("title"), body: s("body"), screen: s("screen"), parentId: s("parentId") || null, urgent: s("urgent") === "1", errorCode: s("errorCode") });
+    const db = await getDb();
+    r = await askQuestion(db, user, { topic: s("topic"), title: s("title"), body: s("body"), screen: s("screen"), parentId: s("parentId") || null, urgent: s("urgent") === "1", errorCode: s("errorCode") });
+    // 묻기와 함께 보낸 사진(대표 2026-12-24 "첨부파일은 어디다 넣니?"). 사진 하나가 안 되어도 질문은 그대로 둔다
+    for (const f of form.getAll("photos")) {
+      if (r.blocked || !(f instanceof Blob) || !f.size) continue;
+      try {
+        await addQuestionPhoto(db, user, r.id, new Uint8Array(await f.arrayBuffer()));
+      } catch (e) {
+        photoErr = userMessage(e);
+      }
+    }
   } catch (e) {
     redirect(errorUrl("/qna/new", userMessage(e)));
   }
-  redirect(noticeUrl(`/qna/${r.id}`, r.blocked ? `${r.docNo}${josa(r.docNo, "으로")} 올렸지만 앱 보안·개인정보에 관한 낱말이 있어 답하지 않습니다` : `${r.docNo}${josa(r.docNo, "으로")} 개발자에게 물었습니다. 사진(화면 캡처)이 있으면 아래에 붙이세요. 답이 오면 알림이 갑니다`));
+  redirect(noticeUrl(`/qna/${r.id}`, r.blocked ? `${r.docNo}${josa(r.docNo, "으로")} 올렸지만 앱 보안·개인정보에 관한 낱말이 있어 답하지 않습니다` : `${r.docNo}${josa(r.docNo, "으로")} 개발자에게 물었습니다. 답이 오면 알림이 갑니다${photoErr ? `. 사진 일부는 못 붙였습니다(${photoErr}). 아래에서 다시 붙이세요` : ""}`));
 }
 
 export async function qnaAction(form: FormData) {
