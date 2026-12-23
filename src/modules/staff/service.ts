@@ -4,7 +4,7 @@
 import { can } from "@/modules/auth/permissions";
 import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appUser, competency, staffProfile, userRole, type License } from "@/db/schema";
+import { appUser, competency, staffProfile, userRole, type InsBaseRow, type License } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { createUser, resetPassword, tempPasswordOf } from "@/modules/auth/service";
 import { sendSmsBatch } from "@/modules/messaging/service";
@@ -275,4 +275,31 @@ export async function smsTempPassword(db: Db, actor: Actor, userId: string, appU
   if (!r.ok) throw new StaffError(`문자를 보내지 못했습니다: ${r.errors.join(", ")}`);
   await writeAudit(db, { actorId: actor.id, action: "user.temp_sms", entityType: "user", entityId: userId });
   return { demo: r.demo };
+}
+
+/**
+ * 4대보험 신고 보수(대표 2026-12-23 "보수월액으로 진행"): 공단에 신고한 국민연금 기준소득월액·건강보험 보수월액을 적용 시작 달과 함께 이력으로 둔다.
+ * 급여 계산은 그 달에 맞는 줄을 쓴다(빈 칸은 앞 줄 값). 대표·회계 담당만
+ */
+export async function saveInsBases(db: Db, actor: Actor, userId: string, rows: InsBaseRow[], now = new Date()) {
+  if (!canSeeRoster(actor)) throw new StaffError("4대보험 신고 보수는 대표·회계 담당이 적습니다");
+  const [p] = await db.select({ userId: staffProfile.userId }).from(staffProfile).where(eq(staffProfile.userId, userId));
+  if (!p) throw new StaffError("근로자 명부를 먼저 저장해 주세요");
+  const clean: InsBaseRow[] = [];
+  for (const r of rows) {
+    if (!/^\d{4}-\d{2}$/.test(r.from)) throw new StaffError("적용 시작 달은 2026-12처럼 적어 주세요");
+    if (r.pension == null && r.health == null) continue;
+    for (const v of [r.pension, r.health]) if (v != null && !(v >= 0 && v <= 1_000_000_000)) throw new StaffError("금액을 확인해 주세요");
+    if (clean.some((x) => x.from === r.from)) throw new StaffError(`${r.from} 줄이 둘 있습니다`);
+    clean.push(r);
+  }
+  clean.sort((a, b) => a.from.localeCompare(b.from));
+  await db.update(staffProfile).set({ insBases: clean, updatedBy: actor.id, updatedAt: now }).where(eq(staffProfile.userId, userId));
+  await writeAudit(db, { actorId: actor.id, action: "staff.ins_bases", entityType: "app_user", entityId: userId, after: { rows: clean.length } });
+  return clean;
+}
+
+export async function insBasesOf(db: Db, userId: string): Promise<InsBaseRow[]> {
+  const [p] = await db.select({ b: staffProfile.insBases }).from(staffProfile).where(eq(staffProfile.userId, userId));
+  return p?.b ?? [];
 }

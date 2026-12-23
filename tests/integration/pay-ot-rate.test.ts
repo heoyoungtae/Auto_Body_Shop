@@ -8,7 +8,7 @@ import type { ContractTerms } from "@/modules/staff/contract-rules";
 import { computeSlip, type PayPolicy } from "@/modules/staff/payroll-rules";
 import { ownerPayOf } from "@/modules/staff/people-basis";
 import { loadPeopleBasis, saveNoOtPay, saveOwner, seedNoOtPayTick, seedOwnerTick } from "@/modules/staff/people-basis-store";
-import { monthLaborCost, payrollTargets } from "@/modules/staff/payroll";
+import { insReportedOf, monthLaborCost, payrollTargets } from "@/modules/staff/payroll";
 import { saveContract } from "@/modules/staff/documents";
 import { seedShop, testDb } from "./db";
 
@@ -90,5 +90,24 @@ describe("사업주(대표 2026-12-23)", () => {
     expect((await payrollTargets(db, "2026-12")).some((t) => t.id === ids.tech2)).toBe(false);
     expect((await monthLaborCost(db, "2026-12")).get(ids.tech2)).toMatchObject({ cost: 6_860_000, otCost: 0, owner: true });
     await expect(saveContract(db, { id: ids.owner, roles: ["owner"] }, ids.tech2, {} as never)).rejects.toThrow(/사업주/);
+  });
+});
+
+describe("4대보험 신고 보수(대표 2026-12-23)", () => {
+  it("신고 보수가 있으면 국민연금·건강은 그 값, 고용은 이달 보수, 정산분은 공제와 회사 부담에 같이", () => {
+    const base = { name: "x", terms, ym: "2026-12", hiredOn: "2026-10-01", leftOn: null, att: { ...att, overtime: 0, night: 0 }, pol: { ...pol, insByCompany: true }, incomeTax: 0, incomeTaxSource: "auto" as const, family: 1, extras: [] };
+    const a = computeSlip(base);
+    const b = computeSlip({ ...base, insReported: { pension: 3_000_000, health: 3_100_000 } });
+    expect(b.deducts.find((x) => x.code === "pension")!.amount).toBe(Math.floor((3_000_000 * pol.pensionRate) / 100000 / 10) * 10);
+    expect(b.deducts.find((x) => x.code === "health")!.calc).toContain("공단 신고값");
+    expect(b.deducts.find((x) => x.code === "employment")!.amount).toBe(a.deducts.find((x) => x.code === "employment")!.amount);
+    const c = computeSlip({ ...base, extras: [{ kind: "deduct", name: "건강보험 연말정산분", amount: 12_340, reason: "", insAdj: true }] });
+    expect(c.deducts.find((x) => x.code === "insadj")!.amount).toBe(12_340);
+    expect(c.pays.find((x) => x.code === "insco")!.amount - a.pays.find((x) => x.code === "insco")!.amount).toBe(12_340);
+  });
+  it("그 달 줄 고르기: 빈 칸은 앞 줄 값", () => {
+    const rows = [{ from: "2026-12", pension: 3_000_000, health: 3_000_000 }, { from: "2027-07", pension: 3_200_000, health: null }];
+    expect(insReportedOf(rows, "2026-11")).toBeNull();
+    expect(insReportedOf(rows, "2027-08")).toEqual({ pension: 3_200_000, health: 3_000_000 });
   });
 });

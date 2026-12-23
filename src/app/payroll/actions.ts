@@ -52,7 +52,8 @@ export async function payrollAction(form: FormData) {
         const k = s(`extraKind${i}`);
         const tf = k.startsWith("tf:") ? k.slice(3) : "";
         return {
-          kind: k === "deduct" ? "deduct" : "pay",
+          kind: k === "deduct" || k === "insadj" ? "deduct" : "pay",
+          ...(k === "insadj" ? { insAdj: true } : {}),
           name: s(`extraName${i}`),
           amount: int(s(`extraAmount${i}`)),
           reason: s(`extraReason${i}`),

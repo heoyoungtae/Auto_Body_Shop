@@ -25,6 +25,8 @@ export type Extra = {
   taxable?: boolean;
   /** 법에 정한 비과세 종류(기타 지급만) */
   tf?: ExtraTf;
+  /** 4대보험 정산분(건강보험 연말정산·고용 정산 추가 징수 등, 기타 공제만): 보험료로 공제하고, 회사 부담이면 같은 금액을 지급에도 더함 */
+  insAdj?: boolean;
 };
 
 /**
@@ -378,6 +380,8 @@ export function computeSlip(input: {
   leavePay?: { days: number; reason: string; paid: boolean } | null;
   /** 연장수당 없는 직원(임원, 대표 2026-12-21): 연장·야간 가산 없음(기본급에 포함). 시간은 명세서에 남긴다 */
   noOtPay?: boolean;
+  /** 공단에 신고한 그 달 보수(근로자 명부 '4대보험 신고 보수'). 있으면 국민연금·건강·장기요양을 이 값으로(고지액과 같게) */
+  insReported?: { pension: number | null; health: number | null } | null;
 }): SlipData {
   const { terms: t, pol, att } = input;
   /** 계약서의 관리·감독자(제63조 4호): 연장·휴일 수당 없음, 야간 가산은 줌 */
@@ -661,25 +665,28 @@ export function computeSlip(input: {
   const insBase = Math.max(0, gross - taxfree);
   const deducts: PayLine[] = [];
   const ins = new Set(t.insurances);
+  const rep = input.insReported;
   if (ins.has("pension")) {
+    const src = rep?.pension ?? insBase;
     const b =
       Math.floor(
-        Math.min(pol.pensionCap, Math.max(pol.pensionFloor, insBase)) / 1000,
+        Math.min(pol.pensionCap, Math.max(pol.pensionFloor, src)) / 1000,
       ) * 1000;
     deducts.push({
       code: "pension",
       name: "국민연금",
       amount: floor10((b * pol.pensionRate) / 100000),
-      calc: `기준소득월액 ${won(b)} × ${pol.pensionRate / 1000}%`,
+      calc: `기준소득월액 ${won(b)}${rep?.pension != null ? "(공단 신고값)" : "(이달 보수)"} × ${pol.pensionRate / 1000}%`,
     });
   }
   if (ins.has("health")) {
-    const h = floor10((insBase * pol.healthRate) / 100000);
+    const hb = rep?.health ?? insBase;
+    const h = floor10((hb * pol.healthRate) / 100000);
     deducts.push({
       code: "health",
       name: "건강보험",
       amount: h,
-      calc: `보수 ${won(insBase)} × ${pol.healthRate / 1000}%`,
+      calc: `${rep?.health != null ? `보수월액 ${won(hb)}(공단 신고값)` : `보수 ${won(insBase)}(이달)`} × ${pol.healthRate / 1000}%`,
     });
     deducts.push({
       code: "ltc",
@@ -697,6 +704,8 @@ export function computeSlip(input: {
     });
   // 4대 보험 근로자 몫 회사 부담(대표 2026-12-20): 같은 금액을 지급 줄로 더해 공제와 맞춘다. 회사가 대신 낸 보험료는 근로소득(과세)이라
   // 소득세 계산에 넣고 퇴직금 몫(지급 총액 ÷ 12)에도 들어간다. 보험료 자체는 원래 보수로 센다(대신 낸 금액에 다시 보험료를 매기지 않음) [세무사 확인]
+  for (const e of input.extras.filter((e) => e.kind === "deduct" && e.insAdj && e.amount > 0))
+    deducts.push({ code: "insadj", name: e.name || "4대보험 정산분", amount: e.amount, calc: e.reason || "공단 고지서의 정산분" });
   const insWorker = deducts.reduce((s, d) => s + d.amount, 0);
   if (pol.insByCompany && insWorker > 0) {
     pays.push({
@@ -753,7 +762,7 @@ export function computeSlip(input: {
     calc: "소득세 × 10%",
   });
   deducts.push(...inKind);
-  for (const e of input.extras.filter((e) => e.kind === "deduct"))
+  for (const e of input.extras.filter((e) => e.kind === "deduct" && !e.insAdj))
     deducts.push({
       code: "extra",
       name: e.name,

@@ -14,6 +14,7 @@ import {
   staffProfile,
   workDay,
 } from "@/db/schema";
+import type { InsBaseRow } from "@/db/schema/staff";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
@@ -109,6 +110,19 @@ export async function payPolicy(db: Db, on: string): Promise<PayPolicy> {
   };
 }
 
+/** 그 달에 쓰는 4대보험 신고 보수(근로자 명부, 그 달 전 가장 늦게 시작한 줄). 국민연금·건강보험 따로: 칸이 빈 줄은 앞 줄 값을 이어 씀 */
+export function insReportedOf(rows: InsBaseRow[], ym: string): { pension: number | null; health: number | null } | null {
+  const xs = rows.filter((r) => r.from <= ym).sort((a, b) => a.from.localeCompare(b.from));
+  if (!xs.length) return null;
+  let pension: number | null = null;
+  let health: number | null = null;
+  for (const r of xs) {
+    if (r.pension != null) pension = r.pension;
+    if (r.health != null) health = r.health;
+  }
+  return pension == null && health == null ? null : { pension, health };
+}
+
 /** 그 달 급여 대상: 근무 기간이 그 달에 걸친 사람. 서명한 근로계약서(그 달에 시작한 것 중 가장 최근)를 쓴다 */
 export async function payrollTargets(db: Db, ym: string) {
   const m = monthRange(ym);
@@ -118,6 +132,7 @@ export async function payrollTargets(db: Db, ym: string) {
       name: appUser.name,
       hiredOn: staffProfile.hiredOn,
       leftOn: staffProfile.leftOn,
+      insBases: staffProfile.insBases,
     })
     .from(appUser)
     .leftJoin(staffProfile, eq(staffProfile.userId, appUser.id))
@@ -138,6 +153,7 @@ export async function payrollTargets(db: Db, ym: string) {
     hiredOn: string | null;
     leftOn: string | null;
     terms: ContractTerms | null;
+    insReported: { pension: number | null; health: number | null } | null;
   }[] = [];
   // 사업주(대표 2026-12-23): 근로자가 아니라 급여 대상에서 뺀다(분석용 인건비는 monthLaborCost에서 따로)
   const ownerId = (await loadPeopleBasis(db)).owner?.userId;
@@ -158,6 +174,7 @@ export async function payrollTargets(db: Db, ym: string) {
       hiredOn: hired,
       leftOn: u.leftOn,
       terms,
+      insReported: insReportedOf(u.insBases ?? [], ym),
     });
   }
   return out;
@@ -338,6 +355,7 @@ async function computeAll(db: Db, ym: string, kept: Map<string, Kept>) {
       prevFixedOt: prev?.fixedOt ?? null,
       leavePay: await leavePayFor(db, u.id, m, u.leftOn),
       noOtPay: pb.noOtPay.includes(u.id),
+      insReported: u.insReported,
     });
     if (noshow.length)
       data.warnings.unshift(
