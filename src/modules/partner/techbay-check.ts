@@ -289,7 +289,7 @@ export async function techbayGaps(db: Db, consultationId: string, body?: CarLook
     // 직원이 고쳐 적은 글이 있으면 그것, 못 알아보면 원문으로도 풀어 본다
     let p = parseLine(l.no, l.type, l.text, { read: l.read, words, body, rules });
     if (!p.items.length && l.read !== l.text) p = parseLine(l.no, l.type, l.text, { words, body, rules });
-    const m = p.method === "partial" || p.method === "paint" || p.method === "replace" ? p.method : null;
+    const m = p.method === "partial" || p.method === "sheet" || p.method === "paint" || p.method === "replace" ? p.method : null;
     out.push({ no: l.no, type: l.type, text: l.text, items: p.items, method: m, why: !p.items.length ? (p.issues[0] ?? "부위 이름을 찾지 못했습니다") : p.issues[0] ?? null });
   }
   return out;

@@ -78,3 +78,18 @@ describe("입고 전 예상 견적", () => {
     expect(priced.total).toBe(bare.total + 495_000);
   });
 });
+
+describe("도색 없이 판금·견적 줄 없는 요청(대표 2026-12-24 88라6343)", () => {
+  it("'도색 없이'는 판금(도장 없이) + 램프 탈부착, 도장 줄 없음", () => {
+    const p = run(["조 뒤 테일램프 철판 안쪽으로 밀림 ㄴ. 도색 없이 최대한 조정 필요"], "누락");
+    expect(p.reqs[0].why).toBeNull();
+    expect(p.reqs[0].lines.map((l) => l.name)).toEqual(["조수석 리어램프(브래킷) 판금(도장 없이)", "조수석 리어램프 탈부착"]);
+    expect(p.total).toBeGreaterThan(0);
+  });
+  it("읽었는데 견적 줄이 안 나오면(램프 도장) 0원으로 두지 않고 확인 필요", () => {
+    const p = run(["조 뒤 테일램프 긁힘 - 도색"]);
+    expect(p.reqs[0].lines).toEqual([]);
+    expect(p.reqs[0].why).toMatch(/견적 줄이 없습니다/);
+    expect(p.open).toBe(1);
+  });
+});

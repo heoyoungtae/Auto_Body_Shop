@@ -65,10 +65,11 @@ function meansOf(key: string): string {
   const [kind, id] = key.split(":");
   if (kind === "method") {
     const m = METHOD_WORDS[Number(id)][0];
-    return NOT_OURS.includes(m) ? `${REQ_METHOD_LABEL[m]}: 우리가 하지 않는 작업이라 확인을 묻습니다` : m === "paint" ? "도장만(판금 공임 없음)" : m === "partial" ? "판금·도장" : REQ_METHOD_LABEL[m];
+    return NOT_OURS.includes(m) ? `${REQ_METHOD_LABEL[m]}: 우리가 하지 않는 작업이라 확인을 묻습니다` : m === "paint" ? "도장만(판금 공임 없음)" : m === "partial" ? "판금·도장" : m === "sheet" ? "판금만(도장 없이): 판금 줄만, 공정 칸도 판금만" : REQ_METHOD_LABEL[m];
   }
   if (key === "scope:part") return "부분 도색(판 단가의 절반). 이 말이 없으면 한판 도색";
   if (key === "scope:inner") return "내판(안쪽 면) 작업";
+  if (key === "lamp:bracket") return "램프 받침(브래킷): 헤드램프·리어램프 줄에서만. 램프를 떼고 받침을 판금";
   if (kind === "side" || kind === "fr" || kind === "pos") return SIDE_MEANS[key];
   if (kind === "part") return GROUP_LABEL[id] ?? id;
   if (kind === "sub") return SUB_HOME[id] ? `${id} (부위 없으면 ${SUB_HOME[id]})` : id;
@@ -77,7 +78,7 @@ function meansOf(key: string): string {
 }
 
 const NOTES: Record<string, string> = {
-  "요청 방법": "위에서부터 먼저 맞는 것을 씁니다. 교환이 판금보다, 판금이 도색보다 먼저입니다.",
+  "요청 방법": "위에서부터 먼저 맞는 것을 씁니다. 교환이 판금보다, 판금이 도색보다 먼저입니다. '도색 없이'처럼 도장하지 말라는 말은 판금만으로 먼저 읽습니다.",
   "좌우·앞뒤": "'운'·'조'는 운전석·조수석 줄임말로, 바로 뒤에 앞·뒤·측·부위 이름이 이어질 때만 읽습니다.",
   "부위 이름": "위에서부터 먼저 맞습니다(예: '적재함뒷문'이 '뒷문'보다 먼저). 괄호 속 말('뒤펜더(쿼터)')은 걷어 내고 읽습니다.",
   "작은 부품": "큰 판에 붙은 작은 부품은 그 부품 공임으로 잡습니다. 부위 이름 없이 부품만 적으면 붙는 큰 부위로 읽습니다.",

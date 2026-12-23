@@ -75,6 +75,8 @@ export function lineKey(l: { name: string }, damagePart: string | null | undefin
     else if (/(뒷|뒤|리어)\s*범퍼/.test(l.name)) part = "r_bumper";
   }
   const flat = l.name.replace(/\s+/g, "");
+  // 램프 받침(브래킷) 판금은 차에 붙은 철판을 펴는 일 → 램프(기타 부품)가 아니라 차체(대표 2026-12-24 포터 리어램프)
+  if (/_(head|tail)lamp$/.test(part) && /브래킷|브라켓|받침/.test(flat) && /판금/.test(flat)) return `${part}:bracket`;
   const kind = Object.keys(SMALL_WORDS).find((k) => (small[k] ?? []).some((w) => w && flat.includes(w)));
   // 범퍼 위 작은 부품(범퍼 몰딩 등)도 관제는 범퍼에 넣지 않고 따로 둔다
   return `${part || "-"}${kind ? `:${kind}` : ""}`;
@@ -83,6 +85,7 @@ export function lineKey(l: { name: string }, damagePart: string | null | undefin
 /** 이름 규칙(학습 전·표본 모자랄 때) */
 export function rulePart(key: string): string {
   const [part, small] = key.split(":");
+  if (small === "bracket") return BODY_PART;
   if (small === "catch") return "도어캐치";
   if (small === "garnish") return "가니시";
   if (small === "mirror" || /_mirror$/.test(part)) return "사이드미러";
@@ -135,6 +138,8 @@ export type PartsTaskCfg = {
   ownParts: boolean;
   /** 교환한 그 부품만 칠하는 도장 줄은 샌딩 없이 도장만(대표 2026-12-19). 한 파츠에 교환 안 한 부품 줄이 섞이면 줄마다 칸을 합쳐 샌딩도 켬 */
   exPaintOnly?: boolean;
+  /** 판금 줄 이름에 이 낱말이 있으면 도장 없는 판금: 판금 칸만(샌딩·도장 없음, 대표 2026-12-24). 비우면 판금 줄은 늘 설정 표대로 */
+  sheetOnly?: string[];
   /** 우리 파츠 이름: 범퍼 낱말이 있어도 범퍼로 보지 않는 작은 부품 낱말(그런 줄은 기타 부품) */
   notBumper: string[];
   /** 통계·평가 구분(대표 2026-12-07): common=차체 샌딩·조색/도장은 공통(판당 시간), rscOnly=우리 규칙으로는 생기지 않는 관제 칸은 관제만 */
@@ -289,13 +294,15 @@ export const DEFAULT_CELL_CHECK: CellCheckCfg = { band: true, notify: ["plant_ma
 export type BodyAutoCfg = { on: boolean; send: boolean };
 export const DEFAULT_BODY_AUTO: BodyAutoCfg = { on: true, send: true };
 export const DEFAULT_NOT_BUMPER = ["브라켓", "브래킷", "마크", "엠블럼", "엠블렘", "범퍼립", "프론트립"];
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, exPaintOnly: true, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK, bodyAuto: DEFAULT_BODY_AUTO };
+/** 도장 없는 판금으로 보는 견적 줄 낱말(띄어쓰기 빼고 봄). 앱이 만드는 줄 이름은 '… 판금(도장 없이)' */
+export const DEFAULT_SHEET_ONLY = ["도장없이", "도색없이", "무도장"];
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, exPaintOnly: true, sheetOnly: DEFAULT_SHEET_ONLY, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK, bodyAuto: DEFAULT_BODY_AUTO };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
 export const isPanelKey = (key: string) => !key.includes(":");
 /** 배운 짝을 쓰지 않고 이름 규칙으로 정하는 열쇠: 판 줄 + 램프 줄(대표 2026-12-14 05노5249 리어램프 탈부착이 뒷범퍼로 감 → 늘 기타 부품) */
-export const ruleKey = (key: string) => isPanelKey(key) || key.endsWith(":lamp");
+export const ruleKey = (key: string) => isPanelKey(key) || key.endsWith(":lamp") || key.endsWith(":bracket");
 export function partOf(key: string, cfg: PartsTaskCfg): { part: string; from: "set" | "learned" | "rule" } {
   if (cfg.parts[key]) return { part: cfg.parts[key], from: "set" };
   const l = cfg.learned.parts[key];
@@ -309,6 +316,12 @@ export function tasksOf(part: string, kind: LineKind, cfg: PartsTaskCfg): { task
   if (cfg.useLearned && l && l.n >= cfg.minSamples && l.tasks.length) return { tasks: l.tasks, from: "learned" };
   return { tasks: DEFAULT_KIND_TASKS[kind], from: "rule" };
 }
+
+/** 도장 없는 판금 줄인가(줄 이름에 낱말, 띄어쓰기 빼고) */
+export const isSheetOnly = (name: string, words: readonly string[]) => {
+  const flat = name.replace(/\s+/g, "");
+  return words.some((w) => w && flat.includes(w));
+};
 
 export type CellLine = { id: string; category: string; laborMinutes: number; name: string; laborCode?: string | null; key: string; damageId?: string | null };
 export type CellDraft = StepDraft & { part: string | null };
@@ -420,6 +433,8 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
       let tasks = tasksOf(g.name, kind, cfg).tasks;
       // 파츠 줄이 모두 통째 교환한 그 부품 것이면 도장 줄은 도장만, 다른 부품 줄이 섞이면 줄마다 켠 칸을 합친다(합집합, 대표 2026-12-19)
       if (kind === "paint" && cfg.exPaintOnly !== false && pureEx(g)) tasks = tasks.filter((t) => t !== "putty");
+      // 도장 없는 판금 줄(이름에 '도장 없이' 등): 판금 칸만. 같은 파츠에 도장 줄이 있으면 그 줄이 샌딩·도장을 켠다(합집합)
+      if (kind === "sheet" && isSheetOnly(l.name, cfg.sheetOnly ?? DEFAULT_SHEET_ONLY)) tasks = tasks.filter((t) => t !== "putty" && t !== "paint");
       const main: Process | null = kind === "detach" ? null : kind === "part" ? "parts" : kind === "sheet" ? "sheet" : kind === "paint" ? "paint" : "assemble";
       for (const t of tasks) {
         let mins = 0;
@@ -651,6 +666,7 @@ export const NAMED_BY_LINE = ["기타 부품"];
 /** 견적 줄 이름 → 부품 이름 딱지: 작업 낱말을 뗀다. "리어램프(양쪽) 탈부착" → "리어램프(양쪽)" */
 export function lineTag(name: string) {
   return name
+    .replace(/\(\s*도[장색]\s*없이\s*\)/g, " ")
     .replace(/(탈부착|탈착|탈거|부착|장착|교환|교체|한판\s*도색|부분\s*도색|부분\s*도장|도색|도장|판금|수리|오버홀)/g, " ")
     .replace(/\s+/g, " ")
     .trim();

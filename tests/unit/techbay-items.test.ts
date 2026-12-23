@@ -90,3 +90,17 @@ describe("테크베이 작업 항목 풀이", () => {
     expect(isWorkRequest("전체 광택")).toBe(false);
   });
 });
+
+describe("도장 없이 판금·램프 받침(대표 2026-12-24 88라6343)", () => {
+  it("'도색 없이'는 도장이 아니라 판금만, 램프 '철판'은 받침(브래킷)·램프 탈부착", () => {
+    const p = parseLine(1, "누락", "조 뒤 테일램프 철판 안쪽으로 밀림 ㄴ. 도색 없이 최대한 조정 필요");
+    expect(p.method).toBe("sheet");
+    expect(p.items).toMatchObject([{ part: "r_taillamp", sub: "브래킷", detach: true }]);
+  });
+  it("램프가 아닌 판의 '철판'은 그 판 그대로, 도색 낱말만 있으면 그대로 도장", () => {
+    expect(parseLine(1, "", "조 뒤 도어 철판 찍힘 - 판금").items).toMatchObject([{ part: "r_r_door" }]);
+    expect(parseLine(1, "", "조 뒤 도어 철판 찍힘 - 판금").items[0].sub).toBeUndefined();
+    expect(parseLine(1, "", "앞 범퍼 긁힘 - 도색").method).toBe("paint");
+    expect(parseLine(1, "", "앞 범퍼 찍힘 - 판금 후 도색").method).toBe("partial");
+  });
+});

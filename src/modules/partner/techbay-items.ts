@@ -13,12 +13,14 @@ export { METHOD_WORDS, SUB_WORDS, type ReqMethod, type RuleOverrides } from "./t
 export { SUB_HOME };
 
 /** 업체가 요청한 방법. pdr·polish 는 우리가 하지 않는 작업(공업사: 판금·도장만, 2026-11-22) */
-export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", detach: "탈부착", pdr: "덴트", polish: "광택" };
+export const REQ_METHOD_LABEL: Record<ReqMethod, string> = { partial: "판금·도장", paint: "도장만", replace: "교환", detach: "탈부착", pdr: "덴트", polish: "광택", sheet: "판금만(도장 없이)" };
 export const NOT_OURS: ReqMethod[] = ["pdr", "polish"];
 /** 상담 '예비 판단'(customer/rules METHODS) 이름 */
-export const REQ_METHOD_CONSULT: Record<OurMethod, string> = { partial: "판금·도장", paint: "도장", replace: "교환", detach: "탈부착" };
-/** 우리가 하는 방법(진단 줄 수리 방법과 같은 이름) */
-export type OurMethod = "partial" | "paint" | "replace" | "detach";
+export const REQ_METHOD_CONSULT: Record<OurMethod, string> = { partial: "판금·도장", paint: "도장", replace: "교환", detach: "탈부착", sheet: "판금·도장" };
+/** 우리가 하는 방법. sheet(판금만, 도장 없이)는 진단 줄에서 수리 방법 판금·도장 + 작업 칸 판금(도장 없음)으로 넣는다(sheetDamage) */
+export type OurMethod = "partial" | "paint" | "replace" | "detach" | "sheet";
+/** 요청 방법 → 진단 줄 수리 방법·작업 칸 덧붙임. 판금만은 판금·도장 방법에 작업 칸을 판금(+탈부착)만 둬 도장 줄이 생기지 않게 */
+export const sheetDamage = (m: OurMethod | null) => (m === "sheet" ? { method: "partial" as const, noPaint: true } : { method: m, noPaint: false });
 /** 기호 → 상담 '손상 유형'(customer/rules DAMAGE_TYPES) */
 export const KIND_CONSULT: Record<ZoneKind, string> = { D: "찌그러짐", S: "긁힘", C: "기타", R: "부식", W: "긁힘" };
 
@@ -84,7 +86,7 @@ export function requestOf(s: string, r: CompiledRules = DEFAULT_RULES): { method
 /** 요청 방법을 못 읽은 줄의 안내(대표 2026-12-04 "도장이 없는데 도장이라고 나옴": '- 정비'를 판금·도장으로 지어내지 않는다) */
 export const NO_METHOD = "요청 방법을 알아보지 못했습니다";
 export const noMethodWhy = (tail: string) =>
-  `${NO_METHOD}${tail ? `('${tail.slice(0, 20)}')` : ""}. 아래에서 판금·도장, 도장만, 탈부착, 교환 가운데 고르세요. 자주 쓰는 말이면 설정 › 테크베이 '요청 방법'에 낱말을 더해 두면 다음부터 바로 알아듣습니다`;
+  `${NO_METHOD}${tail ? `('${tail.slice(0, 20)}')` : ""}. 아래에서 판금·도장, 판금만(도장 없이), 도장만, 탈부착, 교환 가운데 고르세요. 자주 쓰는 말이면 설정 › 테크베이 '요청 방법'에 낱말을 더해 두면 다음부터 바로 알아듣습니다`;
 
 /** 큰 판에 붙은 작은 부품(테크베이에서 자주 나오는 말). 견적은 그 부품 공임으로 잡는다 */
 export function subIn(s: string, r: CompiledRules = DEFAULT_RULES): string | undefined {
@@ -152,8 +154,10 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
       // 앞 조각에서 이어진 쪽도 쓴다(s 에 붙여 둔 것)
       const sdAt = sideOf(compact(s), rs.text);
       const oneSide = !/^[lr]_/.test(p) && (sdAt === "l" || sdAt === "r") ? sdAt : null;
-      const extra = { ...(sub ? { sub } : {}), ...(oneSide ? { side: oneSide } : {}), ...(req.scope === "part" ? { scope: "part" as const } : {}), ...(req.inner ? { inner: true } : {}), ...(req.detach ? { detach: true } : {}) };
-      if (!items.some((x) => x.part === p && x.kind === kind && x.sub === sub)) items.push({ part: p, kind, ...extra });
+      // 램프 줄의 '철판·받침'은 램프를 받치는 철판(브래킷): 세부 부위 브래킷, 램프를 떼고 고친다(대표 2026-12-24 포터II 리어램프)
+      const lampBr = /_(head|tail)lamp$/.test(p) && !sub && ruleRe(rs.lampBracket).test(compact(seg));
+      const extra = { ...(sub ? { sub } : lampBr ? { sub: "브래킷" } : {}), ...(lampBr ? { detach: true } : {}), ...(oneSide ? { side: oneSide } : {}), ...(req.scope === "part" ? { scope: "part" as const } : {}), ...(req.inner ? { inner: true } : {}), ...(req.detach ? { detach: true } : {}) };
+      if (!items.some((x) => x.part === p && x.kind === kind && x.sub === extra.sub)) items.push({ part: p, kind, ...extra });
     }
   }
   // 방법을 못 읽으면 진단 기준표 제안(손상 종류 → 판금·도장 등)으로 채우지 않고 직원이 고르게 한다
@@ -172,7 +176,7 @@ export function parseOrderItems(items: { type: string; content: string }[], word
 // ── 확인(직원이 줄마다 고른 것) ─────────────────────
 /** 줄마다: 고쳐 적은 글, 기타 요구로 둠(손상 아님·하지 않음), 덴트·광택을 판금·도장으로 받음, 못 읽은 요청 방법을 직원이 고름 */
 export type LineDecision = { read?: string; skip?: boolean; asPartial?: boolean; method?: OurMethod };
-export const OUR_METHODS: OurMethod[] = ["partial", "paint", "detach", "replace"];
+export const OUR_METHODS: OurMethod[] = ["partial", "sheet", "paint", "detach", "replace"];
 export const isOurMethod = (s: unknown): s is OurMethod => typeof s === "string" && (OUR_METHODS as string[]).includes(s);
 export type CheckedLine = {
   no: number;
@@ -200,7 +204,7 @@ export const defaultDecision = (type: string): LineDecision => (/기능\s*정비
 /** 판금·도장·교환을 요청한 줄인가(기타 요구로 두면 빠뜨린 것일 수 있다) */
 export const isWorkRequest = (text: string, rules?: RuleOverrides | null) => {
   const m = methodIn(text, compileRules(rules));
-  return m === "partial" || m === "paint" || m === "replace" || m === "detach";
+  return m === "partial" || m === "sheet" || m === "paint" || m === "replace" || m === "detach";
 };
 export type CheckResult = { lines: CheckedLine[]; open: { no: number; why: string }[] };
 
