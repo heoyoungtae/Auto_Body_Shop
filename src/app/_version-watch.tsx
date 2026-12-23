@@ -9,6 +9,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { isStaleVersionError } from "@/modules/platform/stale-version";
+import { appLocked, whenUnlocked } from "./_lock-state";
 
 const STASH = "abs:version-stash";
 const LAST = "abs:version-reload-at";
@@ -82,6 +83,11 @@ if (typeof window !== "undefined")
 
 export function reloadForNewVersion(opts: { fromError?: boolean } = {}): boolean {
   if (reloading) return true;
+  // 잠긴 동안 새로 고치면 잠금 화면으로 넘어가 보던 화면을 잃는다. 풀린 뒤에 한다
+  if (appLocked()) {
+    whenUnlocked(() => reloadForNewVersion(opts));
+    return true;
+  }
   const last = Number(ss.get(LAST) ?? 0);
   if (opts.fromError && Date.now() - last < LOOP_MS) return false;
   if (isEditing()) ss.set(STASH, JSON.stringify({ path: location.pathname, at: Date.now(), fields: [...touched.values()] }));

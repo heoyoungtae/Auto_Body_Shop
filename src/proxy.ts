@@ -18,6 +18,11 @@ function withPath(req: NextRequest, path: string) {
   const h = new Headers(req.headers);
   h.delete("x-site");
   h.set("x-path", path);
+  // 잠긴 채로 열었을 때 잠금 화면에서 풀면 이 주소로 돌아온다(대표 2026-12-23). 화면 다시 받기 표시(_rsc)는 뺀다
+  const q = new URLSearchParams(req.nextUrl.search);
+  q.delete("_rsc");
+  const search = q.toString();
+  h.set("x-search", search ? `?${search}` : "");
   return NextResponse.next({ request: { headers: h } });
 }
 

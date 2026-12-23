@@ -10,6 +10,8 @@ import type { LockWeather } from "@/modules/platform/lock-weather";
 import { dayNow, LockScene, weatherIcon } from "./_lock-scene";
 import { lockMinutesFor, PHONE_SHORT_PX } from "@/modules/platform/app-look-rules";
 import { lockLogoutAction, lockNowAction, lockWeatherAction, unlockAction } from "./lock/actions";
+import { dirtyFields } from "./_leave-guard";
+import { appLocked, backAfterLock, setAppLocked } from "./_lock-state";
 
 const LAST = "lock:last";
 const CH = "app-lock";
@@ -218,11 +220,14 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: 
     async (why: "idle" | "manual", fromOther = false) => {
       if (locking.current) return;
       locking.current = true;
+      // 서버가 잠그기 전에 먼저 다시 받기를 멈춘다(잠긴 세션으로 다시 받으면 잠금 화면으로 넘어가 보던 화면을 잃음)
+      setAppLocked(true);
       if (!fromOther) {
         const r: { loggedOut: boolean; hasPin?: boolean } = await lockNowAction(why).catch(() => ({ loggedOut: false }));
         if (r.hasPin !== undefined) setPinNow(r.hasPin);
         chan.current?.postMessage("locked");
         if (r.loggedOut) {
+          setAppLocked(false);
           window.location.href = "/login";
           return;
         }
@@ -240,10 +245,17 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: 
         localStorage.setItem(LAST, String(Date.now()));
       } catch {}
       if (!fromOther) chan.current?.postMessage("unlocked");
-      router.refresh();
+      // 덮개만 걷는다. 주소는 그대로. 잠긴 동안 밀린 것은 쓰던 칸이 없을 때만 다시 받는다(쓰던 칸이 있으면 저장 뒤 실시간 반영이 받음)
+      setAppLocked(false);
+      if (!dirtyFields().length) router.refresh();
     },
     [router],
   );
+
+  // 이 화면은 잠기지 않은 채 그려졌다. 예전에 남은 잠금 표시(lock:on)는 지운다
+  useEffect(() => {
+    setAppLocked(false);
+  }, []);
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -295,6 +307,11 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: 
     const check = () => {
       if (locking.current) return;
       if (path?.startsWith("/tv") || document.querySelector("[data-lock-wait]")) return;
+      // 다른 탭이 잠갔는데 탭 사이 알림을 못 받았으면(가려져 있던 탭) 이 탭도 덮개를 씌운다
+      if (appLocked()) {
+        lock("manual", true);
+        return;
+      }
       let lastAny = last;
       try {
         lastAny = Math.max(last, Number(localStorage.getItem(LAST) ?? 0));
@@ -314,16 +331,21 @@ export function IdleLock({ minutes, shared, name, role, hasPin, method, text }: 
   return <LockPanel name={name} role={role} hasPin={pinNow} method={method} text={text} since={since} onUnlocked={() => unlocked()} />;
 }
 
-/** 잠긴 채로 새로 고치거나 다른 주소를 열었을 때의 잠금 화면(/lock). 풀면 홈으로 */
-export function LockScreen(props: Omit<PanelProps, "onUnlocked">) {
+/** 잠긴 채로 새로 고치거나 다른 주소를 열었을 때의 잠금 화면(/lock). 풀면 보던 주소(next)로, 없으면 홈으로 */
+export function LockScreen({ next, ...props }: Omit<PanelProps, "onUnlocked"> & { next?: string }) {
+  useEffect(() => {
+    setAppLocked(true);
+  }, []);
   return (
     <LockPanel
       {...props}
       onUnlocked={() => {
+        // 곧 보던 주소를 새로 여니 미뤄 둔 새로 고침은 버린다
+        setAppLocked(false, true);
         try {
           new BroadcastChannel(CH).postMessage("unlocked");
         } catch {}
-        window.location.href = "/home";
+        window.location.replace(backAfterLock(next));
       }}
     />
   );

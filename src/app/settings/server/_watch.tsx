@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { appLocked } from "../../_lock-state";
 
 const KEY = "server-update-watch";
 
@@ -24,6 +25,7 @@ export function UpdateWatch({ active, resultAt, ok, message }: { active: boolean
         } catch {}
       }
       const t = setInterval(() => {
+        if (appLocked()) return;
         try {
           router.refresh();
         } catch {}
@@ -44,7 +46,7 @@ export function UpdateWatch({ active, resultAt, ok, message }: { active: boolean
   useEffect(() => {
     if (active) return;
     const t = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
+      if (document.visibilityState === "visible" && !appLocked()) router.refresh();
     }, 60_000);
     return () => clearInterval(t);
   }, [active, router]);

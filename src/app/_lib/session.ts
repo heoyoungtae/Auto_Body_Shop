@@ -25,7 +25,12 @@ export async function currentUser(): Promise<CurrentUser | null> {
 /** 로그인하지 않았으면 로그인 화면으로, 잠겼으면 잠금 화면으로. roles 를 주면 그중 하나가 있어야 한다 */
 export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
   const user = await sessionUser();
-  if (user?.locked) redirect("/lock");
+  if (user?.locked) {
+    // 풀면 보던 화면으로 돌아오게 주소를 넘긴다(대표 2026-12-23 "경로변경 없이"). 주소는 proxy 가 x-path·x-search 로 넘긴다
+    const h = await headers();
+    const path = h.get("x-path") ?? "";
+    redirect(path && path !== "/lock" ? `/lock?next=${encodeURIComponent(path + (h.get("x-search") ?? ""))}` : "/lock");
+  }
   if (!user) redirect("/login");
   // 작업장 태블릿 계정(대표 2026-12-11): 태블릿 화면만 연다. 주소는 proxy 가 x-path 로 넘긴다
   if (isTabletOnly(user.roles)) {
