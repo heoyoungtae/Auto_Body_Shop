@@ -122,6 +122,14 @@ export async function saveContract(db: Db, actor: Actor, userId: string, terms: 
     delete t.fixedOtRate;
     delete t.fixedOtAsBase;
   }
+  // 공제 회사 부담: 저장할 때 설정을 계약서에 고정(서명본 문구)
+  {
+    const pol = await loadPolicy(db, t.startOn);
+    if (pol["pay.ins_by_company"] === 1) t.insByCompany = true;
+    else delete t.insByCompany;
+    if (pol["pay.tax_by_company"] === 1) t.taxByCompany = true;
+    else delete t.taxByCompany;
+  }
   const approved = can(actor, "contract.approve");
   let row: Row;
   if (docId) {

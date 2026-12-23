@@ -106,6 +106,9 @@ export type ContractTerms = {
   fixedOtRate?: number;
   /** 저장할 때 설정 '고정 연장 금액을 기본급으로 보기'가 켜져 있었는지. 계약서 문구가 급여 계산과 같게 바뀐다 */
   fixedOtAsBase?: boolean;
+  /** 저장할 때 설정 '4대 보험 근로자 몫 회사 부담'·'소득세 근로자 몫 회사 부담'(대표 2026-12-23 계약서에 명시) */
+  insByCompany?: boolean;
+  taxByCompany?: boolean;
   /** 소정근로시간 밖 토요일 근무. 있으면 그 월 시간(satOtHours)을 fixedOtHours에 더해 고정 연장근로수당으로 준다 */
   satWork?: SatWork;
   /** 토요일 근무 월 환산 시간(fixedOtHours 안에 든 몫). 저장할 때 정한다 */
