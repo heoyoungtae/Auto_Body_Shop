@@ -37,7 +37,7 @@ export default async function StaffNewPage({ searchParams }: { searchParams: Pro
       </PageTitle>
       <ErrorBox message={error} />
       <AssistForm id="staff-new" action={registerStaffAction} className="mt-4 space-y-4" draft>
-        <Card title="로그인 계정" help={{ kind: "panel", id: "staff.newAccount" }}>
+        <Card title="로그인 계정" help={{ kind: "panel", id: "staff.newAccount" }} fieldsInHelp>
           <div className="grid gap-3 md:grid-cols-2">
             <TextField help="user.name" name="name" required />
             <TextField help="user.loginId" name="loginId" required autoCapitalize="none" spellCheck={false} lower />
@@ -51,7 +51,7 @@ export default async function StaffNewPage({ searchParams }: { searchParams: Pro
             <p className="mt-3 rounded-md border border-[var(--line)] px-3 py-2 text-sm">역할은 대표가 정합니다. 등록하면 계정은 잠긴 채 만들어지고 대표에게 알림이 갑니다. 대표가 역할을 정하면 바로 로그인할 수 있습니다.</p>
           )}
         </Card>
-        <Card title="근로자 명부" help={{ kind: "panel", id: "staff.profile" }}>
+        <Card title="근로자 명부" help={{ kind: "panel", id: "staff.profile" }} fieldsInHelp>
           <div className="space-y-4">
             <ProfileFields p={null} isNew />
           </div>

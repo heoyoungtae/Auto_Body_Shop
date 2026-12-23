@@ -4,7 +4,7 @@
 // 값은 브라우저 폼이 그대로 보낸다(제어하지 않음). 그래야 서버 오류로 돌아왔을 때 _assist.tsx 가 값을 되살릴 수 있다.
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { FIELD_HELP, type FieldHelpKey } from "@/modules/help/fields";
-import { HelpButton } from "./_help-drawer";
+import { HelpButton, useFieldHelpOff } from "./_help-drawer";
 import { addDaysIso, dayLabel, koMoney, seoulToday } from "./_format";
 import { applyShape, fieldTraits, numberWidth, selectWidth, textareaRows } from "./_field-traits";
 import { SubmitButton } from "./_submit";
@@ -82,6 +82,7 @@ export function Shell({
 }) {
   const h = FIELD_HELP[helpKey];
   const name = label ?? h.label;
+  const off = useFieldHelpOff();
   return (
     // 칸 하나 = 이름 칸(.fld-label) + 입력 칸(.fld-body). 넓은 화면에서는 globals.css 의 .fld 규칙으로
     // 이름은 왼쪽 회색 칸, 입력은 오른쪽 칸인 '양식 표' 모양이 되고, 휴대폰에서는 같은 상자 위쪽에 작은 이름 띠가 온다(대표 지시 2026-11-12 "짜임새", 2026-12-12 "촘촘히").
@@ -92,7 +93,7 @@ export function Shell({
         </label>
         {/* 비워도 되는 칸은 표시하지 않는다(화면이 덜 복잡하게). 꼭 적을 칸만 '필수' */}
         {required && <span aria-label="필수" className="text-xs font-semibold text-[var(--danger)]">*</span>}
-        {!noHelp && <HelpButton topic={{ kind: "field", id: helpKey, label }} name={name} />}
+        {!noHelp && !off && <HelpButton topic={{ kind: "field", id: helpKey, label }} name={name} />}
       </div>
       <div className="fld-body relative min-w-0">
         {children}
@@ -674,6 +675,7 @@ export function SelectField({ help, name, label, required, from, defaultValue, o
  */
 export function MiniSelect({ help, name, required, defaultValue, options, placeholder }: { help: FieldHelpKey; name: string; required?: boolean; defaultValue?: string; options: { value: string; label: string }[]; placeholder?: string }) {
   const h = FIELD_HELP[help];
+  const off = useFieldHelpOff();
   return (
     <span className="inline-flex items-center gap-1" data-help={help}>
       <select name={name} required={required} defaultValue={defaultValue ?? ""} aria-label={h.label} title={h.label} className={`h-9 pr-7 text-sm ${inputBox}`}>
@@ -688,7 +690,7 @@ export function MiniSelect({ help, name, required, defaultValue, options, placeh
           </option>
         ))}
       </select>
-      <HelpButton topic={{ kind: "field", id: help, label: h.label }} name={name} />
+      {!off && <HelpButton topic={{ kind: "field", id: help, label: h.label }} name={name} />}
     </span>
   );
 }

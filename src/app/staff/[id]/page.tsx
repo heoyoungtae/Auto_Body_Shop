@@ -23,6 +23,9 @@ import { jobByTitle } from "@/modules/staff/job-rules";
 import { canSeeOnboarding, onboardingOf } from "@/modules/staff/onboarding";
 import { OnboardingItems } from "../onboarding/items";
 import { josa } from "@/modules/platform/josa";
+import { MoreRows } from "../../_more";
+
+const HIST_SHOW = 8;
 
 
 /** 근로자 명부 한 사람(F-11-01): 대표·회계가 적고, 본인은 본다 */
@@ -62,7 +65,7 @@ export default async function StaffProfilePage({ params, searchParams }: { param
         </div>
       )}
       <div className="mt-4 grid gap-4 xl:grid-cols-[2fr_1fr]">
-        <Card title="명부 기재 사항" help={{ kind: "panel", id: "staff.profile" }}>
+        <Card title="명부 기재 사항" help={{ kind: "panel", id: "staff.profile" }} fieldsInHelp>
           {full ? (
             <AssistForm id={`profile-${id}`} action={saveProfileAction} className="space-y-4">
               <input type="hidden" name="userId" value={id} />
@@ -106,10 +109,9 @@ export default async function StaffProfilePage({ params, searchParams }: { param
         </Card>
 
         {full && p && !isOwner && (
-          <Card title="4대보험 신고 보수" help={{ kind: "panel", id: "staff.insBases" }}>
+          <Card title="4대보험 신고 보수" help={{ kind: "panel", id: "staff.insBases" }} fieldsInHelp>
             <AssistForm id={`ins-bases-${id}`} action={saveInsBasesAction} className="space-y-2">
               <input type="hidden" name="userId" value={id} />
-              <p className="text-xs text-[var(--muted)]">공단에 신고한 금액 · 바뀌면 맨 아래 빈 줄에 적용 시작 달과 바뀐 칸만 적습니다</p>
               {[...insBases.map((r, i) => ({ k: String(i), r })), { k: "new", r: null }].map(({ k, r }) => (
                 <div key={k} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <InlineMonth help="staff.insFrom" name={`insFrom_${k}`} label={r ? "적용 시작 달" : "새 적용 시작 달"} defaultValue={r?.from ?? ""} />
@@ -176,25 +178,46 @@ export default async function StaffProfilePage({ params, searchParams }: { param
 
         <StaffFilesCard db={db} user={user} userId={id} licenses={lic.map((l) => l.name).filter(Boolean)} leftOn={p?.leftOn} />
 
+      </div>
+
+      {/* 역량 이력은 열이 많은 표라 두 칸 틀 밖에서 화면 폭 끝까지(대표 2026-12-23 정리정돈) */}
+      <div className="mt-4">
         <Card title="역량 평가 이력" help={{ kind: "panel", id: "staff.history" }}>
           {hist.length ? (
-            <ul className="divide-y divide-[var(--line)] text-sm">
-              {hist.map(({ c, by }) => (
-                <li key={c.id} className="py-2">
-                  <b>{skillLabel(pb, c.skill)}</b> {c.level ? `${c.level}단계 ${levelLabel(pb, c.level)}` : "없음"}{" "}
-                  {c.confirmedAt ? <Badge tone="ok">확정</Badge> : c.rejectedAt ? <Badge tone="danger">되돌림</Badge> : <Badge tone="warn">대표 확인 대기</Badge>}
-                  <span className="block text-xs text-[var(--muted)]">
-                    {c.assessedOn} · {by ?? ""} · {c.note}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            // 한 줄에 역량·단계·상태·평가일·평가자(대표 2026-12-23 "화면 정리정돈"). 긴 이력은 앞 8줄만 보이고 더보기
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-[var(--muted)]">
+                <tr className="border-b border-[var(--line)]">
+                  <th className="py-1.5 pr-3 font-medium">역량</th>
+                  <th className="py-1.5 pr-3 font-medium">단계</th>
+                  <th className="py-1.5 pr-3 font-medium">상태</th>
+                  <th className="py-1.5 pr-3 font-medium">평가일</th>
+                  <th className="py-1.5 pr-3 font-medium">평가자</th>
+                  <th className="py-1.5 font-medium">메모</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {hist.map(({ c, by }, i) => (
+                  <tr key={c.id} data-more={i >= HIST_SHOW ? "" : undefined} hidden={i >= HIST_SHOW || undefined}>
+                    <td className="py-1.5 pr-3 font-semibold whitespace-nowrap">{skillLabel(pb, c.skill)}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{c.level ? `${c.level}단계 ${levelLabel(pb, c.level)}` : "없음"}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{c.confirmedAt ? <Badge tone="ok">확정</Badge> : c.rejectedAt ? <Badge tone="danger">되돌림</Badge> : <Badge tone="warn">대표 확인 대기</Badge>}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums text-[var(--muted)]">{c.assessedOn}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap text-[var(--muted)]">{by ?? ""}</td>
+                    <td className="min-w-[8rem] py-1.5 text-[var(--muted)]">{c.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           ) : (
             <p className="text-sm text-[var(--muted)]">평가 기록이 없습니다.</p>
           )}
-          <Link href={`/staff/competency?u=${id}`} className="mt-3 inline-block text-sm font-semibold text-[var(--accent)]">
-            역량 표에서 평가하기 →
-          </Link>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            {hist.length > HIST_SHOW && <MoreRows hidden={hist.length - HIST_SHOW} unit="줄" />}
+            <Link href={`/staff/competency?u=${id}`} className="text-sm font-semibold text-[var(--accent)]">
+              역량 표에서 평가하기 →
+            </Link>
+          </div>
         </Card>
       </div>
     </>
