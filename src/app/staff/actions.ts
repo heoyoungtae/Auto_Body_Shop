@@ -2,7 +2,7 @@
 // 직원 명부·역량 표(STD-11) 화면의 서버 동작
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { assessCompetency, confirmAssessment, registerStaff, reissueTempPassword, saveProfile, smsTempPassword, type ProfileView } from "@/modules/staff/service";
+import { assessCompetency, confirmAssessment, registerStaff, reissueTempPassword, saveInsBases, saveProfile, smsTempPassword, type ProfileView } from "@/modules/staff/service";
 import { appUrl } from "@/modules/customer/service";
 import { addStaffFile, checkStaffFile, removeStaffFile, StaffFileError } from "@/modules/staff/files";
 import { can } from "@/modules/auth/permissions";
@@ -149,4 +149,27 @@ export async function staffFileAction(form: FormData) {
     redirect(errorUrl(`${back}#files`, userMessage(e)));
   }
   redirect(noticeUrl(back, msg) + "#files");
+}
+
+/** 4대보험 신고 보수(대표 2026-12-23): 줄마다 insFrom_i·insPension_i·insHealth_i, 새 줄 _new */
+export async function saveInsBasesAction(form: FormData) {
+  const user = await requireUser();
+  const s = (k: string) => String(form.get(k) ?? "").trim();
+  const id = s("userId");
+  const back = `/staff/${id}`;
+  const num = (k: string) => {
+    const d = s(k).replace(/[^\d]/g, "");
+    return d ? Number(d) : null;
+  };
+  try {
+    const rows = [...form.keys()]
+      .filter((k) => k.startsWith("insFrom_"))
+      .map((k) => k.slice(8))
+      .filter((i) => s(`insFrom_${i}`) || num(`insPension_${i}`) != null || num(`insHealth_${i}`) != null)
+      .map((i) => ({ from: s(`insFrom_${i}`).slice(0, 7), pension: num(`insPension_${i}`), health: num(`insHealth_${i}`) }));
+    await saveInsBases(await getDb(), user, id, rows);
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "4대보험 신고 보수를 저장했습니다. 급여대장 '다시 계산'부터 이 값으로 계산합니다"));
 }

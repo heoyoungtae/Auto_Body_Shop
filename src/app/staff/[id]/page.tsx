@@ -7,14 +7,15 @@ import { seoulDate } from "@/modules/platform/time";
 import { CONTRACT_KIND, tenureText } from "@/modules/staff/rules";
 import { levelLabel, skillLabel } from "@/modules/staff/people-basis";
 import { loadPeopleBasis } from "@/modules/staff/people-basis-store";
-import { canSeeRoster, competencyHistory, getProfile } from "@/modules/staff/service";
+import { canSeeRoster, competencyHistory, getProfile, insBasesOf } from "@/modules/staff/service";
+import { NumberField, TextField } from "../../_input";
 import { DOC_KINDS, DOC_STATUS, type DocKind } from "@/modules/staff/contract-rules";
 import { listDocuments } from "@/modules/staff/documents";
 import { AssistForm } from "../../_assist";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { saveProfileAction } from "../actions";
+import { saveInsBasesAction, saveProfileAction } from "../actions";
 import { ProfileFields } from "../profile-fields";
 import { TempPasswordBox } from "../temp-password";
 import { StaffFilesCard } from "../staff-files";
@@ -43,6 +44,7 @@ export default async function StaffProfilePage({ params, searchParams }: { param
   }
   const [p, hist, docs, onboard, pb] = await Promise.all([getProfile(db, user, id), competencyHistory(db, id), listDocuments(db, user, id), onboardingOf(db, id), loadPeopleBasis(db)]);
   const isOwner = pb.owner?.userId === id;
+  const insBases = full ? await insBasesOf(db, id) : [];
   const jobKey = jobByTitle(p?.job);
   const has = (k: DocKind) => docs.some((r) => r.d.kind === k && r.d.status !== "cancelled");
   const today = seoulDate();
@@ -102,6 +104,22 @@ export default async function StaffProfilePage({ params, searchParams }: { param
           )}
           {!full && <p className="mt-3 text-xs text-[var(--muted)]">틀린 곳이 있으면 회계 담당에게 고쳐 달라고 하세요. 명부는 대표·회계 담당이 적습니다.</p>}
         </Card>
+
+        {full && p && !isOwner && (
+          <Card title="4대보험 신고 보수" help={{ kind: "panel", id: "staff.insBases" }}>
+            <AssistForm id={`ins-bases-${id}`} action={saveInsBasesAction} className="space-y-2">
+              <input type="hidden" name="userId" value={id} />
+              {[...insBases.map((r, i) => ({ k: String(i), r })), { k: "new", r: null }].map(({ k, r }) => (
+                <div key={k} className="grid gap-2 sm:grid-cols-3">
+                  <TextField help="staff.insFrom" name={`insFrom_${k}`} defaultValue={r?.from ?? ""} />
+                  <NumberField help="staff.insPension" name={`insPension_${k}`} defaultValue={r?.pension ?? null} unit="원" />
+                  <NumberField help="staff.insHealth" name={`insHealth_${k}`} defaultValue={r?.health ?? null} unit="원" />
+                </div>
+              ))}
+              <SubmitButton>저장</SubmitButton>
+            </AssistForm>
+          </Card>
+        )}
 
         <Card title="계약서·서약서" help={{ kind: "panel", id: "staff.docs" }}>
           {docs.length ? (

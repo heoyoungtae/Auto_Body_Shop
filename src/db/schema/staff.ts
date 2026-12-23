@@ -17,6 +17,8 @@ import { branch, branchId, MAIN_BRANCH_ID } from "./branch";
 
 export type License = { name: string; no: string; on: string };
 
+export type InsBaseRow = { from: string; pension: number | null; health: number | null };
+
 /** 근로자 명부(근로기준법 제41조·시행령 제20조 기재 사항). 생년월일·주소는 암호화해 둔다 */
 export const staffProfile = pgTable("staff_profile", {
   userId: uuid("user_id")
@@ -45,6 +47,11 @@ export const staffProfile = pgTable("staff_profile", {
   /** 휴대폰·비상연락처(이름·관계·번호 JSON) — 암호화 */
   phoneEnc: text("phone_enc"),
   emergencyEnc: text("emergency_enc"),
+  /**
+   * 4대보험 신고 보수(대표 2026-12-23 "보수월액으로"): 공단에 신고한 국민연금 기준소득월액·건강보험 보수월액, 적용 시작 달(YYYY-MM) 이력.
+   * 있으면 임금명세서 국민연금·건강·장기요양을 이 값으로 계산(고지액과 같게), 없으면 그 달 과세 보수로
+   */
+  insBases: jsonb("ins_bases").$type<InsBaseRow[]>().notNull().default([]),
   updatedBy: uuid("updated_by").references(() => appUser.id),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()

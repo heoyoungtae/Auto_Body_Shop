@@ -263,10 +263,11 @@ export default async function PayrollRunPage({
                             <SelectField
                               help="pay.extraKind"
                               name={`extraKind${i}`}
-                              defaultValue={e ? (e.kind === "pay" && (e.tf || e.taxable === false) ? `tf:${e.tf ?? "other"}` : e.kind) : "pay"}
+                              defaultValue={e ? (e.kind === "pay" && (e.tf || e.taxable === false) ? `tf:${e.tf ?? "other"}` : e.insAdj ? "insadj" : e.kind) : "pay"}
                               options={[
                                 { value: "pay", label: "기타 지급(과세)" },
                                 { value: "deduct", label: "기타 공제" },
+                                { value: "insadj", label: "4대보험 정산분(공제)" },
                                 ...Object.entries(EXTRA_TF).map(([k, v]) => ({ value: `tf:${k}`, label: `비과세: ${v.label}` })),
                               ]}
                             />
@@ -278,6 +279,8 @@ export default async function PayrollRunPage({
                                 "성과급",
                                 "포상금",
                                 "지난달 정산",
+                                "건강보험 연말정산분",
+                                "고용보험 정산분",
                                 "가불 공제",
                                 "출산지원금",
                                 "결혼 축하금",
