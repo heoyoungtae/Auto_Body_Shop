@@ -12,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { appUser } from "./platform";
+import { appUser, createdAt, id } from "./platform";
 import { branch, branchId, MAIN_BRANCH_ID } from "./branch";
 
 export type License = { name: string; no: string; on: string };
@@ -568,4 +568,54 @@ export const dailyWork = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("daily_work_uq").on(t.workerId, t.workDate), index("daily_work_date_idx").on(t.workDate)],
+);
+
+/**
+ * 직원 Q&A(대표 2026-12-23): 직원이 앱·작업·규정을 묻고, Claude 가 앱·표준서·설정을 보고 답한다.
+ * status: waiting 답 기다림 · review 대표 확인 대기(Claude 답 초안) · owner 대표 답 필요(Claude 가 근거 없음)
+ *       · answered 답함 · closed 해결됨(질문자가 닫음)
+ * shared: 대표가 '모든 직원에게 보이기'를 켜면 다른 직원도 읽는다(자주 묻는 질문). 끄면 질문자·대표만.
+ */
+export const staffQuestion = pgTable(
+  "staff_question",
+  {
+    id: id(),
+    docNo: text("doc_no").notNull(),
+    askerId: uuid("asker_id")
+      .notNull()
+      .references(() => appUser.id),
+    /** 분야(설정 › 직원 Q&A 의 분야 목록) */
+    topic: text("topic").notNull().default("앱 사용법"),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** 어느 화면에서 막혔는지(앱 주소나 화면 이름) */
+    screen: text("screen"),
+    photos: jsonb("photos").$type<string[]>().notNull().default([]),
+    /** 급함: 1시간마다 읽기를 기다리지 않고 대표에게 알려 바로 답하게 한다 */
+    urgent: boolean("urgent").notNull().default(false),
+    /** 늘 급한 분야(앱 오류·멈춤)일 때 묻기 직전 그 직원의 앱 오류 기록(error_log)을 붙인다 */
+    errorRefs: jsonb("error_refs").$type<{ at: string; code: string; kind: string; message: string; path: string }[]>().notNull().default([]),
+    /** 이어서 묻기: 앞 질문 */
+    parentId: uuid("parent_id"),
+    status: text("status").notNull().default("waiting"),
+    /** Claude 초안(확인 뒤 등록 방식) */
+    draft: text("draft"),
+    draftBasis: text("draft_basis"),
+    draftAt: timestamp("draft_at", { withTimezone: true }),
+    /** Claude 가 대표에게 남긴 말(답하지 못한 까닭 등) */
+    claudeNote: text("claude_note"),
+    answer: text("answer"),
+    /** 답의 근거(표준서 조항·설정 위치·화면) */
+    answerBasis: text("answer_basis"),
+    /** claude · owner(대표가 직접 씀) · claude_edited(대표가 고쳐서 등록) */
+    answerSource: text("answer_source"),
+    answeredBy: uuid("answered_by").references(() => appUser.id),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    shared: boolean("shared").notNull().default(false),
+    helpful: boolean("helpful"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("staff_question_no_uq").on(t.docNo), index("staff_question_status_idx").on(t.status), index("staff_question_asker_idx").on(t.askerId)],
 );

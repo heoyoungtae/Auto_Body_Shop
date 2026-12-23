@@ -103,6 +103,13 @@ function ErrorScreen({ error, reset }: { error: Error & { digest?: string }; res
           <Link href="/" className="inline-flex min-h-10 items-center rounded-md border border-[var(--line-strong)] px-4 text-sm">
             처음 화면으로
           </Link>
+          {/* 일이 막혔으면 오류 번호와 화면을 붙여 바로 묻는다(직원 Q&A '앱 오류·멈춤'은 늘 급함, 대표 2026-12-24) */}
+          <Link
+            href={`/qna/new?topic=${encodeURIComponent("앱 오류·멈춤")}&from=${encodeURIComponent(typeof window === "undefined" ? "" : location.pathname)}${error.digest ? `&code=${encodeURIComponent(error.digest)}` : ""}`}
+            className="inline-flex min-h-10 items-center rounded-md border border-[var(--danger)] px-4 text-sm text-[var(--danger)]"
+          >
+            일이 막혔어요(급하게 묻기)
+          </Link>
         </div>
       </section>
     </main>

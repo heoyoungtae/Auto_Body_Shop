@@ -4825,6 +4825,80 @@ export const FIELD_HELP = {
       "메일·문자로 온 '계좌 바뀜' 안내만 믿지 말고, 업체 정보에 있는 대표 번호로 직접 전화해 은행·번호·예금주를 확인합니다(계좌 바꿔치기 사기 방지). 회계 담당이 넣은 계좌는 대표가 확인하고, 대표는 직접 넣은 계좌도 확인할 수 있습니다.",
     maxLength: 200,
   },
+  "qna.topic": {
+    label: "분야",
+    hint: "가장 가까운 것 하나",
+    detail: "분야 목록은 설정 › 직원 Q&A 에서 대표가 정합니다. '(대표 답)'이 붙은 분야는 Claude 가 아니라 대표가 답합니다.",
+  },
+  "qna.title": {
+    label: "궁금한 것",
+    hint: "한 줄로",
+    example: "변경 견적은 어디서 만드나요?",
+    maxLength: 80,
+  },
+  "qna.screen": {
+    label: "화면",
+    hint: "막힌 화면 이름이나 주소(모르면 비움)",
+    example: "수리 건 › 견적",
+    maxLength: 200,
+  },
+  "qna.body": {
+    label: "내용",
+    hint: "어떤 상황에서 무엇을 하려다 막혔는지",
+    example: "테크베이 차에 부품을 더 넣어야 하는데 견적 승인 뒤라 줄이 안 더해집니다",
+    maxLength: 3000,
+  },
+  "qna.urgent": {
+    label: "급함",
+    hint: "일이 멈춰 있을 때만",
+    detail: "보통 질문은 Claude 가 1시간마다 읽어 답합니다. 급함에 체크하면 대표에게 바로 알림이 가서 기다리지 않고 답하게 할 수 있습니다.",
+  },
+  "qna.answerText": {
+    label: "답",
+    hint: "질문한 직원이 읽을 답",
+    maxLength: 6000,
+  },
+  "qna.basis": {
+    label: "근거",
+    hint: "표준서 조항·설정 위치·화면",
+    example: "STD-04 4.3, 설정 › 견적 기준",
+    maxLength: 1000,
+  },
+  "qna.returnNote": {
+    label: "Claude 에게 남길 말",
+    hint: "무엇을 다시 보고 답할지",
+    example: "급여명세서 화면 기준으로 다시 답해 줘",
+    maxLength: 1000,
+  },
+  "qna.mode": {
+    label: "답 등록 방식",
+    hint: "처음에는 대표 확인 뒤 등록",
+    detail: "'대표가 확인한 뒤 등록'이면 Claude 답이 대표 확인 대기로 들어오고, 대표가 등록해야 질문한 직원에게 보입니다. '바로 등록'이면 Claude 답이 곧바로 직원에게 갑니다.",
+  },
+  "qna.topics": {
+    label: "질문 분야",
+    hint: "한 줄에 하나(20개까지)",
+    example: "앱 사용법",
+  },
+  "qna.ownerTopics": {
+    label: "대표가 답할 분야",
+    hint: "Claude 가 답하지 않고 대표에게 바로 넘김",
+  },
+  "qna.urgentTopics": {
+    label: "늘 급한 분야",
+    hint: "고르면 저절로 급함(대표 알림)",
+    detail: "앱 오류·멈춤처럼 일이 막히는 분야입니다. 직원이 이 분야를 고르면 급함이 저절로 켜져 대표에게 바로 알림이 가고, 그 화면의 최근 앱 오류 기록이 질문에 붙습니다.",
+  },
+  "qna.keyLabel": {
+    label: "열쇠 이름",
+    hint: "누가 쓸 열쇠인지",
+    example: "Claude",
+    maxLength: 40,
+  },
+  "qna.keyDays": {
+    label: "쓸 기간",
+    hint: "지나면 저절로 못 씀",
+  },
   "sg.title": {
     label: "제목",
     hint: "한 줄로",

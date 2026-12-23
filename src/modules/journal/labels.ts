@@ -46,6 +46,7 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
   mgmt_report: { noun: "월간 경영보고서", area: "회계", href: "/reports/monthly" },
   five_s_zone: { noun: "5S 구역", area: "설비·현장", href: "/five-s" },
   suggestion: { noun: "개선 제안", area: "설비·현장", href: "/suggestions" },
+  staff_question: { noun: "직원 Q&A", area: "인사", href: "/qna" },
   corr_doc: { noun: "수발신 문서", area: "품질", href: "/corr" },
   purchase_order: { noun: "발주", area: "구매·재고", href: "/purchases" },
   purchase_receipt: { noun: "입고", area: "구매·재고", href: "/purchases" },
@@ -116,6 +117,8 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
 export const SKIP_ACTIONS = new Set([
   // 업체 주문 앱: 등록함 누를 때 그쪽 상태를 읽은 기록(사람 업무 아님)
   "portal.read",
+  // 직원 Q&A: Claude 가 열쇠로 질문을 읽어 간 기록(사람 업무 아님)
+  "qna.claude_read",
   // 상품화 앱 주문 상태가 저절로 바뀐 기록·매일 연결 점검(자동 작업)
   "portal.state",
   "techbay.health",
@@ -409,6 +412,20 @@ export const ACTION_LABEL: Record<string, string> = {
   "five_s.zone": "5S 구역 고침",
   "five_s.rate": "5S 월간 평가",
   "suggestion.submit": "개선 제안 제출",
+  "qna.ask": "직원 Q&A 질문",
+  "qna.close": "직원 Q&A 해결됨",
+  "qna.share": "직원 Q&A 모든 직원에게 보이기",
+  "qna.unshare": "직원 Q&A 모든 직원에게 보이기 끔",
+  "qna.approve": "직원 Q&A Claude 답 확인·등록",
+  "qna.owner_answer": "직원 Q&A 대표 답",
+  "qna.return": "직원 Q&A Claude 에게 돌려보냄",
+  "qna.need_owner": "직원 Q&A Claude 가 대표에게 넘김",
+  "qna.claude_answer": "직원 Q&A Claude 답 등록",
+  "qna.claude_draft": "직원 Q&A Claude 답 초안",
+  "qna.settings": "직원 Q&A 설정 변경",
+  "qna.key_issue": "Claude 열쇠 발급(직원 Q&A)",
+  "qna.key_revoke": "Claude 열쇠 회수(직원 Q&A)",
+  "qna.key_auth_failed": "Claude 열쇠 발급 비밀번호 틀림",
   "corr.receive": "받은 문서 접수",
   "corr.update": "수발신 문서 고침",
   "corr.close": "받은 문서 처리 끝",

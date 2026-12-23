@@ -177,6 +177,12 @@ export const PERMS = {
     std: "STD-08 8.12",
     roles: ["plant_manager", "owner"],
   },
+  "qna.answer": {
+    area: "인사",
+    label: "직원 Q&A 모든 질문 보기, Claude 답 확인·등록, 직접 답하기",
+    std: "STD-11",
+    roles: ["owner"],
+  },
   "equip.calibrate": {
     area: "설비",
     label: "측정 장비 교정 기록",
