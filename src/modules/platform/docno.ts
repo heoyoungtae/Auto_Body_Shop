@@ -46,6 +46,7 @@ export const DOC_PREFIXES = [
   "PG",
   "TS",
   "PR",
+  "QA",
 ] as const;
 export type DocPrefix = (typeof DOC_PREFIXES)[number];
 

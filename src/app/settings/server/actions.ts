@@ -8,6 +8,7 @@ import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/mo
 import { requestReboot } from "@/modules/platform/server-reboot";
 import { requestStandbyPrepare, setStandbyDetect, setStandbyManagerSwitch, submitStandbyTunnelToken } from "@/modules/platform/server-standby";
 import { issueDevKey, revokeDevKey } from "@/modules/platform/dev-access";
+import { issueQnaKey, revokeQnaKey } from "@/modules/staff/qna";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
 import { josa } from "@/modules/platform/josa";
@@ -196,6 +197,28 @@ export async function revokeDevKeyAction(form: FormData) {
     redirect(errorUrl("/settings/server#dev", userMessage(e)));
   }
   redirect(noticeUrl("/settings/server#dev", "열쇠를 회수했습니다. 이제 그 열쇠로는 조회할 수 없습니다"));
+}
+
+// 개발자 Q&A Claude 열쇠(대표 2026-12-24 "개발자만 봐야"): 대표는 발급·회수만, 질문·답 확인은 개발자와 Claude 대화에서
+export async function issueQnaKeyAction(_prev: { token?: string; error?: string; at?: number } | null, form: FormData) {
+  const user = await requireUser(["owner"]);
+  const db = await getDb();
+  try {
+    const { token } = await issueQnaKey(db, user, { label: String(form.get("label") ?? ""), days: Number(form.get("days") ?? 0), password: String(form.get("appPassword") ?? "") });
+    return { token, at: Date.now() };
+  } catch (e) {
+    if (e instanceof UserError && /맞지 않/.test(e.message)) await noteLoginFail(db, (await requestMeta()).ip ?? null).catch(() => {});
+    return { error: userMessage(e), at: Date.now() };
+  }
+}
+export async function revokeQnaKeyAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  try {
+    await revokeQnaKey(await getDb(), user, String(form.get("id") ?? ""));
+  } catch (e) {
+    redirect(errorUrl("/settings/server#qna", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#qna", "Claude 열쇠를 회수했습니다. 이제 그 열쇠로는 개발자 Q&A 질문을 읽거나 답할 수 없습니다"));
 }
 
 // 사무실 대기 서버(대표 2026-12-21): '집 서버 준비'. 미니 PC 가 5초 안에 받아 간다(데이터베이스는 멈추지 않음)

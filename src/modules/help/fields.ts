@@ -4825,6 +4825,44 @@ export const FIELD_HELP = {
       "메일·문자로 온 '계좌 바뀜' 안내만 믿지 말고, 업체 정보에 있는 대표 번호로 직접 전화해 은행·번호·예금주를 확인합니다(계좌 바꿔치기 사기 방지). 회계 담당이 넣은 계좌는 대표가 확인하고, 대표는 직접 넣은 계좌도 확인할 수 있습니다.",
     maxLength: 200,
   },
+  "qna.topic": {
+    label: "분야",
+    hint: "가장 가까운 것 하나",
+    detail: "'앱 오류·멈춤'을 고르면 저절로 급함이 되고 방금 난 앱 오류 기록이 함께 갑니다.",
+  },
+  "qna.title": {
+    label: "궁금한 것",
+    hint: "한 줄로",
+    example: "변경 견적은 어디서 만드나요?",
+    maxLength: 80,
+  },
+  "qna.screen": {
+    label: "화면",
+    hint: "막힌 화면 이름이나 주소(모르면 비움)",
+    example: "수리 건 › 견적",
+    maxLength: 200,
+  },
+  "qna.body": {
+    label: "내용",
+    hint: "어떤 상황에서 무엇을 하려다 막혔는지",
+    example: "테크베이 차에 부품을 더 넣어야 하는데 견적 승인 뒤라 줄이 안 더해집니다",
+    maxLength: 3000,
+  },
+  "qna.urgent": {
+    label: "급함",
+    hint: "앱 때문에 일이 멈춰 있을 때만",
+    detail: "급한 질문은 개발자가 읽을 때 맨 앞에 둡니다.",
+  },
+  "qna.keyLabel": {
+    label: "열쇠 이름",
+    hint: "누가 쓸 열쇠인지",
+    example: "Claude",
+    maxLength: 40,
+  },
+  "qna.keyDays": {
+    label: "쓸 기간",
+    hint: "지나면 저절로 못 씀",
+  },
   "sg.title": {
     label: "제목",
     hint: "한 줄로",

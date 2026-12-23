@@ -67,7 +67,7 @@ const PUBLIC_BASES = [
 export const STAFF_BASES = [
   "account", "api", "approvals", "attendance", "audits", "certificates", "chemicals", "claims", "complaints", "consults", "corr", "customers",
   "environment", "equipment", "estimates", "five-s", "fixtures", "gifts", "hazards", "help", "home", "homepage", "incidents", "jobs", "journal",
-  "legal", "lists", "lock", "login", "messages", "money", "nc", "notifications", "outsource", "payroll", "portal-orders", "purchases", "qms",
+  "legal", "lists", "lock", "login", "messages", "money", "nc", "notifications", "outsource", "payroll", "portal-orders", "purchases", "qms", "qna",
   "records", "repairs", "reports", "reviews", "risks", "rules", "schedule", "settings", "staff", "std", "stock", "suggestions", "suppliers",
   "tasks", "todo", "tools", "training", "tv", "work",
 ] as const;
