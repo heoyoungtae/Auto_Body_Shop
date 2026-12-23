@@ -21,8 +21,7 @@ export async function StaffFilesCard({ db, user, userId, licenses, leftOn }: { d
   const purge = purgeOn(leftOn);
   const noCopy = licenses.filter((n) => !rows.some((r) => r.f.kind === "license" && r.f.licenseName === n));
   return (
-    <div id="files">
-      <Card title={`직원 서류함 ${rows.length}건`} help={{ kind: "panel", id: "staff.files" }} fieldsInHelp>
+    <Card id="files" title={`직원 서류함 ${rows.length}건`} help={{ kind: "panel", id: "staff.files" }} fieldsInHelp>
         {purge && (
           <p className={`mb-2 rounded-md px-3 py-2 text-sm ${purge <= today ? "bg-[var(--danger-soft)] text-[var(--danger)]" : "bg-[var(--surface-2)]"}`}>
             퇴직 {leftOn} · 보존 기한 {purge}
@@ -78,7 +77,7 @@ export async function StaffFilesCard({ db, user, userId, licenses, leftOn }: { d
             <input type="hidden" name="userId" value={userId} />
             <input type="hidden" name="op" value="add" />
             {/* 종류·이름 한 줄(대표 2026-12-23 정리정돈) */}
-            <div className="fld-flow">
+            <div className="fld-flow fld-grid">
             <ShowWhen
               field="kind"
               initial={noCopy.length ? "license" : "resume"}
@@ -87,13 +86,14 @@ export async function StaffFilesCard({ db, user, userId, licenses, leftOn }: { d
               <SelectField help="staff.fileKind" name="kind" required defaultValue={noCopy.length ? "license" : "resume"} options={Object.entries(STAFF_FILE_KINDS).map(([value, label]) => ({ value, label }))} />
             </ShowWhen>
             <TextField help="staff.fileTitle" name="title" />
+            <div className="fld-span">
+              <EvidenceFiles help="staff.files" name="staffFiles" pickLabel="+ 사진·PDF 고르기" />
             </div>
-            <EvidenceFiles help="staff.files" name="staffFiles" pickLabel="+ 사진·PDF 고르기" />
+            </div>
             <p className="text-xs text-[var(--warn)]">주민등록번호가 보이는 사본은 뒷자리를 가리고 올려 주세요.</p>
             <SubmitButton variant="secondary">올리기</SubmitButton>
           </AssistForm>
         </details>
-      </Card>
-    </div>
+    </Card>
   );
 }
