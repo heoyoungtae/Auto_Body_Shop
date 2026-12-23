@@ -105,14 +105,7 @@ export function QnaPhotos({ max }: { max: number }) {
         </p>
         {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
         <div data-drop="off" hidden>
-          <input
-            ref={holder}
-            type="file"
-            name="photos"
-            multiple
-            accept="image/*"
-            tabIndex={-1}
-          />
+          <input ref={holder} type="file" name="photos" multiple accept="image/*" tabIndex={-1} data-assist="upload" />
         </div>
       </div>
     </Shell>
