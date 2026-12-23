@@ -56,6 +56,12 @@ const TAG_CLASS: Record<string, string> = {
   부품: "border border-dashed border-black",
 };
 
+/** 작업자용 종이에는 돈 이야기(한 부위 탈부착 상한으로 줄인 금액) 메모를 싣지 않는다(대표 2026-12-23) */
+function workerNote(note: string | null | undefined) {
+  if (!note || /탈부착 상한/.test(note)) return null;
+  return note;
+}
+
 function Work({ lines, seq }: { lines: Line[]; /** 부위 번호(없으면 '기') — 작업항목 번호 ②-1(대표 2026-12-06) */ seq: number | null }) {
   return (
     <ul className="space-y-0.5 text-[17px]">
@@ -66,7 +72,7 @@ function Work({ lines, seq }: { lines: Line[]; /** 부위 번호(없으면 '기'
             <span className="shrink-0 text-[13px] font-bold">{lineNo(seq, l.subNo)}</span>
             {tag && <span className={`shrink-0 rounded px-1 text-[12px] font-bold leading-tight ${TAG_CLASS[tag]}`}>{tag}</span>}
             <span>{text}</span>
-            {l.note && <span className="text-[12px] text-neutral-600">({l.note})</span>}
+            {workerNote(l.note) && <span className="text-[12px] text-neutral-600">({workerNote(l.note)})</span>}
           </li>
         );
       })}
