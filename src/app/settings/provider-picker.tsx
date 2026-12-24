@@ -48,7 +48,10 @@ export function ProviderPicker({
                   label={f.label}
                   name={`f.${p.id}.${f.key}`}
                   type={f.secret ? "password" : "text"}
-                  autoComplete="off"
+                  // 브라우저 비밀번호 관리자가 앱 로그인 아이디·비밀번호를 채우지 않게(대표 12-24: 들어오기만 했는데 '회원 ID → 로그인 아이디')
+                  autoComplete={f.secret ? "new-password" : "off"}
+                  data-1p-ignore
+                  data-lpignore="true"
                   spellCheck={false}
                   defaultValue={f.value}
                   required={p.id === sel && !(f.secret && f.saved)}

@@ -250,12 +250,30 @@ function fieldLabel(form: HTMLFormElement, name: string): string {
 }
 
 /** 처음 값과 달라진 칸(이름·새 값). 같은 이름 칸 여럿은 한 번만 */
+/** 브라우저 자동 채우기(아이디·비밀번호 저장 등)가 넣은 칸: 사람이 고친 것이 아니므로 '저장하지 않은 내용'으로 셈하지 않는다 */
+function autofilled(form: HTMLFormElement, name: string): boolean {
+  const els = Array.from(form.elements).filter((el): el is HTMLInputElement => el instanceof HTMLInputElement && el.name === name);
+  if (!els.length) return false;
+  return els.every((el) => {
+    try {
+      return el.matches(":autofill");
+    } catch {
+      try {
+        return el.matches(":-webkit-autofill");
+      } catch {
+        return false;
+      }
+    }
+  });
+}
+
 function changedFields(form: HTMLFormElement, base: Snapshot): DirtyField[] {
   const now = snapshot(form);
   const names = new Set([...Object.keys(now), ...Object.keys(base)]);
   const out: DirtyField[] = [];
   for (const n of names) {
     if (JSON.stringify(now[n] ?? []) === JSON.stringify(base[n] ?? [])) continue;
+    if (autofilled(form, n)) continue;
     const v = (now[n] ?? []).filter(Boolean).join(", ");
     out.push({ label: fieldLabel(form, n), value: v.length > 24 ? v.slice(0, 24) + "…" : v || "(지움)" });
   }
@@ -381,7 +399,7 @@ function AssistFormInner({ id, draft = false, guard = true, bar = true, fresh, d
     };
     const onUnload = (e: BeforeUnloadEvent) => {
       if (!guard || submitting.current || !initial.current || leaveReleased()) return;
-      if (!same(snapshot(form), initial.current)) {
+      if (changedFields(form, initial.current).length) {
         e.preventDefault();
         e.returnValue = "";
       }
