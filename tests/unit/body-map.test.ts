@@ -79,7 +79,8 @@ describe("차형", () => {
   it("차종 이름으로 짐작하고, 고른 것이 먼저, 모르면 세단", () => {
     expect(bodyGuess("싼타페")).toBe("suv");
     expect(bodyGuess("더 뉴 포터 II")).toBe("truck");
-    expect(bodyGuess("카니발")).toBe("van");
+    expect(bodyGuess("카니발")).toBe("minivan");
+    expect(bodyGuess("그랜드 스타렉스")).toBe("van");
     expect(bodyGuess("i30")).toBe("hatch");
     expect(bodyGuess("아이오닉 5")).toBe("suv");
     expect(bodyGuess("아반떼")).toBeNull();
@@ -249,6 +250,24 @@ describe("지프 차형(대표 2026-12-19)", () => {
     const w = normBodyWords({ suv: ["싼타페", "랭글러"] });
     expect(w.suv).toEqual(["싼타페"]);
     expect(bodyGuess("랭글러", w)).toBe("jeep");
+  });
+});
+
+describe("미니밴(카니발) 차형(대표 2026-12-24)", () => {
+  it("승합과 같은 부위(앞도어·슬라이딩 도어=뒷도어·A~D필러·뒷문·뒷유리)를 가져 예전 승합 그림 기록도 읽힌다", () => {
+    const ids = partsOf("minivan").map((p) => p.id);
+    expect([...ids].sort()).toEqual(partsOf("van").map((p) => p.id).sort());
+  });
+  it("카니발·스타리아·시에나는 미니밴, 스타렉스·쏠라티는 승합", () => {
+    expect(bodyOf({ maker: "기아", model: "더 뉴 카니발" })).toBe("minivan");
+    expect(bodyOf({ maker: "현대", model: "스타리아" })).toBe("minivan");
+    expect(bodyOf({ maker: "토요타", model: "시에나" })).toBe("minivan");
+    expect(bodyOf({ maker: "현대", model: "그랜드 스타렉스" })).toBe("van");
+    expect(bodyOf({ maker: "현대", model: "쏠라티" })).toBe("van");
+    // 미니밴 차형 전에 저장한 낱말: 승합의 '카니발'은 빠지고 미니밴 낱말로 본다
+    const w = normBodyWords({ van: ["스타렉스", "카니발"] });
+    expect(w.van).toEqual(["스타렉스"]);
+    expect(bodyGuess("카니발", w)).toBe("minivan");
   });
 });
 

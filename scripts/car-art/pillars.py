@@ -32,6 +32,8 @@ ART['coupe'] = load_ts('car-art-coupe.ts', 'ArtView } = {')
 ART['hatch3'] = load_ts('car-art-hatch3.ts', 'ArtBody = {')
 # 지프(2026-12-19): 네 면 모두 원본에서 만든 그림, SUV 처럼 A·B·C·D
 ART['jeep'] = load_ts('car-art-jeep.ts', 'ArtBody = {')
+# 미니밴(카니발, 2026-12-24): 대표가 올린 선화, 승합처럼 A·B·C·D(B=앞도어 뒤, C=슬라이딩 도어 뒤)
+ART['minivan'] = load_ts('car-art-minivan.ts', 'ArtBody = {')
 # 엑센트(2026-12-24): 대표가 올린 현대 엑센트 도면. 해치백은 A·B·C·D, 세단은 A·B·C
 ART['accent'] = load_ts('car-art-accent.ts', 'ArtBody = {')
 ART['accent_sedan'] = load_ts('car-art-accent-sedan.ts', 'ArtBody = {')
@@ -194,7 +196,7 @@ for body, zones in Z.items():
     # 예전 상자는 지붕까지 잡아 '앞 위' 칸이 C필러·뒷유리 옆에 놓였다. 판금 면 위에 3×3 칸이 오게 한다.
     # 세단은 C필러 뒤 벨트 위가 뒷유리라 그 부분을 쿼터 모양에서도 뺀다(해치백·SUV·승합은 뒤측면 유리 둘레라 그대로).
     rear = [Polygon(zones['c']).buffer(0)] if 'c' in zones else []
-    belt = round(max(g.bounds[3] for g in rear), 1) if rear and body in ('sedan', 'hatch', 'suv', 'van', 'coupe', 'hatch3', 'jeep', 'accent', 'accent_sedan') else None
+    belt = round(max(g.bounds[3] for g in rear), 1) if rear and body in ('sedan', 'hatch', 'suv', 'van', 'coupe', 'hatch3', 'jeep', 'minivan', 'accent', 'accent_sedan') else None
     glass = box(Polygon(zones['c']).bounds[0], -10, 480, belt) if belt and body in ('sedan', 'accent_sedan') else None
     door_belt = round(Polygon(zones['a' if body == 'truck' else 'b']).bounds[3], 1)
     W = wheels_of(side)
@@ -241,5 +243,5 @@ import type { Shape } from "./body-map";
 export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]>; /** 번호 자리를 옮긴 칸(면 → 부위 → 칸 번호 → [x,y]) */ anchor: Record<"side" | "front" | "top" | "rear", Record<string, Record<string, [number, number]>>> };
 
 '''
-open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup" | "coupe" | "hatch3" | "jeep" | "accent" | "accent_sedan", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')
+open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup" | "coupe" | "hatch3" | "jeep" | "minivan" | "accent" | "accent_sedan", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')
 print('ok', TS, {b: (len(v['shapes']), sorted(v['cut'])) for b, v in res.items()})
