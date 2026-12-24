@@ -184,12 +184,12 @@ describe("번호 올릴 면(shownView)", () => {
 });
 
 describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 부위)", () => {
-  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단·쿠페만·트렁크 플로어는 화물·픽업에 없다", () => {
+  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단(엑센트 세단)·쿠페만·트렁크 플로어는 화물·픽업에 없다", () => {
     for (const b of Object.keys(BODY_TYPES) as BodyType[]) {
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -249,6 +249,30 @@ describe("지프 차형(대표 2026-12-19)", () => {
     const w = normBodyWords({ suv: ["싼타페", "랭글러"] });
     expect(w.suv).toEqual(["싼타페"]);
     expect(bodyGuess("랭글러", w)).toBe("jeep");
+  });
+});
+
+describe("엑센트 차형(대표 2026-12-24)", () => {
+  it("해치백(엑센트)은 해치백, 세단(엑센트)은 세단과 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    expect(partsOf("accent").map((p) => p.id).sort()).toEqual(partsOf("hatch").map((p) => p.id).sort());
+    expect(partsOf("accent_sedan").map((p) => p.id).sort()).toEqual(partsOf("sedan").map((p) => p.id).sort());
+    // 면마다 해치백·세단 그림에 있는 부위를 모두 가진다(같은 면에 찍은 기록이 그대로 보임)
+    for (const [mine, base] of [["accent", "hatch"], ["accent_sedan", "sedan"]] as [BodyType, BodyType][])
+      for (const v of viewDefsOf(base)) {
+        const has = new Set(viewDefsOf(mine).find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+        for (const sh of v.shapes) expect(has.has(sh.part), `${mine} ${v.view} ${sh.part}`).toBe(true);
+      }
+  });
+  it("엑센트는 세단(엑센트), 위트·5도어·해치백 이름이면 해치백(엑센트)", () => {
+    expect(bodyOf({ maker: "현대", model: "엑센트" })).toBe("accent_sedan");
+    expect(bodyOf({ maker: "현대", model: "엑센트 위트" })).toBe("accent");
+    expect(bodyOf({ maker: "현대", model: "엑센트 5도어 해치백" })).toBe("accent");
+    expect(bodyOf({ maker: "현대", model: "i30" })).toBe("hatch");
+    // 차종 표 줄은 세단(엑센트)이어도 이름이 해치백이면 해치백(엑센트), 직접 고른 차형은 그대로
+    expect(bodyOf({ model: "엑센트 위트", modelBody: "accent_sedan" })).toBe("accent");
+    expect(bodyOf({ model: "엑센트", modelBody: "accent_sedan" })).toBe("accent_sedan");
+    expect(bodyOf({ model: "엑센트 위트", modelBody: "sedan" })).toBe("sedan");
+    expect(bodyOf({ model: "엑센트 위트", modelBody: "accent_sedan", bodyType: "sedan" })).toBe("sedan");
   });
 });
 
