@@ -18,11 +18,14 @@ accent.py 와 같은 방식. 옆모습은 앞이 왼쪽, 위 모습도 앞이 �
 """
 import sys, json, subprocess, re, os
 import numpy as np
+import cv2
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
 from shapely.geometry import Polygon, box as rect, Point
 from shapely.ops import unary_union
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import smooth_lines  # noqa: E402
 
 BP = os.path.dirname(os.path.abspath(__file__))
 MODE, OUT, TS = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -136,7 +139,42 @@ def load(view):
     # 유리(밝은 띠)·후미등(빨강) 자리: 차 색 칠하기에서 빼는 곳(glass-lamp.json 에 넣는다)
     glass = ndi.binary_opening((band == 3) & car, iterations=2)[sl2]
     tail = ndi.binary_opening(redm & car, iterations=1)[sl2]
-    return Image.fromarray(a).crop(bb), car[sl2], glass, tail
+    # 매끈한 선(smooth_lines.py, 엑센트와 같은 방법): 능선 필터로 찾은 가는 선 + 칠한 면 경계 + 차 둘레 → 줄로 바꿔 다듬어 다시 그림.
+    # 구역·실루엣·유리 자리는 위 그림(같은 테두리 bb)으로 만들어 부위 경계 값이 바뀌지 않는다
+    # 휠 살(회색 무늬)은 크게 흐린 밝기로 띠 두 단계만 봐 벌집 모양 선이 생기지 않게
+    band2 = np.where(redm, 5, np.digitize(ndi.median_filter(blur, 11), CFG['bands'][::2]))
+    band2 = np.where(fill, band2, 9)
+    edge2 = np.zeros_like(fill)
+    for dy, dx in ((0, 1), (1, 0)):
+        diff = band2[dy:, dx:] != band2[:band2.shape[0] - dy, :band2.shape[1] - dx]
+        edge2[dy:, dx:] |= diff
+        edge2[:band2.shape[0] - dy, :band2.shape[1] - dx] |= diff
+    edge2 &= fill
+    rim = car & ~ndi.binary_erosion(car, iterations=1)
+    up = lambda m: cv2.resize(m.astype(np.uint8), (m.shape[1] * K, m.shape[0] * K), interpolation=cv2.INTER_NEAREST).astype(bool)
+    near = up(ndi.binary_dilation(line | car, iterations=2) & ndi.binary_dilation(car, iterations=3))
+    # 원본은 작은 그림을 늘린 JPEG 라 네모 무늬가 능선으로 잡힌다: 먼저 흐리고, 문턱을 높이고, 짧은 조각은 버린다
+    rid = smooth_lines.ridge(ndi.gaussian_filter(orig.astype(np.float32), 1.2), K, body & car, lo=0.15, hi=0.35)
+    lab, n = ndi.label(rid, structure=np.ones((3, 3)))
+    if n:
+        ext = ndi.find_objects(lab)
+        rid = np.isin(lab, [i + 1 for i, e in enumerate(ext) if max(e[0].stop - e[0].start, e[1].stop - e[1].start) >= 15 * K])
+    # 넓게 잡힌 덩어리(어두운 면·휠 무늬가 능선으로 잡힌 곳)는 빼고 가는 선만: 뼈대가 벌집 모양이 되지 않게
+    thick = cv2.morphologyEx(rid.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7 * K + 1, 7 * K + 1))).astype(bool)
+    rid &= ~cv2.dilate(thick.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=K).astype(bool)
+    # 휠·타이어 안(진한 띠 0)은 능선을 쓰지 않는다
+    dark = ndi.binary_opening(band == 0, iterations=3)
+    rid &= ~up(ndi.binary_dilation(dark, iterations=2))
+    # 차 둘레는 칠한 면 경계(rim) 한 줄로만: 둘레 가까이 잡힌 능선은 빼 두 줄이 되지 않게
+    nearrim = ndi.binary_dilation(rim, iterations=6)
+    rid &= ~up(nearrim)
+    edge2 &= ~nearrim
+    hi = (rid | smooth_lines.ridge_edges(edge2 | rim, K)) & near
+    if os.environ.get('DBG'):
+        dbg = np.full(hi.shape + (3,), 255, np.uint8); dbg[rid] = (255, 0, 0); dbg[smooth_lines.ridge_edges(edge2, K)] = (0, 160, 0); dbg[smooth_lines.ridge_edges(rim, K)] = (0, 0, 255)
+        Image.fromarray(dbg).save(f'/tmp/sf/dbg-{view}.png')
+    hsl = (slice(bb[1] * K, bb[3] * K), slice(bb[0] * K, bb[2] * K))
+    return Image.fromarray(a).crop(bb), car[sl2], glass, tail, hi[hsl]
 
 
 def silhouette(im, thr):
@@ -149,6 +187,12 @@ def silhouette(im, thr):
         sizes = ndi.sum(filled, lab, range(1, n + 1))
         filled = np.isin(lab, [i + 1 for i, s in enumerate(sizes) if s > sizes.max() * 0.01])
     return filled[4:-4, 4:-4]
+
+
+def trace_hi(hi, out, k):
+    """smooth_lines.clean 이 K배로 다시 그린 선(uint8) → potrace"""
+    w, h = hi.shape[1] // k, hi.shape[0] // k
+    trace_svg(Image.fromarray(hi), out, 128, 1)
 
 
 def trace_svg(im, out, thr, k):
@@ -223,7 +267,18 @@ for v, im in ims.items():
     W, Hh = w * sc, h * sc
     x = (fw - W) / 2
     y = (fh - Hh) / 2 if v == 'top' else GROUND - Hh
-    trace_svg(im, f'{OUT}/{NAME}-{v}', THR, K)
+    # 선 굵기는 화면에서 옆모습과 같게(원본 배율이 면마다 달라서)
+    hi = smooth_lines.clean(LOADED[v][4], K, close=2.0, hole=80, width=1.1 * s / sc)
+    if v == 'side':
+        # 휠 살 무늬는 흐린 원본에서 벌집처럼 잡힌다: 바퀴 안은 지우고 휠 테(0.66R)·가운데(0.12R)를 원으로 그린다
+        lw = max(1, int(round(1.1 * K)))
+        for cx, cy, r in json.load(open(os.path.join(BP, f'{NAME}-zones.json')))['side']['wheels']:
+            c = (int(round((cx - x) / sc * K * 16)), int(round((cy - y) / sc * K * 16)))
+            R = r / sc * K
+            cv2.circle(hi, c, int(R * 0.93 * 16), 255, -1, cv2.LINE_AA, shift=4)
+            for f in (1.0, 0.66, 0.12):
+                cv2.circle(hi, c, int(R * f * 16), 0, lw, cv2.LINE_AA, shift=4)
+    trace_hi(hi, f'{OUT}/{NAME}-{v}', K)
     im.save(f'{OUT}/{NAME}-{v}.png')
     L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(LOADED[v][1], sc, x, y), 'px': [w, h], 'sc': sc}
 print('scale', round(s, 3), round(se, 3), {v: (L[v]['x'], L[v]['y'], L[v]['w'], L[v]['h']) for v in L})
@@ -410,7 +465,7 @@ def _pbm(m):
 
 GL = {}
 for v in ('side', 'front', 'rear'):
-    _, car, glass, tail = LOADED[v]
+    _, car, glass, tail, _hi = LOADED[v]
     g = L[v]
     e = {}
     if v == 'side':

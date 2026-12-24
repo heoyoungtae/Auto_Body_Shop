@@ -185,12 +185,12 @@ describe("번호 올릴 면(shownView)", () => {
 });
 
 describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 부위)", () => {
-  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단(엑센트 세단)·쿠페만·트렁크 플로어는 화물·픽업에 없다", () => {
+  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단(엑센트 세단·그랜저)·쿠페만·트렁크 플로어는 화물·픽업에 없다", () => {
     for (const b of Object.keys(BODY_TYPES) as BodyType[]) {
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -325,6 +325,32 @@ describe("엑센트 차형(대표 2026-12-24)", () => {
     expect(bodyOf({ model: "엑센트", modelBody: "accent_sedan" })).toBe("accent_sedan");
     expect(bodyOf({ model: "엑센트 위트", modelBody: "sedan" })).toBe("sedan");
     expect(bodyOf({ model: "엑센트 위트", modelBody: "accent_sedan", bodyType: "sedan" })).toBe("sedan");
+  });
+});
+
+describe("그랜저 차형(대표 2026-12-25)", () => {
+  it("그랜저(GN7)·그랜저 HG는 세단과 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    for (const mine of ["grandeur", "grandeur_hg"] as BodyType[]) {
+      expect(partsOf(mine).map((p) => p.id).sort()).toEqual(partsOf("sedan").map((p) => p.id).sort());
+      for (const v of viewDefsOf("sedan")) {
+        const has = new Set(viewDefsOf(mine).find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+        for (const sh of v.shapes) expect(has.has(sh.part), `${mine} ${v.view} ${sh.part}`).toBe(true);
+      }
+    }
+  });
+  it("그랜저는 세단(그랜저), HG·IG·아제라·더 뉴 그랜저는 세단(그랜저 HG)", () => {
+    expect(bodyOf({ maker: "현대", model: "그랜저" })).toBe("grandeur");
+    expect(bodyOf({ maker: "현대", model: "디 올 뉴 그랜저" })).toBe("grandeur");
+    expect(bodyOf({ maker: "현대", model: "그랜져 하이브리드" })).toBe("grandeur");
+    expect(bodyOf({ maker: "현대", model: "그랜저 HG" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "그랜저IG" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 그랜저" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "아제라" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "그랜드 스타렉스" })).toBe("van");
+    // 차종 표 줄은 그랜저여도 이름이 HG면 HG 그림, 직접 고른 차형은 그대로
+    expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur" })).toBe("grandeur_hg");
+    expect(bodyOf({ model: "그랜저", modelBody: "grandeur" })).toBe("grandeur");
+    expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur", bodyType: "sedan" })).toBe("sedan");
   });
 });
 
