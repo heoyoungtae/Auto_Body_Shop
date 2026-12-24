@@ -185,6 +185,8 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   if (d && !("hatch3" in d) && w.hatch.includes("미니")) w.hatch = w.hatch.filter((x) => x !== "미니");
   // 지프 차형이 생기기 전(2026-12-19)에 저장한 낱말: SUV 의 '랭글러'는 지프로 옮긴다(지프를 먼저 보므로 남겨도 지프지만 설정 화면에서 헷갈리지 않게)
   if (d && !("jeep" in d) && w.suv.includes("랭글러")) w.suv = w.suv.filter((x) => x !== "랭글러");
+  // 미니밴 차형이 생기기 전(2026-12-24)에 저장한 낱말: 승합의 미니밴 낱말(카니발 등)은 미니밴으로 옮긴다(미니밴을 먼저 보므로 설정 화면에서 헷갈리지 않게)
+  if (d && !("minivan" in d)) w.van = w.van.filter((x) => !DEFAULT_BODY_WORDS.minivan.includes(x));
   return w;
 };
 /** 줄 이름(띄어쓰기 뺀 것)에 그 구분의 낱말이 들었는가 */

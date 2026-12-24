@@ -8,6 +8,7 @@
   - 픽업트럭: chevrolet-colorado-zr2-2019 — `pickup.py` 로 따로 만듭니다(아래)
   - 3도어 해치백: mini-cooper-s-2007-2008 — `hatch3.py` 로 따로 만듭니다(아래)
   - 지프(각진 SUV): jeep-wrangler-unlimited-2019(옆)·jeep-wrangler-2018(위·앞·뒤) — `jeep.py` 로 따로 만듭니다(아래)
+  - 미니밴(카니발): 대표가 올린 기아 카니발 선화 — `minivan.py` 로 따로 만듭니다(아래)
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
 ```
@@ -114,4 +115,17 @@ python3 -I jeep.py OUT ../../src/modules/repair/car-art-jeep.ts
 cp OUT/jeep-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts   # 유리·등·타이어(스페어 포함) 자리
+```
+
+## 미니밴(카니발)
+
+원본: kia-carnival.png — 대표가 올린 기아 카니발(KA4) 선화 한 장(위·앞·뒤·양옆, 2026-12-24). 저장소에는 넣지 않습니다.
+색 그림(유리 회색·램프 빨강·타이어 회색)이라 밝기로 선만 뽑고, 넓게 칠한 곳은 둘레와 진하기가 바뀌는 경계만 선으로 남깁니다.
+부위는 승합(van)과 같고(예전 승합 그림 기록 호환), 2열 슬라이딩 도어 = 뒷도어, 맨 뒤 세로 뒷문 = 트렁크·테일게이트. 경계는 `minivan-zones.json`.
+
+```
+python3 -I minivan.py OUT ../../src/modules/repair/car-art-minivan.ts
+cp OUT/minivan-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
