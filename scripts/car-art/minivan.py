@@ -318,7 +318,7 @@ for v, fn in (('side', side_shapes), ('top', top_shapes), ('front', front_shapes
     V[v] = {'img': f'/car/minivan-{v}.svg', 'x': g['x'], 'y': g['y'], 'w': g['w'], 'h': g['h'], 'sil': g['sil'], 'shapes': fn(P[v], sil_poly(g['sil']))}
 
 head = '''// 자동 생성 파일(scripts/car-art/minivan.py) — 직접 고치지 말 것.
-// 미니밴(카니발) 그림: 대표가 올린 기아 카니발(KA4) 선화(2026-12-24)를 선화로 바꾼 것.
+// 미니밴(카니발) 그림: 기아 카니발(KA4) 그림을 선화로 바꾼 것(출처는 화면에 적지 않음, 대표 2026-12-25).
 // 면 좌표와 "s_" 규칙은 car-art-data.ts 와 같다. 승합(van)·SUV 와 같은 부위 id(2열 슬라이딩 도어 = 뒷도어).
 import type { ArtBody } from "./car-art-data";
 

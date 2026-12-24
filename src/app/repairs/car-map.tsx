@@ -434,23 +434,20 @@ export function CarMap({
           });
         })()}
       </svg>
-      <p className="mt-0.5 text-right text-[10px] leading-tight text-[var(--muted)]">
-        {body === "minivan" ? (
-          <>도면 공업사 제공(기아 카니발) · 선화로 바꿈</>
-        ) : (
-          <>
-            도면{" "}
-            <a href="https://getoutlines.com" target="_blank" rel="noopener noreferrer" className="underline">
-              GetOutlines
-            </a>{" "}
-            ·{" "}
-            <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener noreferrer" className="underline">
-              CC BY 4.0
-            </a>{" "}
-            · 선화로 바꿈·엠블럼 지움
-          </>
-        )}
-      </p>
+      {/* 미니밴(카니발) 그림은 출처 글을 적지 않는다(대표 2026-12-25 "도면 출처 뺄 것") */}
+      {body !== "minivan" && (
+        <p className="mt-0.5 text-right text-[10px] leading-tight text-[var(--muted)]">
+          도면{" "}
+          <a href="https://getoutlines.com" target="_blank" rel="noopener noreferrer" className="underline">
+            GetOutlines
+          </a>{" "}
+          ·{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener noreferrer" className="underline">
+            CC BY 4.0
+          </a>{" "}
+          · 선화로 바꿈·엠블럼 지움
+        </p>
+      )}
     </div>
   );
 }
