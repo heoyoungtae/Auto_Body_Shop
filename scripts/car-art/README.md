@@ -11,6 +11,7 @@
   - 미니밴(카니발): 대표가 올린 기아 카니발 선화 — `minivan.py` 로 따로 만듭니다(아래)
   - 엑센트(해치백·세단): 대표가 올린 현대 엑센트 도면 — `accent.py` 로 따로 만듭니다(아래)
   - 그랜저(GN7·HG): 대표가 올린 현대 그랜저 도면 — `grandeur.py` 로 따로 만듭니다(아래)
+  - 아반떼(CN7·CN7 부분변경): 대표가 올린 현대 아반떼 도면 — `avante.py` 로 따로 만듭니다(아래). 아반떼 AD 도면은 위 세단(hyundai-elantra-2017)과 같아 따로 만들지 않습니다
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
 ```
@@ -154,6 +155,21 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 python3 -I grandeur.py gn OUT ../../src/modules/repair/car-art-grandeur.ts
 python3 -I grandeur.py hg OUT ../../src/modules/repair/car-art-grandeur-hg.ts
 cp OUT/grandeur-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
+```
+
+## 아반떼(CN7·CN7 부분변경)
+
+원본: hyundai-avante-cn7.png(2021, 빨간 차), hyundai-avante-cn7fl.png(2024 부분변경, 회색 차) — 대표가 올린 현대 아반떼 도면(2026-12-25). 저장소에는 넣지 않습니다.
+선은 그랜저와 같은 방법(2배로 키워 두 문턱, 끊긴 끝 잇기, 차 둘레 한 줄, 선을 따라 부드럽게 다시 그림 `smooth_draw`)으로 뽑고, 바퀴는 원과 바큇살로 새로 그립니다.
+빨간 차는 밝기 대비가 약해 빨강 채널로 선을 찾습니다. 부위는 세단(sedan)과 같고, 경계는 `avante-cn7-zones.json`·`avante-cn7fl-zones.json`, 필러(A·B·C)는 `pillar-zones.json` 의 avante_cn7·avante_cn7fl.
+유리·전조등·후미등·바퀴 자리는 스크립트가 OUT/avante-*-glass-lamp.json 으로 내고, 그 값을 glass-lamp.json 에 넣습니다.
+
+```
+python3 -I avante.py cn7 OUT ../../src/modules/repair/car-art-avante-cn7.ts
+python3 -I avante.py cn7fl OUT ../../src/modules/repair/car-art-avante-cn7fl.ts
+cp OUT/avante-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
