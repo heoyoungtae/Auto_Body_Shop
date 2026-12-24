@@ -65,7 +65,7 @@ const PUBLIC_BASES = [
  * 새 직원 화면 폴더를 만들면 여기에 더한다(tests/unit/site-routes.test.ts 가 폴더와 맞는지 본다).
  */
 export const STAFF_BASES = [
-  "account", "api", "approvals", "attendance", "audits", "certificates", "chemicals", "claims", "complaints", "consults", "corr", "customers",
+  "account", "api", "approvals", "attendance", "audits", "certificates", "chemicals", "claims", "complaints", "consults", "corr", "customers", "dev-mail",
   "environment", "equipment", "estimates", "five-s", "fixtures", "gifts", "hazards", "help", "home", "homepage", "incidents", "jobs", "journal",
   "legal", "lists", "lock", "login", "messages", "money", "nc", "notifications", "outsource", "payroll", "portal-orders", "purchases", "qms", "qna",
   "records", "repairs", "reports", "reviews", "risks", "rules", "schedule", "settings", "staff", "std", "stock", "suggestions", "suppliers",

@@ -1212,6 +1212,13 @@
       "when": 1796821020000,
       "tag": "0172_dev_mail_track",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1796821080000,
+      "tag": "0173_dev_mail_link_track",
+      "breakpoints": true
     }
   ]
 }

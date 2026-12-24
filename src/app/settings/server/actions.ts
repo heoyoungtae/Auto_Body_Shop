@@ -7,8 +7,7 @@ import { allowIp, blockIpManually, disallowIp, noteLoginFail, setGeoBlock, unblo
 import { cancelVault, confirmRecovery, requestVault, revealRecovery } from "@/modules/platform/server-vault";
 import { requestReboot } from "@/modules/platform/server-reboot";
 import { requestStandbyPrepare, setStandbyDetect, setStandbyManagerSwitch, submitStandbyTunnelToken } from "@/modules/platform/server-standby";
-import { clearDevMail, devMailLogin, issueDevKey, noteDevMail, revokeDevKey, saveDevMail } from "@/modules/platform/dev-access";
-import { sendMail } from "@/modules/platform/smtp";
+import { issueDevKey, revokeDevKey } from "@/modules/platform/dev-access";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requestMeta, requireUser, userMessage } from "../../_lib/session";
 import { josa } from "@/modules/platform/josa";
@@ -197,41 +196,6 @@ export async function revokeDevKeyAction(form: FormData) {
     redirect(errorUrl("/settings/server#dev", userMessage(e)));
   }
   redirect(noticeUrl("/settings/server#dev", "열쇠를 회수했습니다. 이제 그 열쇠로는 조회할 수 없습니다"));
-}
-
-// 개발자 메일(개발자 2026-12-24): 새 질문을 개발자 메일로
-export async function saveDevMailAction(form: FormData) {
-  const user = await requireUser(["owner"]);
-  try {
-    await saveDevMail(await getDb(), user, { from: String(form.get("from") ?? ""), to: String(form.get("to") ?? ""), pass: String(form.get("pass") ?? "") });
-  } catch (e) {
-    redirect(errorUrl("/settings/server#dev", userMessage(e)));
-  }
-  redirect(noticeUrl("/settings/server#dev", "메일 설정을 저장했습니다. '시험 메일 보내기'로 확인해 보세요"));
-}
-export async function clearDevMailAction() {
-  const user = await requireUser(["owner"]);
-  try {
-    await clearDevMail(await getDb(), user);
-  } catch (e) {
-    redirect(errorUrl("/settings/server#dev", userMessage(e)));
-  }
-  redirect(noticeUrl("/settings/server#dev", "개발자 메일을 껐습니다. 새 질문은 메일로 가지 않습니다"));
-}
-export async function testDevMailAction() {
-  await requireUser(["owner"]);
-  const db = await getDb();
-  const cfg = await devMailLogin(db);
-  if (!cfg) redirect(errorUrl("/settings/server#dev", "메일 설정을 먼저 저장해 주세요"));
-  try {
-    await sendMail(cfg.login, { from: cfg.from, fromName: "개발자 Q&A", to: [cfg.to], subject: "[시험] 개발자 Q&A 메일 시험", text: "앱에서 보낸 시험 메일입니다. 이 메일이 보이면 새 질문도 이 주소로 옵니다." });
-    await noteDevMail(db, true, null);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    await noteDevMail(db, false, msg);
-    redirect(errorUrl("/settings/server#dev", `시험 메일을 못 보냈습니다: ${msg}`));
-  }
-  redirect(noticeUrl("/settings/server#dev", `시험 메일을 보냈습니다(받는 주소 ${cfg.to}). 받은편지함, 없으면 스팸함을 확인하세요`));
 }
 
 // 사무실 대기 서버(대표 2026-12-21): '집 서버 준비'. 미니 PC 가 5초 안에 받아 간다(데이터베이스는 멈추지 않음)

@@ -1159,6 +1159,13 @@ export const PAGE_HELP = {
     terms: ["입고 한도"],
     refs: ["사내 표준서 STD-01"],
   },
+  "public.devMail": {
+    title: "개발자 메일 앱 비밀번호 넣기(개발자용)",
+    purpose: "개발자 Q&A 새 질문을 개발자 메일로 받으려고, 보내는 Gmail 의 앱 비밀번호를 넣는 화면입니다. 개발자가 받은 한 번만 쓰는 링크로만 열립니다.",
+    who: "개발자",
+    steps: ["보내는 Gmail 계정에서 만든 앱 비밀번호 16자리를 넣습니다.", "'시험 메일 보내고 저장'을 누릅니다. 시험 메일이 가면 저장되고 링크는 닫힙니다.", "받은편지함(없으면 스팸함)에 시험 메일이 왔는지 봅니다."],
+    tips: ["링크는 30분 동안, 저장할 때까지 한 번만 씁니다. 지나면 새 링크를 받습니다.", "시험 메일이 안 가면 저장하지 않고 까닭을 보여 줍니다. 앱 비밀번호를 고쳐 다시 넣으면 됩니다."],
+  },
   "public.confirm": {
     title: "거래명세서·청구서 확인(업체용)",
     purpose: "공업사가 문자·알림톡·카카오톡으로 보낸 링크입니다. 보낸 거래명세서(또는 청구서)를 보고 맞으면 '확인', 다르면 '이의 있음'을 누릅니다.",
@@ -4679,6 +4686,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/customers/[id]": "customers.detail",
   "/consent/[token]": "public.consent",
   "/confirm/[token]": "public.confirm",
+  "/dev-mail/[token]": "public.devMail",
   "/complaints": "complaints",
   "/complaints/new": "complaints.new",
   "/complaints/[id]": "complaints.detail",
