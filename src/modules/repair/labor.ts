@@ -89,6 +89,7 @@ const BASE: LaborDef[] = [
   price("PNT-frame", "도장(기타 부위)", "골격(방청·실러 포함, 1곳)", 80_000),
   price("PNT-spoiler", "도장(기타 부위)", "스포일러", 120_000),
   price("PNT-molding", "도장(기타 부위)", "몰딩·가니시(1개)", 60_000),
+  price("PNT-innercatch", "도장(기타 부위)", "내캐치(실내 문 손잡이, 1개)", 50_000, "차 안에서 문 여는 손잡이 겉칠(대표 2026-12-24)"),
   price("PNT-wheel", "도장(기타 부위)", "휠 도장(1개)", 120_000, "휠 복원(판금) 뒤 도장"),
   // 복원(대표 2026-12-02 항목 구분 '복원'): 부품을 바꾸지 않고 되살리는 일
   price("RST-headlamp", "복원", "헤드램프 복원(1개)", 50_000, "황변·흐림을 연마하고 코팅"),
@@ -140,6 +141,7 @@ const BASE: LaborDef[] = [
   // 탈부착 세트: 여러 작은 부품을 함께 떼었다 붙이는 일을 한 줄·고정 금액으로(대표 2026-12-16 "기본 항목으로 세트"). 견적 자동 규칙에서 도어 도장 때 넣는다
   price("SET-catch-trim", "탈부착(세트)", "캐치/트림", 30_000, "도어 바깥 손잡이(캐치)와 트림을 함께 떼었다 붙임(한 짝)"),
   price("SET-catch-trim-mirror", "탈부착(세트)", "캐치/트림/미러", 50_000, "도어 캐치·트림과 사이드미러를 함께 떼었다 붙임(한 짝)"),
+  price("SET-innercatch-trim", "탈부착(세트)", "내캐치/트림", 50_000, "차 안 문 손잡이(내캐치)와 도어 트림을 함께 떼었다 붙임(한 짝, 대표 2026-12-24)"),
   // 기타
   price("CAL", "기타", "센서·카메라 보정(1곳)", 120_000, "보정 장비가 없으면 외주 단가"),
   price("OUT-DIAG", "기타", "외주 진단(프레임 계측)", 150_000),
@@ -153,7 +155,7 @@ export function catOf(code: string, kind: LaborKind): LaborCat | undefined {
   if (kind === "pct" || code === "RATE") return undefined;
   if (/^(RST-|SHT-wheel|PNT-wheel)/.test(code)) return "restore";
   if (code.startsWith("OVH-")) return "bumper";
-  if (/^(SPOT|TOUCH|PNT-molding|PNT-spoiler)/.test(code)) return "spot";
+  if (/^(SPOT|TOUCH|PNT-molding|PNT-spoiler|PNT-innercatch)/.test(code)) return "spot";
   if (/^(PNT-|MAT-|INR-)/.test(code)) return "paint";
   if (code.startsWith("SHT-")) return "sheet";
   if (/^(RR-|RI-|SET-)/.test(code)) return "detach";
