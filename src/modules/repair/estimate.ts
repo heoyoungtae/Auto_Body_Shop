@@ -29,13 +29,16 @@ import { carOfRo, estimatePart, freeStock, isPartSource, positionsOf, quickPart,
 import { isVatMode, splitVat } from "@/modules/purchase/rules";
 import { rateContext, ratesForEstimate } from "./partner-rate";
 import { loadDetachRules } from "./detach-rules";
+import { learnedFillTick, learnedRules, learnFromEstimate, loadLearned } from "./learned-lines";
 import { josa } from "@/modules/platform/josa";
 
 /** 견적 자동 줄 설정값(같이 넣는 작업 규칙·좌우 램프 한 값·계산 비율) */
 /** 견적 자동 규칙 인자. model = 그 차 차종 이름(규칙의 차종 낱말 조건, 대표 2026-12-16 "포터만") */
 async function autoArgs(db: Db, model: string | null = null) {
-  const [d, b] = await Promise.all([loadDetachRules(db), loadBasis(db)]);
-  return [d.rules, b.calc, d.pairOnce, b, model, d.builtin] as const;
+  const [d, b, learned] = await Promise.all([loadDetachRules(db), loadBasis(db), loadLearned(db)]);
+  // 차종별 배운 줄(대표 2026-12-24)은 설정 규칙 뒤에 붙인다(그 차종에만)
+  const rules: DetachRule[] = [...d.rules, ...learnedRules(learned)];
+  return [rules, b.calc, d.pairOnce, b, model, d.builtin] as const;
 }
 /**
  * 교환 부품 줄에 등록 품목의 최근 거래 단가와 그 매입처를 넣는다(대표 2026-12-17 "입고완료하면 매입처로 들어가게").
@@ -642,6 +645,12 @@ export async function issueEstimate(db: Db, actor: Actor, id: string, now = new 
   await db.update(estimate).set({ status: "void", updatedAt: now }).where(and(eq(estimate.repairOrderId, e.repairOrderId), eq(estimate.status, "sent"), ne(estimate.id, id)));
   await db.update(estimate).set({ status: "sent", issuedOn: today, validUntil: addDays(today, policy["estimate.valid_days"]), snapshot, updatedAt: now }).where(eq(estimate.id, id));
   await writeAudit(db, { actorId: actor.id, action: "estimate.issue", entityType: "estimate", entityId: e.docNo, after: { total: e.totalWon } });
+  // 차종별 배운 줄(대표 2026-12-24): 손으로 더한 탈부착 줄을 배우고, 넣은 배운 줄을 지웠으면 센다. 실패해도 발급은 그대로
+  try {
+    await learnFromEstimate(db, e, await autoWant(db, e, now), now);
+  } catch {
+    // 배우기는 돕는 일
+  }
 }
 
 // ── 이전 단계로 가서 고치기(대표 요청 2026-12-01)
@@ -897,6 +906,17 @@ export async function rerateEstimate(db: Db, actor: Actor, id: string, now = new
  * - extra: 손으로 더한 공임 줄(진단 번호가 붙고, 지금 진단·규칙으로 만들면 나오지 않는 줄) → '규칙으로 저장'
  * - missing: 견적 자동 규칙이 넣는 줄인데 이 견적에 없는 줄(지웠거나 규칙이 나중에 생김) → '다음부터 안 넣기'
  */
+/** 지금 규칙(배운 줄 포함)으로 이 견적을 다시 만들면 나올 공임 줄(부품 줄 빼고) */
+export async function autoWant(db: Db, e: { repairOrderId: string; paintGrade: string; kind: string; origin: string | null }, now = new Date()) {
+  const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
+  const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
+  const damages = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, r.id)).orderBy(asc(roDamage.seq));
+  const rc = await rateContext(db, r.id, now, e.origin);
+  return buildLines(damages, rc.t, e.paintGrade as PaintGrade, e.kind as EstimateKind, c?.partsPref, rc.partner, ...(await autoArgs(db, await modelOfRo(db, r.vehicleId)))).filter((l) => l.category !== "part");
+}
+/** 지난 발급 견적으로 차종별 배운 줄 처음 채우기(새 버전 뒤 한 번) */
+export const learnedFill = (db: Db) => learnedFillTick(db, (e) => autoWant(db, e));
+
 export async function autoLineDiff(db: Db, e: { id: string; repairOrderId: string; paintGrade: string; kind: string; origin: string | null }, now = new Date()) {
   const [r] = await db.select().from(repairOrder).where(eq(repairOrder.id, e.repairOrderId));
   const [c] = await db.select({ partsPref: consultation.partsPref }).from(consultation).where(eq(consultation.id, r.consultationId));
@@ -917,7 +937,7 @@ export async function autoLineDiff(db: Db, e: { id: string; repairOrderId: strin
   const missing: { key: string; name: string; damageId: string; rules: { ruleId: string; target: string }[] }[] = [];
   const gone = want.filter((l) => l.damageId && !haveKeys.has(key(l)) && !haveKeys.has(nameKey(l)));
   if (gone.length)
-    for (const rule of rules.filter((x) => x.on)) {
+    for (const rule of rules.filter((x) => x.on && !x.learn)) {
       const without = new Set(build(rules.filter((x) => x.id !== rule.id)).map(key));
       for (const l of gone) {
         if (without.has(key(l))) continue;

@@ -151,7 +151,7 @@ import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { autoLineDiff } from "@/modules/repair/estimate";
 import { dropFromEstimateAction } from "../../../../settings/estimate-rules/new/actions";
 import { ruleCategory } from "@/modules/repair/line-recategorize";
-import { normCategory } from "@/modules/repair/estimate-rules";
+import { LEARNED_NOTE, normCategory } from "@/modules/repair/estimate-rules";
 import { josa } from "@/modules/platform/josa";
 import { subsByDamage } from "@/modules/repair/detach-subs";
 import { pinSubsOf } from "../../../damage-map";
@@ -1741,6 +1741,16 @@ export default async function EstimatePage({
                             </details>
                           ) : (
                             sideText(l.name)
+                          )}
+                          {l.note === LEARNED_NOTE && (
+                            // 차종별 배운 줄(대표 2026-12-24 '바로 넣고 배운 줄 딱지'): 필요 없으면 지우면 되고, 같은 차종에서 두 번 지우면 꺼짐
+                            <Link
+                              href="/settings/estimate-rules#learned"
+                              className="ml-1 rounded border border-[var(--accent)] px-1 text-xs text-[var(--accent)]"
+                              data-tip="같은 차종 지난 견적에서 손으로 더한 줄이라 저절로 넣었습니다. 필요 없으면 지우세요(같은 차종에서 두 번 지우면 다음부터 넣지 않음)"
+                            >
+                              배운 줄
+                            </Link>
                           )}
                           {autoDiff?.extra.has(l.id) && (
                             // 자동 견적에 없던 손으로 더한 줄 → 규칙으로(대표 2026-12-07)

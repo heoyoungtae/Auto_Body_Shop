@@ -5,6 +5,7 @@ import { laborCatalog } from "@/modules/repair/labor-store";
 import { lineNameOf } from "@/modules/repair/labor";
 import { BUILTIN_RULES, DEFAULT_DETACH_RULES } from "@/modules/repair/estimate-rules";
 import { decideRuleRequest, PICK_ITEM_CODES, resetOneRule, toggleBuiltin, removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
+import { learnedText, removeLearned, toggleLearned } from "@/modules/repair/learned-lines";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const BACK = "/settings/estimate-rules";
@@ -95,4 +96,25 @@ export async function decideRuleAction(form: FormData) {
     redirect(errorUrl(BACK, userMessage(e)));
   }
   redirect(noticeUrl(BACK, msg));
+}
+
+/** 차종별 배운 줄 켜기·끄기·지우기(대표 2026-12-24) */
+export async function learnedOpAction(form: FormData) {
+  const user = await requireUser();
+  const op = String(form.get("op") ?? "");
+  const id = String(form.get("id") ?? "");
+  let msg = "";
+  try {
+    const db = await getDb();
+    if (op === "toggle") {
+      const l = await toggleLearned(db, user, id);
+      msg = `${l.on ? "켰습니다" : "껐습니다"}: ${learnedText(l)}`;
+    } else if (op === "remove") {
+      const l = await removeLearned(db, user, id);
+      msg = `지웠습니다: ${learnedText(l)}. 같은 차종 견적에서 또 손으로 더하면 다시 배웁니다`;
+    } else throw new Error("알 수 없는 요청입니다");
+  } catch (e) {
+    redirect(errorUrl(`${BACK}#learned`, userMessage(e)));
+  }
+  redirect(noticeUrl(`${BACK}#learned`, msg));
 }

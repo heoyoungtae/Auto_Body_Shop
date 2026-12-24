@@ -7,6 +7,7 @@ import type { Db } from "@/db/client";
 import { vehicle, vehicleColor } from "@/db/schema";
 import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import { loadDetachRules } from "@/modules/repair/detach-rules";
+import { learnedRules, loadLearned } from "@/modules/repair/learned-lines";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { buildLines, LINE_CATEGORIES, totals, type EstimateKind, type LineCategory } from "@/modules/repair/estimate-rules";
 import { loadLabor } from "@/modules/repair/labor-store";
@@ -148,10 +149,10 @@ async function previewWith(db: Db, r: { lines: CheckedLine[]; open: { no: number
   const onDate = seoulDate(now);
   const partKeys = r.lines.filter((l) => !l.skip && l.method).flatMap((l) => l.items.map((it) => it.part));
   const carInfo: CarInfo = { maker: v?.maker || null, model: v?.model || null, generation: v?.generation || null, year: v?.year ?? null, modelId: v?.modelId ?? null, flId: v?.flId ?? null };
-  const [t, partner, detach, basis, pol] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, customerId, onDate, origin), loadDetachRules(db), loadBasis(db), loadPolicy(db, onDate)]);
+  const [t, partner, detach, basis, pol, learned] = await Promise.all([loadLabor(db, onDate), loadPartnerRates(db, customerId, onDate, origin), loadDetachRules(db), loadBasis(db), loadPolicy(db, onDate), loadLearned(db)]);
   const partPrices = await recentPartPrices(db, carInfo, partKeys, pol["estimate.part_margin_pct"]);
   const kind: EstimateKind = insurance === "self" ? "general" : "insurance";
-  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v as Parameters<typeof gradeOf>[0]) : undefined, kind, partner, t, rules: detach.rules, calc: basis.calc, pairOnce: detach.pairOnce, cats: basis, model: v?.model ?? null, builtin: detach.builtin, partPrices });
+  const p = previewOf(r.lines, new Map(r.open.map((o) => [o.no, o.why])), { options: v?.options ?? [], grade: v ? gradeOf(v as Parameters<typeof gradeOf>[0]) : undefined, kind, partner, t, rules: [...detach.rules, ...learnedRules(learned)], calc: basis.calc, pairOnce: detach.pairOnce, cats: basis, model: v?.model ?? null, builtin: detach.builtin, partPrices });
   return { ...p, rateLabel: partner ? partnerLabel(partner).replace(" 입고 기준", " 기준") : "기본 공임 기준표", origin, originGuessed, checked, onDate };
 }
 
