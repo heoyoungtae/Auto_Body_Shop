@@ -1185,7 +1185,7 @@ export const FIELD_HELP = {
   },
   "tax.lawKey": {
     label: "법제처 Open API OC 값",
-    hint: "open.law.go.kr에서 'OPEN API 사용 신청' 후 받은 OC(신청한 이메일의 @ 앞부분)",
+    hint: "open.law.go.kr 'OPEN API 신청' 때 직접 정한 API인증키(OC). 마이페이지 'API인증키관리'에서 볼 수 있음",
     example: "myshop",
     detail: "넣으면 매일 새벽 앱 근거 법령·세법·4대 보험 법령의 개정을 확인해, 바뀐 조문과 신구조문대비표를 받아 두고 대표에게 알립니다. 세율 같은 계산 숫자는 저절로 바꾸지 않고 '새 값 후보'로 올립니다.",
     maxLength: 40,
