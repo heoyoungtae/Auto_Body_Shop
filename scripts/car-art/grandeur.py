@@ -8,10 +8,12 @@
   hyundai-grandeur-2023.png — 그랜저 GN7(2064×1243, 흰 차·회색 선). 경계 grandeur-zones.json
 accent.py 를 바탕으로 선을 더 깔끔하게 뽑는다(대표 2026-12-25 "선이 깔끔하지 않네"): 2배로 키워 가는 선을 두 문턱으로 찾고,
 겹선·점선은 메워 한 줄로, 끊긴 끝은 잇고, 고른 굵기로 그린다. GN7 옆모습 바퀴는 원으로 새로 그린다. pip install scikit-image
+마지막에 줄마다 좌표를 가우스로 고르게 펴서 다시 그린다(smooth_draw, 대표 "아직도 선이 울퉁불퉁하네"). pip install skan opencv-python-headless
 부위는 세단(sedan)과 같다(예전 그림 기록 호환).
 """
 import sys, json, subprocess, re, os
 import numpy as np
+import cv2
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize, remove_small_objects, remove_small_holes, closing, disk
@@ -51,6 +53,7 @@ K = 2   # potrace 전에 한 번 더 키우는 배율
 # 가는 선 찾기 문턱(둘레보다 어두운 정도, 낮음·높음): 낮은 문턱 선도 높은 문턱 선에 이어져 있으면 살린다(끊긴 점선이 되지 않게)
 HYST = {'hg': (5, 12), 'gn': (8, 20)}[MODE]
 # 옆모습 바퀴(원본 좌표 중심·타이어 반지름·휠 반지름): GN7 휠 무늬는 흐려 뭉개지므로 원으로 새로 그린다
+SIGMA = 5 * U  # 줄 좌표 고르게 펴는 정도(키운 그림 픽셀)
 WHEELS = {'gn': [(282, 408, 96, 70), (1014, 408, 96, 70)]}.get(MODE, [])
 
 
@@ -145,6 +148,47 @@ def wheel_art(sk, cx, cy, R, r):
     return sk
 
 
+def smooth_draw(sk, sigma=SIGMA, width=2):
+    """가운데 줄(1px) → 줄 조각마다 좌표를 가우스로 고르게 편 뒤 같은 굵기로 다시 그림(안티앨리어싱).
+    픽셀 계단·울퉁불퉁한 떨림이 없어진다(대표 2026-12-25 "아직도 선이 울퉁불퉁하네"). 조각 끝(갈림·끝점)은 그대로 둬 이음매가 벌어지지 않게.
+    pip install skan"""
+    from skan import Skeleton
+    out = np.full(sk.shape, 255, np.uint8)
+    if not sk.any():
+        return out
+    # 짧은 외톨이 조각(점·짧은 대시)과 짧은 잔가지를 버린다(두 번: 가지를 떼면 새 가지가 드러남)
+    for _ in range(2):
+        g = Skeleton(sk)
+        nb = ndi.convolve(sk.astype(np.uint8), np.ones((3, 3), np.uint8), mode='constant') - 1
+        keep = np.zeros_like(sk)
+        for i in range(g.n_paths):
+            p = g.path_coordinates(i)
+            ln = np.hypot(*np.diff(p, axis=0).T).sum()
+            ea, eb = nb[p[0][0], p[0][1]] <= 1, nb[p[-1][0], p[-1][1]] <= 1
+            if (ea and eb and ln < 14 * U) or ((ea != eb) and ln < 6 * U):
+                continue
+            keep[p[:, 0], p[:, 1]] = True
+        sk = skeletonize(keep)
+    g = Skeleton(sk)
+    for i in range(g.n_paths):
+        p = g.path_coordinates(i).astype(np.float32)
+        q = p
+        if len(p) > 4:
+            closed = len(p) > 8 and np.hypot(*(p[0] - p[-1])) < 1.5
+            mode = 'wrap' if closed else 'nearest'
+            q = np.stack([ndi.gaussian_filter1d(p[:, 0], sigma, mode=mode), ndi.gaussian_filter1d(p[:, 1], sigma, mode=mode)], 1)
+            if not closed:
+                # 끝 가까이는 원래 끝으로 서서히 되돌림(이음매 맞춤)
+                n = min(len(p) // 2, int(sigma * 2))
+                if n > 0:
+                    w = np.linspace(1, 0, n)[:, None]
+                    q[:n] = w * p[:n] + (1 - w) * q[:n]
+                    q[-n:] = w[::-1] * p[-n:] + (1 - w[::-1]) * q[-n:]
+        pts = np.round(q[:, ::-1] * 16).astype(np.int32).reshape(-1, 1, 2)
+        cv2.polylines(out, [pts], False, 60, width, cv2.LINE_AA, shift=4)
+    return out
+
+
 def load(view):
     box, erase, op = SPEC[view]
     full = Image.open(os.path.join(BP, SRC)).convert('RGB')
@@ -170,14 +214,14 @@ def load(view):
     if n > 1:
         sz = ndi.sum(body, lab, range(1, n + 1))
         body = np.isin(lab, [i + 1 for i, v in enumerate(sz) if v > sz.max() * 0.01])
+    body = ndi.gaussian_filter(body.astype(np.float32), 3 * U) > 0.5  # 둘레 혹·톱니 없앰
     rim = body & ~ndi.binary_erosion(body)
     near = ndi.binary_dilation(rim, iterations=11)
     sk = (sk & ~near & body) | rim
     if view == 'side':
         for cx, cy, R, r in WHEELS:
             sk = wheel_art(sk, (cx - box[0]) * U, (cy - box[1]) * U, R * U, r * U)
-    line = ndi.binary_dilation(sk, structure=disk(1))
-    im = Image.fromarray(np.where(line, 60, 255).astype(np.uint8))
+    im = Image.fromarray(smooth_draw(sk))
     if op is not None:
         im = im.transpose(op)
     m = np.array(im) < THR
