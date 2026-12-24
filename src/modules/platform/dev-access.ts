@@ -50,8 +50,19 @@ export type DevKey = {
   lastIp: string | null;
   uses: number;
 };
-/** 개발자 메일(개발자 2026-12-24): 새 질문을 개발자 메일로 보낸다. 앱 비밀번호는 암호화해 두고 화면에 다시 보이지 않는다 */
-export type DevMail = { from: string; to: string; passEnc: string; at: string; by: string | null; lastAt: string | null; lastOk: boolean | null; lastErr: string | null };
+/** 개발자 메일(개발자 2026-12-24): 새 질문을 개발자 메일로 보낸다. 대표 화면에는 없다("대표가 바꿀 필요가 없는 건데?").
+ *  주소는 개발자 열쇠로(Claude 창구), 앱 비밀번호는 개발자가 한 번만 쓰는 설정 링크에서 직접 넣는다(채팅·대표 화면에 안 나옴). 암호화해 둔다 */
+export type DevMail = {
+  from: string;
+  to: string;
+  passEnc: string;
+  at: string;
+  lastAt: string | null;
+  lastOk: boolean | null;
+  lastErr: string | null;
+  /** 설정 링크(열쇠 해시·기한). 비밀번호를 넣어 시험 메일이 가면 지운다 */
+  link?: { hash: string; until: string } | null;
+};
 type Data = { keys?: DevKey[]; mail?: DevMail };
 
 async function load(db: Db): Promise<Data> {
@@ -121,37 +132,74 @@ export async function revokeDevKey(db: Db, actor: Actor, id: string, now = new D
 }
 
 // ── 개발자 메일 ──
-/** 화면용: 비밀번호는 넣었는지만 */
-export async function devMailView(db: Db) {
+export const DEV_MAIL_LINK_MIN = 30;
+
+/** Claude 창구용: 비밀번호는 넣었는지만 */
+export async function devMailView(db: Db, now = Date.now()) {
   const m = (await load(db)).mail;
   if (!m) return null;
-  const { passEnc, ...rest } = m;
-  return { ...rest, hasPass: !!passEnc };
+  const { passEnc, link, ...rest } = m;
+  return { ...rest, hasPass: !!passEnc, linkOpenUntil: link && Date.parse(link.until) > now ? link.until : null };
 }
 
-/** 대표만. 보내는 Gmail·받는 주소·앱 비밀번호(비우면 예전 것 그대로) */
-export async function saveDevMail(db: Db, actor: Actor, input: { from: string; to: string; pass: string }, now = new Date()) {
-  ownerOnly(actor);
-  const from = String(input.from ?? "").trim().toLowerCase();
-  const to = String(input.to ?? "").trim().toLowerCase() || from;
-  const pass = String(input.pass ?? "").replace(/\s+/g, "");
-  if (!validMailAddr(from)) throw new UserError("보내는 Gmail 주소를 바르게 넣어 주세요(예: 이름@gmail.com)");
-  if (!validMailAddr(to)) throw new UserError("받는 주소를 바르게 넣어 주세요");
+const cleanAddr = (v: unknown) => String(v ?? "").trim().toLowerCase();
+
+/** 개발자 열쇠로: 보내는 Gmail·받는 주소(받는 주소를 비우면 보내는 주소로). 비밀번호는 그대로 둔다 */
+export async function setDevMailAddr(db: Db, key: DevKey, input: { from?: unknown; to?: unknown }, now = new Date()) {
   const d = await load(db);
-  if (pass && !/^[a-z]{16}$/i.test(pass)) throw new UserError("앱 비밀번호는 Google 이 준 영문 16자리입니다(띄어쓰기는 빼도 됩니다)");
-  const passEnc = pass ? encrypt(pass, "sensitive") : (d.mail?.passEnc ?? "");
-  if (!passEnc) throw new UserError("앱 비밀번호를 넣어 주세요");
-  const mail: DevMail = { from, to, passEnc, at: now.toISOString(), by: actor.id, lastAt: d.mail?.lastAt ?? null, lastOk: d.mail?.lastOk ?? null, lastErr: d.mail?.lastErr ?? null };
-  await save(db, { ...d, mail }, actor.id);
-  await writeAudit(db, { actorId: actor.id, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { from, to, pass: pass ? "바꿈" : "그대로" } });
+  const from = cleanAddr(input.from) || d.mail?.from || "";
+  const to = cleanAddr(input.to) || d.mail?.to || from;
+  if (!validMailAddr(from)) throw new UserError("보내는 Gmail 주소를 바르게 넣어 주세요(from)");
+  if (!validMailAddr(to)) throw new UserError("받는 주소를 바르게 넣어 주세요(to)");
+  // 보내는 계정이 바뀌면 그 계정의 앱 비밀번호가 아니므로 비운다
+  const passEnc = d.mail && d.mail.from === from ? d.mail.passEnc : "";
+  const mail: DevMail = { from, to, passEnc, at: now.toISOString(), lastAt: d.mail?.lastAt ?? null, lastOk: d.mail?.lastOk ?? null, lastErr: d.mail?.lastErr ?? null, link: d.mail?.link ?? null };
+  await save(db, { ...d, mail }, null);
+  await writeAudit(db, { actorId: null, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { from, to, key: key.label } });
+  return devMailView(db, now.getTime());
 }
 
-/** 대표만. 개발자 메일 끄기(설정 지움) */
-export async function clearDevMail(db: Db, actor: Actor) {
-  ownerOnly(actor);
+/** 개발자 열쇠로: 메일 끄기(주소·비밀번호 지움) */
+export async function clearDevMail(db: Db, key: DevKey) {
   const { mail: _m, ...d } = await load(db);
-  await save(db, d, actor.id);
-  await writeAudit(db, { actorId: actor.id, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { off: true } });
+  await save(db, d, null);
+  await writeAudit(db, { actorId: null, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { off: true, key: key.label } });
+}
+
+/** 개발자 열쇠로: 앱 비밀번호를 넣을 설정 링크 열쇠(30분, 한 번). 앞서 만든 링크는 못 쓰게 된다 */
+export async function makeDevMailLink(db: Db, key: DevKey, now = new Date()) {
+  const d = await load(db);
+  if (!d.mail) throw new UserError("보내는 주소를 먼저 넣어 주세요(PUT {from, to})");
+  const token = randomToken(24);
+  const until = new Date(now.getTime() + DEV_MAIL_LINK_MIN * 60_000).toISOString();
+  await save(db, { ...d, mail: { ...d.mail, link: { hash: sha256(token), until } } }, null);
+  await writeAudit(db, { actorId: null, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { link: until, key: key.label } });
+  return { token, until };
+}
+
+/** 설정 링크가 쓸 수 있는지. 쓸 수 있으면 보내는 주소 */
+export async function devMailLinkState(db: Db, token: string, now = Date.now()): Promise<{ ok: true; from: string; to: string } | { ok: false }> {
+  const m = (await load(db)).mail;
+  if (!m?.link || !token || m.link.hash !== sha256(token) || Date.parse(m.link.until) <= now) return { ok: false };
+  return { ok: true, from: m.from, to: m.to };
+}
+
+/** 설정 링크에서: 앱 비밀번호로 시험 메일을 보내 보고, 가면 저장하고 링크를 닫는다. 안 가면 저장하지 않는다(링크는 기한까지 다시 쓸 수 있음) */
+export async function useDevMailLink(db: Db, token: string, rawPass: string, send: (login: SmtpLogin, from: string, to: string) => Promise<void>, now = new Date()) {
+  const st = await devMailLinkState(db, token, now.getTime());
+  if (!st.ok) throw new UserError("링크 기한이 지났거나 이미 쓴 링크입니다. 새 링크를 받아 주세요");
+  const pass = String(rawPass ?? "").replace(/\s+/g, "");
+  if (!/^[a-z]{16}$/i.test(pass)) throw new UserError("앱 비밀번호는 Google 이 준 영문 16자리입니다(띄어쓰기는 빼도 됩니다)");
+  try {
+    await send({ ...GMAIL, user: st.from, pass }, st.from, st.to);
+  } catch (e) {
+    throw new UserError(`시험 메일을 못 보내서 저장하지 않았습니다: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const d = await load(db);
+  if (!d.mail) throw new UserError("메일 설정이 지워졌습니다");
+  await save(db, { ...d, mail: { ...d.mail, passEnc: encrypt(pass, "sensitive"), link: null, lastAt: now.toISOString(), lastOk: true, lastErr: null } }, null);
+  await writeAudit(db, { actorId: null, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { pass: "넣음(설정 링크)" } });
+  return st;
 }
 
 /** 보낼 때 쓰는 로그인 정보. 설정이 없으면 null */
@@ -161,7 +209,7 @@ export async function devMailLogin(db: Db): Promise<{ login: SmtpLogin; from: st
   return { login: { ...GMAIL, user: m.from, pass: decrypt(m.passEnc) }, from: m.from, to: m.to };
 }
 
-/** 마지막으로 보낸 결과(설정 › 서버에 보임) */
+/** 마지막으로 보낸 결과(Claude 창구에서 읽음) */
 export async function noteDevMail(db: Db, ok: boolean, err: string | null, now = new Date()) {
   const d = await load(db);
   if (!d.mail) return;

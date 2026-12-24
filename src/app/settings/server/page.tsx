@@ -5,12 +5,12 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, revokeDevKeyAction, saveDevMailAction, clearDevMailAction, testDevMailAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, setStandbyDetectAction, setStandbyManagerAction, submitStandbyTunnelAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, setStandbyDetectAction, setStandbyManagerAction, submitStandbyTunnelAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
 import { loadPolicy } from "@/modules/platform/policy";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
 import { DevKeyIssue } from "./_dev-key";
-import { DEV_MAX_DAYS, devKeysView, devMailView } from "@/modules/platform/dev-access";
+import { DEV_MAX_DAYS, devKeysView } from "@/modules/platform/dev-access";
 import { rebootView } from "@/modules/platform/server-reboot";
 import { DOWN_SEC_RANGE, MANAGER_AFTER_MIN, PROBE_SEC_RANGE, standbyHost, standbyView } from "@/modules/platform/server-standby";
 import { CopyButton } from "@/app/money/bank/copy-button";
@@ -84,7 +84,6 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const reboot = owner ? await rebootView(db) : null;
   const standby = owner ? await standbyView(db, Date.now()) : null;
   const devKeys = owner ? await devKeysView(db) : null;
-  const devMail = owner ? await devMailView(db) : null;
   const sbHost = standbyHost(st?.siteHost ?? "");
   const tr = v.traffic;
   const now = Date.now();
@@ -451,36 +450,6 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                 <p className="text-[var(--muted)]">발급한 열쇠가 없습니다.</p>
               )}
               <DevKeyIssue maxDays={DEV_MAX_DAYS} />
-              <div className="space-y-2 border-t border-[var(--line)] pt-3">
-                <p className="flex flex-wrap items-center gap-2">
-                  <b>새 질문 메일로 받기</b>
-                  {devMail ? <Badge tone="ok">켬</Badge> : <Badge tone="neutral">끔</Badge>}
-                  {devMail?.hasPass && <span className="text-xs text-[var(--muted)]">앱 비밀번호 넣어 둠(바꿀 때만 다시 넣기)</span>}
-                  {devMail?.lastAt && (
-                    <span className="text-xs text-[var(--muted)]">
-                      마지막 {fmtTime(devMail.lastAt)} {devMail.lastOk ? "보냄" : `못 보냄: ${devMail.lastErr ?? ""}`}
-                    </span>
-                  )}
-                </p>
-                <form action={saveDevMailAction} className="grid gap-2 sm:grid-cols-3">
-                  <TextField help="server.devMailFrom" name="from" type="email" required defaultValue={devMail?.from ?? ""} autoComplete="off" />
-                  <TextField help="server.devMailTo" name="to" type="email" defaultValue={devMail && devMail.to !== devMail.from ? devMail.to : ""} autoComplete="off" />
-                  <PasswordField help="server.devMailPass" name="pass" required={!devMail?.hasPass} autoComplete="new-password" />
-                  <div className="flex flex-wrap gap-2 sm:col-span-3">
-                    <SubmitButton variant="secondary">메일 저장</SubmitButton>
-                    {devMail && (
-                      <>
-                        <button type="submit" formAction={testDevMailAction} className={buttonClass("secondary")}>
-                          시험 메일 보내기
-                        </button>
-                        <button type="submit" formAction={clearDevMailAction} formNoValidate data-confirm={"개발자 메일을 끌까요?\n넣어 둔 앱 비밀번호도 지웁니다."} className={buttonClass("secondary")}>
-                          메일 끄기
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </form>
-              </div>
             </div>
           </Card>
         )}
