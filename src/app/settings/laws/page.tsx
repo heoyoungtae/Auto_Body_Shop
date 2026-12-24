@@ -13,6 +13,7 @@ import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle, Panels } from "../../_ui";
 import { checkLawsAction, saveLawKeyAction } from "./actions";
 import { LawFind } from "./law-find";
+import { artAreas, lawAreaOf, loadLawAreaEdits } from "@/modules/law/areas";
 
 export default async function LawsPage({ searchParams }: { searchParams: Promise<{ notice?: string; error?: string }> }) {
   const q = await searchParams;
@@ -33,6 +34,16 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
   // 찾기 칸이 보는 글: 정식 이름 + 줄임말
   const findText = (law: string) => [law, ...Object.entries(LAW_ALIAS).filter(([, v]) => lawKeyOf(v) === lawKeyOf(baseLawOf(law))).map(([k]) => k)].join(" ");
   const places = LAW_REFS.reduce((t, r) => t + r.places.length, 0);
+  // 업무 분야(조문 단위). 앱 근거 법령은 조문마다, 본문에서 이어진 법령은 법령 종류로
+  const arts = artAreas(LAW_REFS, await loadLawAreaEdits(db));
+  const artsOf = (law: string) => Object.entries(arts).filter(([l]) => lawKeyOf(l) === lawKeyOf(law)).flatMap(([, m]) => Object.entries(m));
+  const areasOf = (law: string) => {
+    const a = new Set(artsOf(law).flatMap(([, v]) => v));
+    if (!a.size) lawAreaOf(law).forEach((x) => a.add(x));
+    return [...a].join(" ");
+  };
+  const areaArts: Record<string, Record<string, string[]>> = {};
+  for (const r of rows) areaArts[r.law] = Object.fromEntries(artsOf(r.law));
   return (
     <>
       <PageTitle help="settings.laws">법령 근거</PageTitle>
@@ -107,7 +118,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
             </ul>
           </Card>
         )}
-        <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }} afterHelp={<LawFind />}>
+        <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }} afterHelp={<LawFind areaArts={areaArts} />}>
           <p data-law-none hidden className="mb-2 text-sm text-[var(--muted)]">
             맞는 법령·조문이 없습니다.
           </p>
@@ -115,17 +126,17 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
                 <tr>
-                  <th className="py-1 pr-2">법령</th>
-                  <th className="py-1 pr-2">근거 조</th>
-                  <th className="py-1 pr-2">앱 글</th>
-                  <th className="py-1 pr-2">공포일</th>
-                  <th className="py-1 pr-2">시행일</th>
-                  <th className="py-1">상태</th>
+                  <th className="w-full py-1 pr-2">법령</th>
+                  <th className="whitespace-nowrap py-1 pr-2 text-right" title="앱이 근거로 쓰는 조 수">근거 조</th>
+                  <th className="whitespace-nowrap py-1 pr-2 text-right" title="그 조를 쓰는 앱 글 수">앱 글</th>
+                  <th className="whitespace-nowrap py-1 pr-2">공포일</th>
+                  <th className="whitespace-nowrap py-1 pr-2">시행일</th>
+                  <th className="whitespace-nowrap py-1">상태</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.law} data-law={findText(r.law)} data-law-name={r.law} className="border-t border-[var(--line)]">
+                  <tr key={r.law} data-law={findText(r.law)} data-law-name={r.law} data-law-areas={areasOf(r.law)} className="border-t border-[var(--line)] align-top">
                     <td className="py-1 pr-2">
                       <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
                         {r.law}
@@ -133,11 +144,11 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                       {legal.includes(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 법규 대장</span>}
                       <span data-law-hits className="block" />
                     </td>
-                    <td className="py-1 pr-2 tabular-nums">{r.refs}</td>
-                    <td className="py-1 pr-2 tabular-nums">{r.places}</td>
-                    <td className="py-1 pr-2 tabular-nums">{r.promulgated || "-"}</td>
-                    <td className="py-1 pr-2 tabular-nums">{r.effective || "-"}</td>
-                    <td className="py-1">
+                    <td className="py-1 pr-2 text-right tabular-nums">{r.refs}</td>
+                    <td className="py-1 pr-2 text-right tabular-nums">{r.places}</td>
+                    <td className="whitespace-nowrap py-1 pr-2 tabular-nums">{r.promulgated || "-"}</td>
+                    <td className="whitespace-nowrap py-1 pr-2 tabular-nums">{r.effective || "-"}</td>
+                    <td className="whitespace-nowrap py-1">
                       {r.repealed ? <Badge tone="danger">폐지됨</Badge> : r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
                     </td>
                   </tr>
@@ -150,7 +161,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
           <Card wide title={`본문에서 이어진 법령 ${linkedRows.length}개`} help={{ kind: "panel", id: "set.lawLinkedList" }}>
             <ul className="grid gap-x-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
               {linkedRows.map((r) => (
-                <li key={r.law} data-law={findText(r.law)} data-law-name={r.law} className="flex flex-wrap items-center justify-between gap-x-2 border-t border-[var(--line)] py-1">
+                <li key={r.law} data-law={findText(r.law)} data-law-name={r.law} data-law-areas={areasOf(r.law)} className="flex flex-wrap items-center justify-between gap-x-2 border-t border-[var(--line)] py-1">
                   <span className="min-w-0 truncate">
                     <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
                       {r.law}

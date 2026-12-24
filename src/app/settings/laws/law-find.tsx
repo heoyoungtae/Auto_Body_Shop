@@ -7,13 +7,25 @@ import { createPortal } from "react-dom";
 import Link from "@/app/_link";
 import { lawViewHref } from "@/modules/law/cite";
 import type { LawFindEntry } from "@/modules/law/store";
+import { LAW_AREAS, type LawArea } from "@/modules/law/areas-names";
 
 const norm = (s: string) => s.toLowerCase().replace(/[\s·ㆍ]/g, "");
 const joLabel = (jo: string) => `제${jo.replace("의", "조의")}${jo.includes("의") ? "" : "조"}`;
 type Hit = { href: string; label: string };
+/** 조 차례로 늘어놓기(href 끝 #jo-14의2) */
+const joSort = (href: string) => {
+  const m = /#jo-(\d+)(?:의(\d+))?$/.exec(decodeURIComponent(href));
+  return m ? Number(m[1]) * 100 + Number(m[2] ?? 0) : 1e9;
+};
 
-export function LawFind() {
+/** areaArts: 앱 근거 법령의 조문별 업무 분야(법령 → 조 → 분야). 분야 단추를 누르면 그 분야 조문만 법령 아래에 보인다 */
+export function LawFind({ areaArts = {} }: { areaArts?: Record<string, Record<string, string[]>> }) {
   const [q, setQ] = useState("");
+  const [area, setArea] = useState<LawArea | "">("");
+  useEffect(() => {
+    const v = sessionStorage.getItem("law-area") ?? "";
+    if (v in LAW_AREAS) setArea(v as LawArea);
+  }, []);
   const [shown, setShown] = useState<number | null>(null);
   const [hits, setHits] = useState<Map<HTMLElement, Hit[]>>(new Map());
   const index = useRef<Map<string, LawFindEntry & { normArts: string[]; normForms: string[] }> | null>(null);
@@ -36,30 +48,58 @@ export function LawFind() {
     document.querySelectorAll<HTMLElement>("[data-law]").forEach((el) => {
       const name = el.dataset.law ?? "";
       const law = el.dataset.lawName ?? "";
+      const inArea = !area || (el.dataset.lawAreas ?? "").split(" ").includes(area);
+      // 분야를 고르면: 앱 근거 법령은 그 분야 조문만, 본문에서 이어진 법령은 법령 종류로
+      const joMap = areaArts[law];
+      const joOk = (jo: string) => !area || !joMap || (joMap[jo] ?? []).includes(area);
       const all = (s: string) => words.every((w) => s.includes(w));
-      const byName = all(norm(name));
+      const byName = words.length > 0 && all(norm(name));
       const e = index.current?.get(norm(law));
       const found: Hit[] = [];
-      if (words.length && e) {
+      const artHit = (jo: string, title: string) => ({ href: lawViewHref(law, jo), label: `${joLabel(jo)}${title ? `(${title})` : ""}` });
+      if (inArea && words.length && e) {
         e.arts.forEach((a, i) => {
-          if (all(e.normArts[i])) found.push({ href: lawViewHref(law, a.jo), label: `${joLabel(a.jo)}${a.title ? `(${a.title})` : ""}` });
+          if (joOk(a.jo) && (byName || all(e.normArts[i]))) found.push(artHit(a.jo, a.title));
         });
-        e.forms.forEach((f, i) => {
-          if (all(e.normForms[i])) found.push({ href: lawViewHref(law), label: `${f.label} ${f.title}` });
-        });
+        if (!area)
+          e.forms.forEach((f, i) => {
+            if (all(e.normForms[i])) found.push({ href: lawViewHref(law), label: `${f.label} ${f.title}` });
+          });
       }
-      const ok = byName || found.length > 0;
+      // 분야만 고르고 찾는 글이 없으면 그 분야 조문을 모두
+      if (inArea && area && !words.length && joMap)
+        for (const jo of Object.keys(joMap)) if (joOk(jo)) found.push(artHit(jo, e?.arts.find((a) => a.jo === jo)?.title ?? ""));
+      const ok = inArea && (!words.length || found.length > 0 || (!area && byName) || (byName && !joMap));
       el.hidden = !ok;
       if (ok) n++;
       const slot = el.querySelector<HTMLElement>("[data-law-hits]");
-      if (slot && found.length && !byName) next.set(slot, found);
+      const showHits = area ? found.length > 0 : found.length > 0 && !byName;
+      if (slot && showHits) next.set(slot, found.sort((a, b) => joSort(a.href) - joSort(b.href)));
     });
-    document.querySelectorAll<HTMLElement>("[data-law-none]").forEach((el) => (el.hidden = !(words.length && n === 0)));
-    setShown(words.length ? n : null);
+    document.querySelectorAll<HTMLElement>("[data-law-none]").forEach((el) => (el.hidden = !((words.length || area) && n === 0)));
+    setShown(words.length || area ? n : null);
     setHits(next);
-  }, [q, loaded]);
+  }, [q, loaded, area, areaArts]);
+  const pickArea = (a: LawArea | "") => {
+    if (a) load();
+    setArea(a);
+    sessionStorage.setItem("law-area", a);
+  };
   return (
-    <span className="inline-flex items-center gap-2 text-xs font-normal text-[var(--muted)]">
+    <span className="inline-flex flex-wrap items-center gap-2 text-xs font-normal text-[var(--muted)]">
+      <span role="group" aria-label="업무 분야" className="inline-flex flex-wrap gap-1">
+        {([["", "전체"], ...Object.entries(LAW_AREAS)] as [LawArea | "", string][]).map(([k, label]) => (
+          <button
+            key={k || "all"}
+            type="button"
+            aria-pressed={area === k}
+            onClick={() => pickArea(k)}
+            className="min-h-8 rounded-full border border-[var(--line-strong)] px-2.5 text-xs text-[var(--text)] hover:bg-[var(--surface-2)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--accent-fg)]"
+          >
+            {label}
+          </button>
+        ))}
+      </span>
       <input
         type="search"
         value={q}
@@ -77,12 +117,12 @@ export function LawFind() {
       {[...hits.entries()].map(([slot, list]) =>
         createPortal(
           <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
-            {list.slice(0, 8).map((h) => (
+            {list.slice(0, area ? 40 : 8).map((h) => (
               <Link key={h.label} href={h.href} className="text-[var(--accent)]">
                 {h.label}
               </Link>
             ))}
-            {list.length > 8 && <span className="text-[var(--muted)]">외 {list.length - 8}개</span>}
+            {list.length > (area ? 40 : 8) && <span className="text-[var(--muted)]">외 {list.length - (area ? 40 : 8)}개</span>}
           </span>,
           slot,
         ),

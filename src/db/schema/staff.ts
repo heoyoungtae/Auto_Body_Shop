@@ -384,6 +384,8 @@ export const exitCheck = pgTable("exit_check", {
   settleDue: text("settle_due").notNull(),
   status: text("status").notNull().default("open"),
   items: jsonb("items").$type<Record<string, ExitItem>>().notNull().default({}),
+  /** 퇴직소득: irp = 연금계좌(IRP)로 옮겨 원천징수를 미룸(소득세법 제146조②) */
+  retire: jsonb("retire").$type<{ irp?: boolean }>().notNull().default({}),
   createdBy: uuid("created_by").references(() => appUser.id),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

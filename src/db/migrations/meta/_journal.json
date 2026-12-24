@@ -1226,6 +1226,13 @@
       "when": 1796821140000,
       "tag": "0174_law_byl",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1796821200000,
+      "tag": "0175_exit_retire",
+      "breakpoints": true
     }
   ]
 }

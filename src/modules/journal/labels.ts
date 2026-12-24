@@ -618,6 +618,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "exit.start": "퇴직 점검 시작",
   "exit.lock": "퇴직자 계정 잠금",
   "exit.close": "퇴직 점검 확정",
+  "exit.irp": "퇴직금 IRP 옮김 표시",
   // 회계
   "payment.record": "수납 기록",
   "customer.kind": "고객 구분 바꿈",
@@ -806,6 +807,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "law.ack": "법령 개정 확인함",
   "law.version.ack": "법령 개정(조문·신구조문대비표) 확인함",
   "law.candidate.dismiss": "법령 개정 새 값 후보 넘김(값 그대로)",
+  "law.areas": "법령 근거 조문 분야 고침",
   "policy.check": "정책값 분류 점검 완료",
   "policy.change": "정책값 바꿈",
   "delegation.change": "전결 규정 바꿈",

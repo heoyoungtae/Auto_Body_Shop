@@ -197,10 +197,11 @@ export async function taxTodos(db: Db, actor: Actor, today: string) {
   const cal = await loadShopCalendar(db);
   const isHoliday = (d: string) => holidayName(cal, d) != null;
   const [anyRun] = await db.select({ id: payrollRun.id }).from(payrollRun).limit(1);
+  const retireYears = await (await import("@/modules/staff/exit")).retireYears(db);
   const year = Number(today.slice(0, 4));
   const horizon = addDays(today, 14);
   for (const y of [year, year + 1]) {
-    for (const d of taxDeadlines(y, { form, fiscalStartMonth: p.fiscalStartMonth || 1, withholding: !!anyRun, halfYear: p.halfYearWithholding, diligent: false, vat })) {
+    for (const d of taxDeadlines(y, { form, fiscalStartMonth: p.fiscalStartMonth || 1, withholding: !!anyRun, halfYear: p.halfYearWithholding, diligent: false, vat, retireYears })) {
       const due = shiftDue(d.due, isHoliday);
       if (due < today || due > horizon) continue;
       out.push({
@@ -226,11 +227,12 @@ export async function taxCalendar(db: Db, today: string) {
   const cal = await loadShopCalendar(db);
   const isHoliday = (d: string) => holidayName(cal, d) != null;
   const [anyRun] = await db.select({ id: payrollRun.id }).from(payrollRun).limit(1);
+  const retireYears = await (await import("@/modules/staff/exit")).retireYears(db);
   const year = Number(today.slice(0, 4));
   const end = addDays(today, 365);
   const out: { key: string; due: string; days: number; what: string; detail: string }[] = [];
   for (const y of [year, year + 1])
-    for (const d of taxDeadlines(y, { form, fiscalStartMonth: p.fiscalStartMonth || 1, withholding: !!anyRun, halfYear: p.halfYearWithholding, diligent: false, vat })) {
+    for (const d of taxDeadlines(y, { form, fiscalStartMonth: p.fiscalStartMonth || 1, withholding: !!anyRun, halfYear: p.halfYearWithholding, diligent: false, vat, retireYears })) {
       const due = shiftDue(d.due, isHoliday);
       if (due < today || due > end) continue;
       out.push({ ...d, due, days: Math.round((Date.parse(due) - Date.parse(today)) / 864e5) });

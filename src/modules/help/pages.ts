@@ -3264,6 +3264,13 @@ export const PAGE_HELP = {
       "모두 끝나면 '퇴직 처리 끝'을 누릅니다.",
     ],
   },
+  "exit.receipt": {
+    title: "퇴직소득 원천징수영수증",
+    purpose: "퇴직금을 준 사람에게 주는 영수증입니다. 퇴직금을 준 달의 다음 달 말일까지 줍니다(소득세법 제146조제3항).",
+    who: "대표·회계 담당",
+    steps: ["퇴직 점검표 '임금·퇴직금 정산'에서 '원천징수영수증 인쇄'를 누릅니다.", "주민등록번호와 주소는 앱이 갖고 있지 않으므로 인쇄한 뒤 손으로 적습니다.", "인쇄해 본인에게 주고, 사본은 직원 서류함에 둡니다."],
+    tips: ["숫자는 퇴직금 어림으로 계산한 것입니다. 상여·연차수당을 더해 실제로 준 금액이 다르면 세무 대리인과 맞춘 금액으로 고쳐 적습니다.", "홈택스에 내는 퇴직소득 지급명세서는 다음 해 3월 10일까지 홈택스에서 따로 냅니다(소득세법 제164조제1항)."],
+  },
   "exit.detail": {
     title: "퇴직 점검표",
     purpose: "한 사람의 퇴직 처리 항목과 진행 상황입니다.",
@@ -4606,6 +4613,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/reviews/[id]": "reviews.detail",
   "/staff/exit": "exit",
   "/staff/exit/[id]": "exit.detail",
+  "/staff/exit/[id]/receipt": "exit.receipt",
   "/money": "money",
   "/money/cash": "cash",
   "/money/cash/in": "cash.in",
