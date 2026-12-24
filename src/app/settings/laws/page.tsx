@@ -2,7 +2,7 @@
 // OC 값(법제처 Open API 사용자 ID) 신청 절차와 입력도 여기서 한다(예전 회계 › 세금·절세에서 옮김).
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
-import { lawViewHref } from "@/modules/law/cite";
+import { baseLawOf, LAW_ALIAS, lawKeyOf, lawViewHref } from "@/modules/law/cite";
 import { innerTargets, LAW_REFS, lawSummaries, refLaws } from "@/modules/law/store";
 import { LAW_API_GUIDE, lawWatchStatus, WATCHED_LAWS, legalLawNames } from "@/modules/money/law-watch";
 import { serverOpsView } from "@/modules/platform/server-ops";
@@ -12,6 +12,7 @@ import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle, Panels } from "../../_ui";
 import { checkLawsAction, saveLawKeyAction } from "./actions";
+import { LawFind } from "./law-find";
 
 export default async function LawsPage({ searchParams }: { searchParams: Promise<{ notice?: string; error?: string }> }) {
   const q = await searchParams;
@@ -29,6 +30,8 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
   const rows = all.filter((r) => own.has(r.law));
   const linkedRows = all.filter((r) => !own.has(r.law));
   const open = all.filter((r) => r.open);
+  // 찾기 칸이 보는 글: 정식 이름 + 줄임말
+  const findText = (law: string) => [law, ...Object.entries(LAW_ALIAS).filter(([, v]) => lawKeyOf(v) === lawKeyOf(baseLawOf(law))).map(([k]) => k)].join(" ");
   const places = LAW_REFS.reduce((t, r) => t + r.places.length, 0);
   return (
     <>
@@ -105,6 +108,12 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
           </Card>
         )}
         <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }}>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <LawFind />
+            <span data-law-none hidden className="text-sm text-[var(--muted)]">
+              맞는 법령이 없습니다.
+            </span>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
@@ -119,7 +128,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.law} className="border-t border-[var(--line)]">
+                  <tr key={r.law} data-law={findText(r.law)} className="border-t border-[var(--line)]">
                     <td className="py-1 pr-2">
                       <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
                         {r.law}
@@ -143,7 +152,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
           <Card wide title={`본문에서 이어진 법령 ${linkedRows.length}개`} help={{ kind: "panel", id: "set.lawLinkedList" }}>
             <ul className="grid gap-x-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
               {linkedRows.map((r) => (
-                <li key={r.law} className="flex items-center justify-between gap-2 border-t border-[var(--line)] py-1">
+                <li key={r.law} data-law={findText(r.law)} className="flex items-center justify-between gap-2 border-t border-[var(--line)] py-1">
                   <span className="min-w-0 truncate">
                     <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
                       {r.law}
