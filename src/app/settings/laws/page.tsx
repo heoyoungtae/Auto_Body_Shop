@@ -107,13 +107,10 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
             </ul>
           </Card>
         )}
-        <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }}>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <LawFind />
-            <span data-law-none hidden className="text-sm text-[var(--muted)]">
-              맞는 법령이 없습니다.
-            </span>
-          </div>
+        <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }} afterHelp={<LawFind />}>
+          <p data-law-none hidden className="mb-2 text-sm text-[var(--muted)]">
+            맞는 법령·조문이 없습니다.
+          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
@@ -128,12 +125,13 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.law} data-law={findText(r.law)} className="border-t border-[var(--line)]">
+                  <tr key={r.law} data-law={findText(r.law)} data-law-name={r.law} className="border-t border-[var(--line)]">
                     <td className="py-1 pr-2">
                       <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
                         {r.law}
                       </Link>
                       {legal.includes(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 법규 대장</span>}
+                      <span data-law-hits className="block" />
                     </td>
                     <td className="py-1 pr-2 tabular-nums">{r.refs}</td>
                     <td className="py-1 pr-2 tabular-nums">{r.places}</td>
@@ -152,7 +150,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
           <Card wide title={`본문에서 이어진 법령 ${linkedRows.length}개`} help={{ kind: "panel", id: "set.lawLinkedList" }}>
             <ul className="grid gap-x-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
               {linkedRows.map((r) => (
-                <li key={r.law} data-law={findText(r.law)} className="flex items-center justify-between gap-2 border-t border-[var(--line)] py-1">
+                <li key={r.law} data-law={findText(r.law)} data-law-name={r.law} className="flex flex-wrap items-center justify-between gap-x-2 border-t border-[var(--line)] py-1">
                   <span className="min-w-0 truncate">
                     <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
                       {r.law}
@@ -160,6 +158,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                     <span className="text-xs text-[var(--muted)]">{inner.get(r.law)?.size ?? 0}개 조</span>
                   </span>
                   {r.repealed ? <Badge tone="danger">폐지됨</Badge> : r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
+                  <span data-law-hits className="basis-full" />
                 </li>
               ))}
             </ul>

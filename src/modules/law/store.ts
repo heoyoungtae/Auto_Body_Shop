@@ -361,3 +361,29 @@ export async function lawVersionTodos(db: Db, actor: { roles: string[] }) {
     },
   ];
 }
+
+export type LawFindEntry = { law: string; arts: { jo: string; title: string; text: string }[]; forms: { label: string; title: string }[] };
+
+/** 법령 근거 찾기 칸(대표 2026-12-24 "찾기는 모든 내용을 다 포함"): 받아 둔 지금 판 조문(제목·본문)과 그 조를 쓰는 앱 글, 별표·서식 제목 */
+export async function lawFindIndex(db: Db): Promise<LawFindEntry[]> {
+  const versions = await db.select({ id: lawVersion.id, law: lawVersion.law, byl: lawVersion.byl }).from(lawVersion).orderBy(desc(lawVersion.promulgated), desc(lawVersion.fetchedAt));
+  const cur = new Map<string, { id: string; byl: unknown }>();
+  for (const v of versions) if (!cur.has(v.law)) cur.set(v.law, v);
+  const ids = [...cur.values()].map((v) => v.id);
+  const arts = ids.length ? await db.select({ versionId: lawArticle.versionId, jo: lawArticle.jo, title: lawArticle.title, body: lawArticle.body }).from(lawArticle).where(inArray(lawArticle.versionId, ids)) : [];
+  const out: LawFindEntry[] = [];
+  for (const [law, v] of cur) {
+    const places = (jo: string) =>
+      LAW_REFS.filter((r) => lawKeyOf(r.law) === lawKeyOf(law) && r.jo === jo)
+        .flatMap((r) => r.places.map((p) => `${p.where} ${p.text}`))
+        .join("\n");
+    out.push({
+      law,
+      arts: arts
+        .filter((a) => a.versionId === v.id)
+        .map((a) => ({ jo: a.jo, title: a.title ?? "", text: `${a.body}\n${places(a.jo)}` })),
+      forms: ((v.byl as Byl[] | null) ?? []).map((b) => ({ label: `${/서식|별지/.test(b.kind) ? "별지" : "별표"} ${b.no}${b.branch ? `의${b.branch}` : ""}`, title: decodeEnt(b.title) })),
+    });
+  }
+  return out;
+}
