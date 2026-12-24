@@ -138,4 +138,27 @@ describe("지난 기록 옮기기(0124)", () => {
     expect(a.works).not.toContain("replace");
     expect(await worksResyncTick(db)).toBe(0);
   });
+  it("143조1223: 부분 도장 줄을 한판으로 고치면 진단 도장 범위도 한판, 되돌리면 부분", async () => {
+    const roId = await intake();
+    await saveDamage(db, tech(), roId, { part: "f_bumper", kind: "S", sizeCm: 5, depthMm: 0, paintLayer: "clear", crease: false, broken: false, structural: false, works: ["detach", "spot"] });
+    await confirmDiagnosis(db, { id: ids.manager, roles: ["plant_manager"] }, roId, "", now);
+    const { id } = await createEstimate(db, advisor(), roId, now);
+    let [a] = await dmg(roId);
+    expect(a.paintScope).toBe("part");
+    const spot = (await getEstimate(db, id)).lines.find((l) => l.damageId === a.id && l.name.includes("부분 도장"))!;
+    await db.update(estimateLine).set({ name: "앞범퍼 도장", category: "paint" }).where(eq(estimateLine.id, spot.id));
+    await syncWorks(db, id);
+    [a] = await dmg(roId);
+    expect(a.works).toEqual(["detach", "paint"]);
+    expect(a.paintScope).toBe("full");
+    await db.update(estimateLine).set({ name: "앞범퍼 부분 도장", category: "spot" }).where(eq(estimateLine.id, spot.id));
+    await syncWorks(db, id);
+    [a] = await dmg(roId);
+    expect(a.paintScope).toBe("part");
+    // 작업은 맞는데 범위만 어긋난 지난 기록도 새 버전 뒤 한 번 맞춘다
+    await db.update(roDamage).set({ paintScope: "full" }).where(eq(roDamage.id, a.id));
+    expect(await worksResyncTick(db)).toBeGreaterThan(0);
+    [a] = await dmg(roId);
+    expect(a.paintScope).toBe("part");
+  });
 });
