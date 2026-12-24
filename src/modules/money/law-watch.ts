@@ -97,7 +97,7 @@ export async function lawWatchStatus(db: Db) {
 export async function saveLawKey(db: Db, actor: { id: string; roles: string[] }, key: string) {
   if (!actor.roles.includes("owner")) throw new UserError("법령 개정 알림 설정은 대표만 바꿉니다");
   const k = key.trim();
-  if (k && !/^[A-Za-z0-9._-]{2,40}$/.test(k)) throw new UserError("법제처 Open API 신청 때 받은 OC 값(이메일 @ 앞부분)을 넣어 주세요");
+  if (k && !/^[A-Za-z0-9._-]{2,40}$/.test(k)) throw new UserError("법제처 Open API 신청 때 받은 API 인증키(OC, 신청 때 직접 정한 값)를 넣어 주세요");
   const c = await loadCfg(db);
   await saveCfg(db, { ...c, keyEnc: k ? encrypt(k) : null }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: k ? "law.key.set" : "law.key.clear", entityType: "config", entityId: CFG });
