@@ -14,7 +14,8 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
 import { BasisTabs } from "../_basis-tabs";
-import { builtinAction, decideRuleAction, detachRuleOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
+import { builtinAction, decideRuleAction, detachRuleOpAction, learnedOpAction, pairOnceAction, saveDetachRuleAction } from "./actions";
+import { LEARNED_DROP_OFF, loadLearned } from "@/modules/repair/learned-lines";
 
 /** 견적 자동 규칙(대표 2026-12-04 "모든 규칙은 설정에서 관리"): 진단 → 견적 줄을 만들 때 쓰는 규칙을 보고 고친다. 지금은 '작업할 때 함께 떼는 부품'(규칙마다 판금+도장·도장만·교환·탈부착만 중 고름) */
 export default async function EstimateRulesPage({ searchParams }: { searchParams: Promise<{ edit?: string; reset?: string; error?: string; notice?: string }> }) {
@@ -22,7 +23,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
   const user = await requireUser();
   const canEdit = can(user, "settings.edit");
   const db = await getDb();
-  const [{ rules, saved, pairOnce, builtin }, reqs, catalog] = await Promise.all([loadDetachRules(db), loadRuleRequests(db), laborCatalog(db)]);
+  const [{ rules, saved, pairOnce, builtin }, reqs, catalog, learned] = await Promise.all([loadDetachRules(db), loadRuleRequests(db), laborCatalog(db), loadLearned(db)]);
   // 함께 넣는 세트·작은 부품(공임 기준표 항목, 대표 2026-12-16 "세트로 설정에")
   const pickOpts = PICK_ITEM_CODES.map((code) => catalog.find((d) => d.code === code)).filter((d): d is NonNullable<typeof d> => !!d).map((d) => ({ value: d.code, label: `${lineNameOf(d)}${d.kind === "price" ? ` ${d.value.toLocaleString("ko-KR")}원` : ""}` }));
   // 업체 규칙·요청한 사람 이름
@@ -45,6 +46,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
   const resetId = canEdit && reset && (reset === "all" || DEFAULT_DETACH_RULES.some((d) => d.id === reset)) ? reset : null;
   const resetRows = resetId ? resetPreview(rules, builtin, resetId, builtinNames) : [];
   const KIND = { same: "그대로", changed: "바뀜", add: "다시 넣음", drop: "빠짐" } as const;
+  const learnedTitle = `차종별 배운 줄 ${learned.filter((l) => l.on).length}/${learned.length}`;
   const listTitle = `작업할 때 함께 떼는 부품 ${rules.filter((r) => r.on).length}/${rules.length}`;
   return (
     <>
@@ -179,6 +181,63 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
           </form>
           {!canEdit && <p className="mt-2 text-sm">바꾸는 것은 대표가 합니다.</p>}
         </Card>
+        {/* 차종별 배운 줄(대표 2026-12-24 '바로 넣고 배운 줄 딱지') */}
+        <div id="learned" className="scroll-mt-20 xl:col-span-2">
+          <Card title={learnedTitle} help={{ kind: "panel", id: "set.learnedLines" }}>
+            {learned.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--line)] text-left text-xs text-[var(--muted)]">
+                      <th className="py-1.5 pr-3 font-medium">차종</th>
+                      <th className="py-1.5 pr-3 font-medium">작업 부위·작업</th>
+                      <th className="py-1.5 pr-3 font-medium">넣는 줄</th>
+                      <th className="py-1.5 pr-3 font-medium">배운 견적</th>
+                      <th className="py-1.5 pr-3 font-medium">지움</th>
+                      {canEdit && <th className="py-1.5" />}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)]">
+                    {[...learned].sort((a, b) => a.model.localeCompare(b.model, "ko") || a.part.localeCompare(b.part)).map((l) => (
+                      <tr key={l.id} className={l.on ? "" : "text-[var(--muted)]"}>
+                        <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                          {l.model}
+                          {!l.on && <span className="ml-1 rounded border border-[var(--line)] px-1 text-xs font-normal">{l.off === "auto" ? "두 번 지워 꺼짐" : "꺼짐"}</span>}
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          {partLabel(l.part)}
+                          {l.sub ? `(${l.sub})` : ""} {RULE_WHEN[l.when]}
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          {l.item.name} {l.item.won.toLocaleString("ko-KR")}원
+                        </td>
+                        <td className="py-1.5 pr-3 whitespace-nowrap">{l.from}</td>
+                        <td className="py-1.5 pr-3 whitespace-nowrap">
+                          {l.drops.length}/{LEARNED_DROP_OFF}
+                        </td>
+                        {canEdit && (
+                          <td className="py-1.5 text-right whitespace-nowrap">
+                            <form action={learnedOpAction} className="inline-flex items-center justify-end gap-0.5">
+                              <input type="hidden" name="id" value={l.id} />
+                              <button type="submit" name="op" value="toggle" aria-label={l.on ? "끄기" : "켜기"} data-tip={l.on ? "끄기" : "다시 켜기(지운 횟수는 0부터)"} className={`${ICON} ${l.on ? "text-[var(--ok)]" : "text-[var(--muted)]"}`}>
+                                {l.on ? "●" : "○"}
+                              </button>
+                              <button type="submit" name="op" value="remove" aria-label="지우기" data-tip="지우기" className={`${ICON} text-[var(--danger)]`}>
+                                ✕
+                              </button>
+                            </form>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-[var(--muted)]">아직 배운 줄이 없습니다. 견적을 발급할 때 손으로 더한 탈부착 줄이 있으면 그 차종으로 배웁니다.</p>
+            )}
+          </Card>
+        </div>
         {reqs.length > 0 && (
           <div id="requests" className="scroll-mt-20 xl:col-span-2">
             <Card title={`직원이 요청한 규칙 ${reqs.length}`} help={{ kind: "panel", id: "set.ruleRequests" }}>

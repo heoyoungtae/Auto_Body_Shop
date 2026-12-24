@@ -197,6 +197,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.sub_parts": "차 세부 부위 목록 바꿈",
   "repair.sub_aliases": "세부 부위 다른 말 표 바꿈",
   "estimate.detach_rules": "견적 자동 규칙(함께 떼는 부품) 바꿈",
+  "estimate.learned_lines": "차종별 배운 줄(견적 자동 규칙) 바뀜",
   "repair.new_part_merge": "새로 적은 부위를 있는 이름으로 합침",
   "repair.new_part_request": "새로 적은 부위를 정식 부위로 요청",
   "repair.new_part_keep": "새로 적은 부위 적용 그만함",

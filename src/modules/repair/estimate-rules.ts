@@ -344,7 +344,8 @@ export function detachMoney(out: LineDraft[], p: PartnerRates, rearOff: boolean,
     const before = sum.get(k) ?? 0;
     const room = Math.max(0, cap - before);
     if (l.laborWon > room) {
-      l.note = room ? `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원(${l.laborWon.toLocaleString("ko-KR")}원에서 줄임)` : `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원에 포함`;
+      // 배운 줄 딱지는 남긴다(지움 세기에 씀)
+      if (l.note !== LEARNED_NOTE) l.note = room ? `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원(${l.laborWon.toLocaleString("ko-KR")}원에서 줄임)` : `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원에 포함`;
       l.laborWon = room;
     }
     sum.set(k, before + l.laborWon);

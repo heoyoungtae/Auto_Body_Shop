@@ -58,7 +58,7 @@ const TAG_CLASS: Record<string, string> = {
 
 /** 작업자용 종이에는 돈 이야기(한 부위 탈부착 상한으로 줄인 금액) 메모를 싣지 않는다(대표 2026-12-23) */
 function workerNote(note: string | null | undefined) {
-  if (!note || /탈부착 상한/.test(note)) return null;
+  if (!note || /탈부착 상한/.test(note) || note.startsWith("배운 줄")) return null;
   return note;
 }
 
