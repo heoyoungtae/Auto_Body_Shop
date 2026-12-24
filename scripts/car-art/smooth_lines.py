@@ -63,7 +63,7 @@ def _dir(p, at_end, n=8):
     return v / d if d else v
 
 
-def clean(mask, U, hole=30, close=1.0, min_spur=12, min_len=14, gap=16, gap_angle=30, sigma=5.0, width=1.1):
+def clean(mask, U, hole=30, close=1.0, min_spur=12, min_len=14, gap=16, gap_angle=30, sigma=5.0, sigma_max=14.0, width=1.1):
     """선 자리(bool, U배) → 다듬어 다시 그린 선(uint8, 0=선 255=바탕). 길이·폭·구멍 값은 원본 픽셀 단위.
     close: 이 거리 안의 나란한 두 줄은 한 줄로 붙임. hole: 이보다 작은 구멍은 메움(두 줄 선이 뼈대에서 사다리·거품 모양이 되지 않게)"""
     if close:
@@ -118,12 +118,43 @@ def clean(mask, U, hole=30, close=1.0, min_spur=12, min_len=14, gap=16, gap_angl
     for p, _, _ in keep:
         q = p
         if len(p) > 5:
-            s = sigma * U
-            q = np.stack([ndi.gaussian_filter1d(p[:, 0], s, mode='nearest'), ndi.gaussian_filter1d(p[:, 1], s, mode='nearest')], 1)
-            q[0], q[-1] = p[0], p[-1]  # 끝은 그대로(이음매가 벌어지지 않게)
+            # 긴 줄일수록 더 고르게(긴 선의 큰 울퉁불퉁함까지 펴기), 짧은 줄은 모양 유지
+            s = float(np.clip(len(p) / 6, sigma * U, sigma_max * U))
+            if np.abs(p[0] - p[-1]).max() <= 1.5:
+                # 닫힌 고리(주유구 뚜껑 등): 한 바퀴 이어서 고르게
+                q = np.stack([ndi.gaussian_filter1d(p[:, 0], s, mode='wrap'), ndi.gaussian_filter1d(p[:, 1], s, mode='wrap')], 1)
+            else:
+                q = np.stack([ndi.gaussian_filter1d(p[:, 0], s, mode='nearest'), ndi.gaussian_filter1d(p[:, 1], s, mode='nearest')], 1)
+                q[0], q[-1] = p[0], p[-1]  # 끝은 그대로(이음매가 벌어지지 않게)
         pts = np.round(q[:, ::-1] * 16).astype(np.int32).reshape(-1, 1, 2)
         cv2.polylines(out, [pts], False, 0, th, cv2.LINE_AA, shift=4)
     for b in bridges:
         pts = np.round(b[:, ::-1] * 16).astype(np.int32).reshape(-1, 1, 2)
         cv2.polylines(out, [pts], False, 0, th, cv2.LINE_AA, shift=4)
     return out
+
+
+def draw_wheels(hi, wheels, U, width=1.1, spokes=10, twin=0.0):
+    """옆모습 바퀴를 둥근 선으로 새로 그린다(흐린 원본의 타이어·휠 무늬는 줄로 뽑으면 찌그러진다).
+    wheels: [(cx, cy, R, r)] 원본 픽셀(hi 의 왼쪽 위 기준) — R 타이어 바깥, r 휠 테.
+    그 안의 예전 선은 지우고 타이어 원·휠 테·안쪽 테·허브·살을 같은 굵기로 그린다.
+    twin: 살을 두 줄 한 쌍으로(사이 각도, 도). 0 이면 한 줄"""
+    th = max(1, int(round(width * U)))
+    sh = 16
+
+    def P(x, y):
+        return (int(round(x * U * sh)), int(round(y * U * sh)))
+
+    def circ(cx, cy, rad):
+        cv2.circle(hi, P(cx, cy), int(round(rad * U * sh)), 0, th, cv2.LINE_AA, shift=4)
+    for cx, cy, R, r in wheels:
+        cv2.circle(hi, P(cx, cy), int(round((R + 4) * U * sh)), 255, -1, cv2.LINE_AA, shift=4)
+        circ(cx, cy, R)
+        circ(cx, cy, r)
+        circ(cx, cy, r * 0.88)
+        circ(cx, cy, r * 0.24)
+        for k in range(spokes):
+            a0 = 2 * np.pi * k / spokes - np.pi / 2
+            for a in ((a0 - np.radians(twin) / 2, a0 + np.radians(twin) / 2) if twin else (a0,)):
+                cv2.line(hi, P(cx + np.cos(a) * r * 0.3, cy + np.sin(a) * r * 0.3), P(cx + np.cos(a) * r * 0.88, cy + np.sin(a) * r * 0.88), 0, th, cv2.LINE_AA, shift=4)
+    return hi

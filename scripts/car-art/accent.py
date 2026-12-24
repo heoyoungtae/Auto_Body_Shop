@@ -50,6 +50,8 @@ SRC = CFG['src']
 SPEC = CFG['spec']
 THR = 200
 RIDGE = {}
+# 옆모습 바퀴(잘라 낸 옆모습 원본 픽셀: 중심·타이어 반지름·휠 테 반지름, 밝기 단면으로 잰 값)와 살 모양
+WHEELS = {'hb': ([(189, 287, 73, 47), (793, 287, 73, 47)], 10, 9), 'sd': ([(218, 321, 86, 65), (934, 322, 86, 64)], 10, 0)}[MODE]
 BH, BH_MIN = (9, 14) if MODE == 'hb' else (13, 10)
 HOLLOW = {'side': 2, 'top': 2, 'front': 2, 'rear': 2}
 K = 3
@@ -151,7 +153,8 @@ def load(view):
     rid = smooth_lines.ridge(orig, K, allow, **RIDGE)
     mask = (rid | smooth_lines.ridge_edges(edge2, K)) & near
     sl2 = (slice(bb[1] * K, bb[3] * K), slice(bb[0] * K, bb[2] * K))
-    return Image.fromarray(g).crop(bb), mask[sl2]
+    wl = [(cx - bb[0], cy - bb[1], R, r) for cx, cy, R, r in WHEELS[0]] if view == 'side' else []
+    return Image.fromarray(g).crop(bb), (mask[sl2], wl)
 
 
 def keep_full(keep, bb, shape):
@@ -177,7 +180,7 @@ def trace_svg(hi, out, thr, k):
     bw = big.point(lambda v: 0 if v < thr else 255).convert('1')
     pbm = out + '.pbm'
     bw.save(pbm)
-    subprocess.run(['potrace', '-s', '-o', out + '.svg', '--turdsize', str(2 * k), '--alphamax', '1.0', '--opttolerance', '0.6', '-u', '1', pbm], check=True)
+    subprocess.run(['potrace', '-s', '-o', out + '.svg', '--turdsize', str(2 * k), '--alphamax', '1.2', '--opttolerance', '1.0', '-u', '1', pbm], check=True)
     os.remove(pbm)
     s = open(out + '.svg').read()
     s = re.sub(r'<\?xml.*?\?>\s*', '', s)
@@ -246,9 +249,19 @@ for v, im in ims.items():
     x = (fw - W) / 2
     y = (fh - Hh) / 2 if v == 'top' else GROUND - Hh
     # 선 굵기는 화면에서 옆모습과 같게(원본 배율이 면마다 달라서)
-    trace_svg(smooth_lines.clean(HI[v], K, width=1.1 * s / sc), f'{OUT}/{NAME}-{v}', 128, K)
+    mk, wl = HI[v]
+    hi = smooth_lines.draw_wheels(smooth_lines.clean(mk, K, width=1.1 * s / sc), wl, K, width=1.1 * s / sc, spokes=WHEELS[1], twin=WHEELS[2])
+    if wl:
+        print('wheels(glass-lamp.json)', [[round(cx * K), round(cy * K), round(R * K), round(r * K)] for cx, cy, R, r in wl])
+    trace_svg(hi, f'{OUT}/{NAME}-{v}', 128, K)
+    # 실루엣(부위를 자르는 차 테두리)은 새 선 그림으로: 예전 흐린 그림의 타이어는 크고 어긋나 차 색이 타이어 밖으로 삐져나왔다
+    small = Image.fromarray(hi).resize(im.size, Image.BOX)
+    sil = silhouette(small, 235)
+    yy, xx = np.mgrid[:im.size[1], :im.size[0]]
+    for cx, cy, R, r in wl:
+        sil |= (xx - cx) ** 2 + (yy - cy) ** 2 <= (R + 0.5) ** 2
     im.save(f'{OUT}/{NAME}-{v}.png')
-    L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(silhouette(im, THR), sc, x, y), 'px': [w, h]}
+    L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(sil, sc, x, y), 'px': [w, h]}
 print('scale', round(s, 3), round(se, 3), {v: (L[v]['x'], L[v]['y'], L[v]['w'], L[v]['h']) for v in L})
 json.dump(L, open(f'{OUT}/{NAME}-layout.json', 'w'))
 
