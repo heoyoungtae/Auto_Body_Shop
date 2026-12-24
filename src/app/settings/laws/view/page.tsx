@@ -3,7 +3,7 @@ import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { lawKeyOf } from "@/modules/law/cite";
 import { formCites, tidyArticle } from "@/modules/law/cite";
-import { decodeEnt, LAW_REFS, lawDetail, lawFileUrl, matchByl, type Byl, type OldNew } from "@/modules/law/store";
+import { decodeEnt, LAW_REFS, lawDetail, lawFormHref, matchByl, type Byl, type OldNew } from "@/modules/law/store";
 import { lawLink } from "@/modules/platform/policy-meta";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../../_assist";
@@ -132,19 +132,9 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
                       {f.branch ? `의${f.branch}` : ""}
                     </span>{" "}
                     {f.b ? (
-                      <>
-                        <span className="text-[var(--muted)]">{decodeEnt(f.b.title)}</span>{" "}
-                        {f.b.pdf && (
-                          <a href={lawFileUrl(f.b.pdf)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
-                            PDF
-                          </a>
-                        )}{" "}
-                        {f.b.file && (
-                          <a href={lawFileUrl(f.b.file)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
-                            한글 파일
-                          </a>
-                        )}
-                      </>
+                      <Link href={lawFormHref(law, f.b)} className="text-[var(--accent)]">
+                        {decodeEnt(f.b.title)}
+                      </Link>
                     ) : (
                       <span className="text-xs text-[var(--muted)]">{byl ? "이 법령 별표·서식 목록에 없음" : "목록은 다음 확인 때 받음"}</span>
                     )}

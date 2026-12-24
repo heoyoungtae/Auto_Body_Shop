@@ -155,6 +155,13 @@ export function parseByl(body: unknown): Byl[] {
 /** 법제처 링크가 주소 앞부분 없이 오면 www.law.go.kr 를 붙인다 */
 export const lawFileUrl = (u: string) => (!u ? "" : /^https?:\/\//.test(u) ? u : `https://www.law.go.kr${u.startsWith("/") ? "" : "/"}${u}`);
 
+/** 법제처 파일 링크 속 파일 번호(flSeq) */
+export const flSeqOf = (u: string) => /flSeq=(\d+)/.exec(u)?.[1] ?? "";
+
+/** 앱 안 별표·서식 미리보기 주소(대표 2026-12-24 "미리보기가 먼저, 내려받기 버튼은 그 속에") */
+export const lawFormHref = (law: string, b: Pick<Byl, "no" | "branch" | "kind">) =>
+  `/settings/laws/form?law=${encodeURIComponent(law)}&no=${b.no}&branch=${b.branch}&kind=${encodeURIComponent(/서식|별지/.test(b.kind) ? "별지" : "별표")}`;
+
 /** 본문 속 '별지 제N호의M서식'·'별표 N'에 맞는 별표·서식 */
 export function matchByl(list: Byl[], kind: "별지" | "별표", no: number, branch: number) {
   const same = list.filter((b) => b.no === no && b.branch === branch);
