@@ -10,6 +10,7 @@
   - 지프(각진 SUV): jeep-wrangler-unlimited-2019(옆)·jeep-wrangler-2018(위·앞·뒤) — `jeep.py` 로 따로 만듭니다(아래)
   - 미니밴(카니발): 대표가 올린 기아 카니발 선화 — `minivan.py` 로 따로 만듭니다(아래)
   - 엑센트(해치백·세단): 대표가 올린 현대 엑센트 도면 — `accent.py` 로 따로 만듭니다(아래)
+  - 그랜저(GN7·HG): 대표가 올린 현대 그랜저 도면 — `grandeur.py` 로 따로 만듭니다(아래)
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
 ```
@@ -138,6 +139,23 @@ cp OUT/minivan-*.svg ../../public/car/
 python3 -I accent.py hb OUT ../../src/modules/repair/car-art-accent.ts
 python3 -I accent.py sd OUT ../../src/modules/repair/car-art-accent-sedan.ts
 cp OUT/accent-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
+```
+
+## 그랜저(GN7·HG)
+
+원본: hyundai-grandeur-2023.png(GN7, 흰 차·회색 선), hyundai-azera-2012.png(HG, 수출명 아제라, 갈색 차) — 대표가 올린 현대 그랜저 도면(2026-12-25). 저장소에는 넣지 않습니다.
+엑센트보다 선을 깔끔하게 뽑습니다(대표 "선이 깔끔하지 않네"): 2배로 키워 가는 선을 두 문턱으로 찾고, 겹선·점선은 메워 한 줄로, 끊긴 끝은 잇고,
+차 둘레는 원본의 차 모양 테두리(가우스로 혹 없앰)로 그립니다.
+마지막에 가운데 줄을 줄 조각(skan)으로 나눠 짧은 외톨이·잔가지를 버리고, 줄마다 좌표를 가우스(σ=원본 5px)로 고르게 편 뒤 같은 굵기로 다시 그립니다(대표 "아직도 선이 울퉁불퉁하네", `smooth_draw`). pip install skan
+선을 다시 뽑으면 `glass-lamp.json` 구역 번호도 다시 맞춥니다. GN7 옆모습 바퀴는 흐린 휠 무늬 대신 원으로 새로 그립니다. HG 위 모습은 앞이 오른쪽이라 180° 돌립니다.
+부위는 세단(sedan)과 같고, 경계는 `grandeur-zones.json`·`grandeur-hg-zones.json`, 필러(A·B·C)는 `pillar-zones.json` 의 grandeur·grandeur_hg.
+
+```
+python3 -I grandeur.py gn OUT ../../src/modules/repair/car-art-grandeur.ts
+python3 -I grandeur.py hg OUT ../../src/modules/repair/car-art-grandeur-hg.ts
+cp OUT/grandeur-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
