@@ -35,7 +35,7 @@ export const RULES: RuleEntry[] = [
   { k: "labor", g: "estimate", name: "공임 기준표(시간당 공임·표준 시간·도장 단가·등급 계수)", state: "settings", where: "설정 › 공임 기준표", href: "/settings/labor" },
   { k: "sheetGrade", g: "estimate", name: "판금 단계표(테크베이 가이드라인: 경 3만·중 5만·심 5~15만). 테크베이 견적 판금 줄에서 단계를 고르면 이 금액, 업체 단가표 판금 칸 범위", state: "settings", where: "설정 › 견적 기준 › 판금 단계", href: "/settings/sheet-grade" },
   { k: "partner", g: "estimate", name: "업체 단가표(테크베이 등 업체 고객 고정 금액)", state: "settings", where: "설정 › 업체 단가표", href: "/settings/labor/partner" },
-  { k: "partnerDetach", g: "estimate", name: "업체 단가표 탈부착 금액 기준: 뒷범퍼 탈부착 따로 단가(테크베이 국산·수입 5만), 뒷범퍼 뗄 때 리어램프(0원=포함), 한 번호(부위) 탈부착 합계 상한(테크베이 5만)", state: "settings", where: "설정 › 업체 단가표 › 탈부착(도장할 때)·탈부착 금액 기준", href: "/settings/labor/partner" },
+  { k: "partnerDetach", g: "estimate", name: "업체 단가표 탈부착 금액 기준: 뒷범퍼 탈부착 따로 단가(테크베이 국산·수입 5만), 뒷범퍼 뗄 때 리어램프(0원=포함), 한 부위 탈부착 합계 상한(같은 부위의 작은 부품 번호까지 묶음, 테크베이 5만)", state: "settings", where: "설정 › 업체 단가표 › 탈부착(도장할 때)·탈부착 금액 기준", href: "/settings/labor/partner" },
   { k: "subParts", g: "estimate", name: "세부 부위 이름", state: "settings", where: "설정 › 차 부위·세부 부위", href: "/settings/body-parts" },
   { k: "learnClassify", g: "estimate", name: "고친 기록으로 배운 답(요청 문장 읽기·요청별 견적 줄·항목 구분·작업 자리)·기준·끄기·고정", state: "settings", where: "설정 › 배운 것", href: "/settings/learn" },
   { k: "noRepair", g: "work", name: "수리 없이 출고 까닭 목록·같은 차 다시 왔을 때 알리는 날수", state: "settings", where: "설정 › 작업·검사 기준 › 수리 없이 출고", href: "/settings/work-basis?tab=norepair" },

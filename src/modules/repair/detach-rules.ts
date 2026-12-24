@@ -29,7 +29,8 @@ export function cleanRules(raw: unknown): DetachRule[] | null {
     const models = cleanModels(x.models);
     const when = Array.isArray(x.when) ? [...new Set(x.when.filter((w): w is RuleWhen => typeof w === "string" && isRuleWhen(w)))] : [];
     const rate = typeof x.rate === "string" && x.rate ? x.rate.slice(0, 60) : undefined;
-    out.push({ id: x.id, paint: x.paint, detach: [...new Set(detach)], spot: x.spot !== false, on: x.on !== false, ...(when.length ? { when } : {}), ...(items.length ? { items } : {}), ...(rate ? { rate } : {}), ...(models.length ? { models } : {}) });
+    const subs = cleanModels(x.subs);
+    out.push({ id: x.id, paint: x.paint, detach: [...new Set(detach)], spot: x.spot !== false, on: x.on !== false, ...(when.length ? { when } : {}), ...(items.length ? { items } : {}), ...(rate ? { rate } : {}), ...(models.length ? { models } : {}), ...(subs.length ? { subs } : {}) });
   }
   return out;
 }
@@ -44,7 +45,7 @@ export function cleanModels(raw: unknown): string[] {
  * 규칙 화면에서 바로 고르는 작업 항목(대표 2026-12-16 "세트로 설정에"): 공임 기준표 탈부착 세트와 작은 부품 탈부착.
  * 고르면 그 진단 번호에 그 항목 줄이 들어간다(금액은 그 견적의 단가표대로)
  */
-export const PICK_ITEM_CODES = ["SET-catch-trim", "SET-catch-trim-mirror", "RI-handle", "RI-trim", "RI-molding", "RI-emblem"] as const;
+export const PICK_ITEM_CODES = ["SET-catch-trim", "SET-catch-trim-mirror", "SET-mirror-trim", "RI-handle", "RI-trim", "RI-molding", "RI-emblem"] as const;
 
 /** 규칙이 넣는 작업 항목 다듬기(이름 있는 것만, 부품 줄은 안 됨) */
 export function cleanItems(raw: unknown): RuleItem[] {
@@ -108,8 +109,10 @@ export async function savePairOnce(db: Db, actor: Actor, on: boolean) {
 /** 규칙 한 줄 설명(예: "운전석 앞펜더 도장 → 운전석 헤드램프·앞범퍼 탈부착") */
 /** 규칙의 작업 이름(예: "판금+도장·도장만·교환") */
 export const whenText = (r: { when?: RuleWhen[] }) => whenOf(r).map((w) => RULE_WHEN[w]).join("·");
-export const ruleText = (r: Pick<DetachRule, "paint" | "detach" | "when" | "items" | "models">) =>
-  `${r.models?.length ? `[${r.models.join("·")}만] ` : ""}${partLabel(r.paint)} ${whenText(r)} → ${[r.detach.length ? `${r.detach.map(partLabel).join("·")} 탈부착` : "", ...(r.items ?? []).map((i) => `'${i.name}'`)].filter(Boolean).join(" · ")}`;
+export const ruleText = (r: Pick<DetachRule, "paint" | "detach" | "when" | "items" | "models" | "subs">) =>
+  `${r.models?.length ? `[${r.models.join("·")}만] ` : ""}${partLabel(r.paint)}${subsText(r)} ${whenText(r)} → ${[r.detach.length ? `${r.detach.map(partLabel).join("·")} 탈부착` : "", ...(r.items ?? []).map((i) => `'${i.name}'`)].filter(Boolean).join(" · ")}`;
+/** 작은 부품 낱말 규칙 표시(예: "(가니시·클래딩·스키드만)") */
+export const subsText = (r: { subs?: string[] }) => (r.subs?.length ? `(${[...new Set(r.subs.map((w) => w.replace(/가니쉬/, "가니시")))].join("·")}만)` : "");
 /** 고른 작업 → 저장 값(처음 값과 같으면 비움) */
 export function checkWhen(raw: string[]): RuleWhen[] | undefined {
   const w = [...new Set(raw.filter(isRuleWhen))];
@@ -138,7 +141,7 @@ const mustEdit = (actor: Actor) => {
   if (!can(actor, "settings.edit")) throw new UserError("견적 자동 규칙은 대표가 바꿉니다(권한표 '설정 바꾸기')");
 };
 
-export type RuleInput = { id?: string; paint: string; detach: string[]; spot: boolean; on?: boolean; when?: string[]; picks?: RuleItem[]; models?: string };
+export type RuleInput = { id?: string; paint: string; detach: string[]; spot: boolean; on?: boolean; when?: string[]; picks?: RuleItem[]; models?: string; subs?: string };
 
 /** 더하기(id 없음)·고치기(id 있음) */
 export async function saveDetachRule(db: Db, actor: Actor, input: RuleInput) {
@@ -149,18 +152,20 @@ export async function saveDetachRule(db: Db, actor: Actor, input: RuleInput) {
   const kept = (before.find((r) => r.id === input.id)?.items ?? []).filter((i) => !(i.code && pickable.has(i.code)));
   const items = input.picks ? cleanItems([...kept, ...input.picks]) : before.find((r) => r.id === input.id)?.items ?? [];
   const models = cleanModels(input.models ?? "");
+  const subs = cleanModels(input.subs ?? "");
   const detach = checkRule(input.paint, input.detach, items);
   const when = checkWhen(input.when ?? whenOf({}));
-  const w = { ...(when ? { when } : {}), ...(items.length ? { items } : {}), ...(models.length ? { models } : {}) };
+  const w = { ...(when ? { when } : {}), ...(items.length ? { items } : {}), ...(models.length ? { models } : {}), ...(subs.length ? { subs } : {}) };
   let id = input.id ?? "";
   const next = before.map((r) => ({ ...r }));
   if (input.id) {
     const i = next.findIndex((r) => r.id === input.id);
     if (i < 0) throw new UserError("없는 규칙입니다(다른 사람이 지웠을 수 있음)");
-    const { when: _old, items: _oi, models: _om, ...rest } = next[i];
+    const { when: _old, items: _oi, models: _om, subs: _os, ...rest } = next[i];
     void _old;
     void _oi;
     void _om;
+    void _os;
     next[i] = { ...rest, paint: input.paint, detach, spot: input.spot, on: input.on ?? rest.on, ...w };
   } else {
     if (next.length >= DETACH_RULE_MAX) throw new UserError(`규칙은 ${DETACH_RULE_MAX}개까지 둡니다`);

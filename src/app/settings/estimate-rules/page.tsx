@@ -4,7 +4,7 @@ import { can } from "@/modules/auth/permissions";
 import { BODY_PARTS, partLabel } from "@/modules/repair/body-map";
 import { inArray } from "drizzle-orm";
 import { appUser, customer } from "@/db/schema";
-import { defaultState, DETACH_RULE_MAX, isDefaultRule, loadDetachRules, loadRuleRequests, PICK_ITEM_CODES, resetPreview, whenText } from "@/modules/repair/detach-rules";
+import { defaultState, DETACH_RULE_MAX, isDefaultRule, loadDetachRules, loadRuleRequests, PICK_ITEM_CODES, resetPreview, subsText, whenText } from "@/modules/repair/detach-rules";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { lineNameOf } from "@/modules/repair/labor";
 import { seoulDateTime } from "@/modules/platform/time";
@@ -76,6 +76,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                       <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
                         {r.models?.length ? <span className="mr-1 rounded border border-[var(--accent)] px-1 text-xs font-normal text-[var(--accent)]">{r.models.join("·")}만</span> : null}
                         {partLabel(r.paint)}
+                        {subsText(r)}
                         {!r.on && <span className="ml-1 rounded border border-[var(--line)] px-1 text-xs font-normal">꺼짐</span>}
                       </td>
                       <td className="py-1.5 pr-3">
@@ -274,6 +275,7 @@ export default async function EstimateRulesPage({ searchParams }: { searchParams
                   ) : null;
                 })()}
                 <TextField help="set.detachModels" name="models" defaultValue={(cur?.models ?? []).join(", ")} maxLength={120} placeholder="예: 포터" />
+                <TextField help="set.detachSubs" name="subs" defaultValue={(cur?.subs ?? []).join(", ")} maxLength={120} placeholder="예: 가니시, 클래딩, 스키드" />
                 <CheckGroup help="set.detachSpot" name="spot" options={[{ value: "on", label: "부분 도장일 때도 넣기(도장 작업만)" }]} defaultChecked={!cur || cur.spot ? ["on"] : []} />
                 <div className="flex flex-wrap gap-2">
                   <SubmitButton>저장</SubmitButton>

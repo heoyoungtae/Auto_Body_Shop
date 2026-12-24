@@ -13,17 +13,18 @@ const lines = (ds: ReturnType<typeof dm>[]) => buildLines(ds, t, "solid", "gener
 const extra = (ds: ReturnType<typeof dm>[]) => lines(ds).filter((l) => /^RI-(bumper|headlamp|taillamp)$/.test(l.laborCode ?? "")).map((l) => `${l.damageId}:${l.laborCode}:${l.name}`);
 
 describe("도장할 때 함께 떼는 부품", () => {
-  it("앞펜더 도장 → 같은 쪽 헤드램프·앞범퍼 탈부착(도장 번호에 붙음)", () => {
-    expect(extra([dm("1", "l_f_fender")])).toEqual(["1:RI-headlamp:운전석 헤드램프 탈부착", "1:RI-bumper:앞범퍼 탈부착"]);
+  it("앞펜더 도장 → 같은 쪽 헤드램프 탈부착(도장 번호에 붙음, 앞범퍼는 넣지 않음 대표 2026-12-24)", () => {
+    expect(extra([dm("1", "l_f_fender")])).toEqual(["1:RI-headlamp:운전석 헤드램프 탈부착"]);
   });
-  it("앞펜더 양쪽이면 헤드램프는 '양쪽' 한 줄·한 값, 앞범퍼도 한 줄(대표 2026-12-04)", () => {
-    expect(extra([dm("1", "l_f_fender"), dm("2", "r_f_fender", "partial")])).toEqual(["1:RI-headlamp:헤드램프(양쪽) 탈부착", "1:RI-bumper:앞범퍼 탈부착"]);
+  it("앞펜더 양쪽이면 헤드램프는 '양쪽' 한 줄·한 값(대표 2026-12-04)", () => {
+    expect(extra([dm("1", "l_f_fender"), dm("2", "r_f_fender", "partial")])).toEqual(["1:RI-headlamp:헤드램프(양쪽) 탈부착"]);
     // 설정에서 끄면 쪽마다 한 줄
     const each = buildLines([dm("1", "l_f_fender"), dm("2", "r_f_fender")], t, "solid", "general", null, null, DEFAULT_DETACH_RULES, undefined, false);
     expect(each.filter((l) => l.laborCode === "RI-headlamp").map((l) => l.name)).toEqual(["운전석 헤드램프 탈부착", "조수석 헤드램프 탈부착"]);
   });
-  it("부분 도장도 같고, 뒤펜더는 같은 쪽 리어램프·뒷범퍼", () => {
-    expect(extra([dm("1", "r_quarter", "paint", { paintScope: "part" })])).toEqual(["1:RI-taillamp:조수석 리어램프 탈부착", "1:RI-bumper:뒷범퍼 탈부착"]);
+  it("부분 도장도 같고, 뒤펜더는 같은 쪽 리어램프(뒷범퍼는 넣지 않음 대표 2026-12-24)", () => {
+    expect(extra([dm("1", "r_quarter", "paint", { paintScope: "part" })])).toEqual(["1:RI-taillamp:조수석 리어램프 탈부착"]);
+    expect(extra([dm("1", "l_quarter")])).toEqual(["1:RI-taillamp:운전석 리어램프 탈부착"]);
   });
   it("뒷범퍼 도장 → 양쪽 리어램프·뒷범퍼 탈부착(뒷범퍼 번호에)", () => {
     expect(extra([dm("1", "r_bumper")]).map((s) => s.split(":").slice(0, 2).join(":"))).toEqual(["1:RI-taillamp", "1:RI-bumper"]);
@@ -45,7 +46,7 @@ describe("도장할 때 함께 떼는 부품", () => {
     expect(alsoDetach({ part: "l_f_fender", subPart: "휠 아치 몰딩", method: "paint" })).toEqual([]);
     expect(alsoDetach({ part: "l_f_fender", method: "detach" })).toEqual([]);
     expect(alsoDetach({ part: "f_bumper", method: "paint" })).toEqual([]);
-    expect(alsoDetach({ part: "l_f_fender", method: "replace" })).toEqual(["l_headlamp", "f_bumper"]);
+    expect(alsoDetach({ part: "l_f_fender", method: "replace" })).toEqual(["l_headlamp"]);
   });
   it("돕는 작업이라 번호 어긋남 알림·막힘이 없다", () => {
     const ls = lines([dm("1", "l_f_fender")]).map((l, i) => ({ id: `x${i}`, damageId: l.damageId, name: l.name, category: l.category }));
@@ -57,8 +58,7 @@ describe("도장할 때 함께 떼는 부품", () => {
     const values = Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]])));
     const p = { customerId: "c", name: "테크베이", onDate: "2026-12-04", origin: "dom" as const, values, spotPct: 50 };
     const ls = buildLines([dm("1", "l_f_fender"), dm("2", "l_quarter")], t, "solid", "general", null, p).filter((l) => /^RI-/.test(l.laborCode ?? ""));
-    // 앞펜더 번호: 헤드램프 3만+앞범퍼 3만 → 한 부위 상한 5만(대표 2026-12-21). 뒤펜더 번호: 뒷범퍼 5만에 리어램프 포함(0원)
-    expect(ls.map((l) => `${l.laborCode}:${l.laborWon}`)).toEqual(["RI-headlamp:30000", "RI-bumper:20000", "RI-taillamp:rear:0", "RI-bumper:rear:50000"]);
+    expect(ls.map((l) => `${l.laborCode}:${l.laborWon}`)).toEqual(["RI-headlamp:30000", "RI-taillamp:30000"]);
     const noHead = { ...p, values: Object.fromEntries(Object.entries(values).filter(([k]) => k !== "RI-headlamp")) };
     const h = buildLines([dm("1", "l_f_fender")], t, "solid", "general", null, noHead).find((l) => l.laborCode === "RI-headlamp")!;
     expect([h.laborWon, h.note]).toEqual([0, NO_RATE_NOTE]);
@@ -68,11 +68,11 @@ describe("도장할 때 함께 떼는 부품", () => {
     expect(alsoDetach({ part: "l_f_fender", method: "paint" }, off)).toEqual([]);
     const noSpot = DEFAULT_DETACH_RULES.map((r) => ({ ...r, spot: false }));
     expect(alsoDetach({ part: "r_quarter", method: "paint", paintScope: "part" }, noSpot)).toEqual([]);
-    expect(alsoDetach({ part: "r_quarter", method: "paint", paintScope: "full" }, noSpot)).toEqual(["r_taillamp", "r_bumper"]);
+    expect(alsoDetach({ part: "r_quarter", method: "paint", paintScope: "full" }, noSpot)).toEqual(["r_taillamp"]);
     const mine = [{ id: "x", paint: "l_f_door", detach: ["l_mirror"], spot: true, on: true }];
     const ls = buildLines([dm("1", "l_f_door")], t, "solid", "general", null, null, mine).filter((l) => l.category === "detach");
     expect(ls.map((l) => `${l.laborCode}:${l.name}`)).toEqual(["RI-mirror:운전석 사이드미러 탈부착"]);
-    expect(extra([dm("1", "l_f_fender")]).length).toBe(2);
+    expect(extra([dm("1", "l_f_fender")]).length).toBe(1);
     expect(buildLines([dm("1", "l_f_fender")], t, "solid", "general", null, null, []).some((l) => l.category === "detach")).toBe(false);
   });
   it("저장 값 검사", () => {
@@ -81,7 +81,7 @@ describe("도장할 때 함께 떼는 부품", () => {
     expect(checkRule("l_headlamp", ["f_bumper"])).toEqual(["f_bumper"]);
     expect(() => checkRule("없는부위", ["f_bumper"])).toThrow();
     expect(() => checkRule("hood", [])).toThrow();
-    expect(ruleText(DEFAULT_DETACH_RULES[0])).toBe("운전석 앞펜더 판금 있음·도장만·교환+도장 → 운전석 헤드램프·앞범퍼 탈부착");
+    expect(ruleText(DEFAULT_DETACH_RULES[0])).toBe("운전석 앞펜더 판금 있음·도장만·교환+도장 → 운전석 헤드램프 탈부착");
   });
   it("규칙마다 작업을 고른다(대표 2026-12-04 \"다른 작업은?\")", () => {
     const fog = [{ id: "x", paint: "f_bumper", detach: ["grille"], spot: true, on: true, when: ["replace" as const] }];
@@ -160,7 +160,7 @@ describe("처음 값과 견주기(대표 2026-12-16)", () => {
   const names = { smallDetach: "작은 부품", replaceDetach: "교환", material: "재료비" };
   it("바꾼 규칙·지운 규칙·직접 더한 규칙·앱 기본을 보인다", () => {
     const d4 = DEFAULT_DETACH_RULES.find((r) => r.id === "d4")!;
-    const rules = [...DEFAULT_DETACH_RULES.filter((r) => r.id !== "d4" && r.id !== "d6"), { ...d4, detach: ["r_taillamp"] }, { id: "rx", paint: "f_bumper", detach: [], spot: true, on: true, items: [{ code: null, name: "앞범퍼 탈부착", cat: "detach" as const, won: 0 }] }];
+    const rules = [...DEFAULT_DETACH_RULES.filter((r) => r.id !== "d4" && r.id !== "d6"), { ...d4, detach: ["r_taillamp", "r_bumper"] }, { id: "rx", paint: "f_bumper", detach: [], spot: true, on: true, items: [{ code: null, name: "앞범퍼 탈부착", cat: "detach" as const, won: 0 }] }];
     expect(defaultState(rules, "d4")).toBe("changed");
     expect(defaultState(rules, "d6")).toBe("missing");
     expect(defaultState(rules, "d1")).toBe("same");
@@ -193,9 +193,11 @@ describe("업체 단가표 탈부착 금액 기준(대표 2026-12-21)", () => {
     expect(det([dm("1", "f_bumper", "paint", { withDetach: true })], dom)).toEqual(["1:RI-bumper:30000"]);
     expect(det([dm("1", "f_bumper", "paint", { withDetach: true })], impP)).toEqual(["1:RI-bumper:50000"]);
   });
-  it("한 번호 탈부착 합계 상한 5만: 수입 앞펜더 = 헤드램프 3만 + 앞범퍼 2만", () => {
-    expect(det([dm("1", "l_f_fender")], impP)).toEqual(["1:RI-headlamp:30000", "1:RI-bumper:20000"]);
-    const capped = buildLines([dm("1", "l_f_fender")], t, "solid", "general", null, impP).find((l) => l.laborCode === "RI-bumper")!;
+  it("한 부위 탈부착 합계 상한 5만: 수입 앞펜더(헤드램프·앞범퍼를 떼는 규칙) = 헤드램프 3만 + 앞범퍼 2만", () => {
+    const old = [{ id: "x", paint: "l_f_fender", detach: ["l_headlamp", "f_bumper"], spot: true, on: true }];
+    const ls = buildLines([dm("1", "l_f_fender")], t, "solid", "general", null, impP, old);
+    expect(ls.filter((l) => /^RI-/.test(l.laborCode ?? "")).map((l) => `${l.damageId}:${l.laborCode}:${l.laborWon}`)).toEqual(["1:RI-headlamp:30000", "1:RI-bumper:20000"]);
+    const capped = ls.find((l) => l.laborCode === "RI-bumper")!;
     expect(capped.note).toContain("상한");
   });
   it("단가표에 기준이 없으면(지난 입고) 예전 그대로", () => {
@@ -204,5 +206,43 @@ describe("업체 단가표 탈부착 금액 기준(대표 2026-12-21)", () => {
   });
   it("일반 견적(업체 단가표 없음)은 바뀌지 않는다", () => {
     expect(buildLines([dm("1", "r_bumper")], t, "solid", "general").some((l) => (l.laborCode ?? "").includes(":rear"))).toBe(false);
+  });
+});
+
+describe("12월 견적 대조 뒤 규칙(대표 2026-12-24 '1~6 진행')", () => {
+  const values = Object.fromEntries(Object.entries(techbaySeed()).flatMap(([k, v]) => (v.dom == null ? [] : [[k, v.dom]])));
+  const tb = { customerId: "c", name: "테크베이", onDate: "2026-12-24", origin: "dom" as const, values, spotPct: 50 };
+  const det = (ds: ReturnType<typeof dm>[]) => buildLines(ds, t, "solid", "general", null, tb).filter((l) => /^(RI|RR|SET)-/.test(l.laborCode ?? "") || /탈부착/.test(l.name)).map((l) => `${l.damageId}:${l.name}:${l.laborWon}`);
+  it("1 사이드미러 도장 5만 + 사이드미러/트림 탈부착 5만", () => {
+    const ls = buildLines([dm("1", "l_mirror")], t, "solid", "general", null, tb);
+    expect(ls.map((l) => `${l.name}:${l.laborWon}`)).toEqual(["운전석 사이드미러 도장:50000", "운전석 사이드미러/트림 탈부착:50000"]);
+    // 같은 쪽 앞도어 세트(캐치/트림/미러)가 있으면 미러 세트는 넣지 않는다. 다른 쪽이면 넣는다
+    expect(det([dm("1", "l_f_door"), dm("2", "l_mirror")])).toEqual(["1:운전석 앞도어 캐치/트림/미러 탈부착:50000"]);
+    expect(det([dm("1", "r_f_door"), dm("2", "l_mirror")])).toEqual(["1:조수석 앞도어 캐치/트림/미러 탈부착:50000", "2:운전석 사이드미러/트림 탈부착:50000"]);
+    // 미러 교환(도장 포함)은 교환 탈부착만
+    expect(det([dm("1", "l_mirror", "replace")]).some((s) => s.includes("트림"))).toBe(false);
+  });
+  it("2 범퍼 가니시·클래딩·스키드만 고쳐도 범퍼 탈부착, 같은 범퍼는 묶어 5만까지", () => {
+    expect(det([dm("1", "f_bumper", "paint", { subPart: "가니시" })])).toEqual(["1:앞범퍼(가니시) 탈부착:20000", "1:앞범퍼 탈부착:30000"]);
+    // 스키드플레이트 교환(도장 없음)도
+    expect(det([dm("1", "f_bumper", "detach", { subPart: "스키드플레이트" })]).some((s) => s.includes(":앞범퍼 탈부착"))).toBe(true);
+    // 셋이 함께면 범퍼 탈부착 한 줄, 합계 5만
+    const three = det([dm("1", "f_bumper", "paint", { subPart: "가니시" }), dm("2", "f_bumper", "paint", { subPart: "클래딩" }), dm("3", "f_bumper", "detach", { subPart: "스키드플레이트" })]);
+    expect(three.filter((s) => s.includes(":앞범퍼 탈부착")).length).toBe(1);
+    expect(three.reduce((n, s) => n + Number(s.split(":").pop()), 0)).toBe(50000);
+    // 번호판 가드 같은 다른 작은 부품은 범퍼를 떼지 않는다
+    expect(det([dm("1", "f_bumper", "paint", { subPart: "번호판가드" })]).some((s) => s.includes(":앞범퍼 탈부착"))).toBe(false);
+    // 범퍼 판을 칠하면 작은 부품 규칙은 걸리지 않는다
+    expect(alsoDetach({ part: "f_bumper", method: "paint" })).toEqual([]);
+    expect(alsoDetach({ part: "r_bumper", subPart: "클래딩", method: "paint" })).toEqual(["r_bumper"]);
+  });
+  it("3·5 운전석 뒤펜더 → 뒷범퍼, 앞펜더 → 앞범퍼는 넣지 않는다(램프는 그대로)", () => {
+    expect(alsoDetach({ part: "l_quarter", method: "paint" })).toEqual(["l_taillamp"]);
+    expect(alsoDetach({ part: "r_f_fender", method: "paint" })).toEqual(["r_headlamp"]);
+  });
+  it("작은 부품 낱말 규칙 저장·표시", () => {
+    const [r] = cleanRules({ rules: [{ id: "d13", paint: "f_bumper", detach: ["f_bumper"], subs: ["가니시", " 클래딩 ", 3] }] })!;
+    expect(r.subs).toEqual(["가니시", "클래딩"]);
+    expect(ruleText(DEFAULT_DETACH_RULES.find((x) => x.id === "d13")!)).toBe("앞범퍼(가니시·클래딩·스키드만) 판금 있음·도장만·교환+도장·탈부착만·도장 없는 교환 → 앞범퍼 탈부착");
   });
 });

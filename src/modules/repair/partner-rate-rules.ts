@@ -89,7 +89,7 @@ export function partnerCatalog(base: (LaborDef & { hidden?: boolean })[], own: P
     if (g && d.section.startsWith("도장(패널당")) out.push({ code: spotCode(g), section: PARTNER_SPOT_SECTION, name: d.name, lineName: `${d.name} 부분 도장`, cat: "spot", spot: true, hidden: d.hidden });
   }
   for (const it of own) out.push({ code: it.code, section: it.section || PARTNER_OWN_SECTION, name: it.name, lineName: it.name, cat: normLaborCat(it.cat), custom: true });
-  out.push({ code: DETACH_CAP, section: PARTNER_DETACH_RULE_SECTION, name: "한 번호(부위) 탈부착 합계 상한(비우면 상한 없음)", lineName: "", cat: "detach", rule: true });
+  out.push({ code: DETACH_CAP, section: PARTNER_DETACH_RULE_SECTION, name: "한 부위 탈부착 합계 상한(작은 부품 번호까지 묶음, 비우면 상한 없음)", lineName: "", cat: "detach", rule: true });
   return out;
 }
 
@@ -150,6 +150,9 @@ export function techbaySeed(): Record<string, RatePair> {
   // 내캐치(차 안 문 손잡이): 트림과 묶어 탈부착 5만, 도장 5만, 국산·수입 같음(대표 2026-12-24)
   set("SET-innercatch-trim", 50_000, 50_000);
   set("PNT-innercatch", 50_000, 50_000);
+  // 사이드미러: 도장 국산 5만(수입은 그대로), 떼려면 도어 트림까지 떼어 사이드미러/트림 세트 5만(대표 2026-12-24)
+  set("PNT-mirror", 50_000, 120_000);
+  set("SET-mirror-trim", 50_000, 50_000);
   // 판금: 부위·손상별로 대표가 정한다(3만~15만). 처음 값은 최저 3만
   for (const g of ["bumper", "hood", "roof", "trunk", "door", "fender", "quarter", "mirror", "wheel", "sill", "pillar"]) for (const k of Object.keys(SHEET_KINDS) as SheetKind[]) set(sheetCode(`SHT-${g}`, k), 30_000, 30_000);
   return out;

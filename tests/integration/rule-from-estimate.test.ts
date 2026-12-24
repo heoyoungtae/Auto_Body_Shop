@@ -67,7 +67,7 @@ describe("견적에서 바로 규칙으로", () => {
   it("규칙 줄의 공임 항목을 고쳐도 같은 번호·같은 이름이면 '없음'·'＋규칙으로'를 띄우지 않는다(대표 2026-12-09)", async () => {
     const { e } = await estimating("l_f_fender");
     const lines = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, e.id));
-    const auto = lines.find((l) => l.name.startsWith("앞범퍼 탈부착"));
+    const auto = lines.find((l) => l.name.startsWith("운전석 헤드램프 탈부착"));
     expect(auto).toBeTruthy();
     await db.update(estimateLine).set({ laborCode: null, category: "bumper" }).where(eq(estimateLine.id, auto!.id));
     const diff = await autoLineDiff(db, e);

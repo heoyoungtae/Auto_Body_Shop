@@ -91,7 +91,7 @@ describe("테크베이 실제 주문 15줄 읽기", () => {
 
 describe("테크베이 실제 주문 견적 줄", () => {
   it("A: 범퍼·펜더 부분도색은 절반, 가니시는 그 부품 도장+탈부착(펜더 판 전체로 잡지 않음)", () => {
-    expect(estimate(ORDERS.A)).toEqual(["PNT-bumper(절반)", "MAT-bumper", "PNT-molding", "RI-molding", "PNT-fender(절반)", "MAT-fender", "RI-headlamp", "RI-bumper"]);
+    expect(estimate(ORDERS.A)).toEqual(["PNT-bumper(절반)", "MAT-bumper", "PNT-molding", "RI-molding", "PNT-fender(절반)", "MAT-fender", "RI-headlamp"]);
   });
   it("C: 판금 두 판 + 뒤범퍼 (도색) 재조립 = 범퍼 도장+탈부착, 뒷도어 판금·도장은 캐치/트림 세트(대표 2026-12-16)", () => {
     expect(estimate(ORDERS.C)).toEqual(["SHT-door", "PNT-door", "MAT-door", "SHT-quarter", "PNT-quarter", "MAT-quarter", "PNT-bumper", "MAT-bumper", "RI-bumper", "RI-taillamp", "SET-catch-trim"]);
@@ -99,16 +99,16 @@ describe("테크베이 실제 주문 견적 줄", () => {
   it("D: 트렁크 안쪽(내판) 도장을 더하고, 트림 교체는 범퍼 교환·도장이 아니라 트림 부품+탈부착", () => {
     expect(estimate(ORDERS.D)).toEqual(["SHT-trunk", "PNT-trunk", "MAT-trunk", "INR-trunk", "RI-molding", "부품"]);
   });
-  it("E: 클래딩과 범퍼 부분도색이 겹치지 않는다", () => {
-    expect(estimate(ORDERS.E)).toEqual(["PNT-molding", "RI-molding", "PNT-bumper(절반)", "MAT-bumper"]);
+  it("E: 클래딩과 범퍼 부분도색이 겹치지 않는다, 클래딩을 칠하면 범퍼를 뗀다(대표 2026-12-24)", () => {
+    expect(estimate(ORDERS.E)).toEqual(["PNT-molding", "RI-molding", "PNT-bumper(절반)", "MAT-bumper", "RI-bumper"]);
   });
-  it("F·G·H: 스키드플레이트 교체, 스포일러만 도장, 미러 커버 도장", () => {
-    expect(estimate(ORDERS.F)).toEqual(["RI-molding", "부품", "PNT-quarter", "MAT-quarter", "RI-taillamp", "RI-bumper"]);
+  it("F·G·H: 스키드플레이트 교체(범퍼도 뗌, 대표 2026-12-24), 스포일러만 도장, 미러 커버 도장", () => {
+    expect(estimate(ORDERS.F)).toEqual(["RI-molding", "부품", "PNT-quarter", "MAT-quarter", "RI-bumper", "RI-taillamp"]);
     expect(estimate(ORDERS.G)).toEqual(["PNT-spoiler"]);
-    expect(estimate(ORDERS.H)).toEqual(["PNT-quarter", "MAT-quarter", "PNT-mirror", "MAT-mirror", "RI-taillamp", "RI-bumper"]);
+    expect(estimate(ORDERS.H)).toEqual(["PNT-quarter", "MAT-quarter", "PNT-mirror", "MAT-mirror", "RI-taillamp", "SET-mirror-trim"]);
   });
   it("같은 판 한판 도장이 있으면 부분도색은 넣지 않고, 같은 범위 두 번은 한 번만", () => {
-    expect(estimate(["조 앞 휀다 긁힘 - 한판도색", "조 앞 휀다 긁힘 - 부분도색"])).toEqual(["PNT-fender", "MAT-fender", "RI-headlamp", "RI-bumper"]);
+    expect(estimate(["조 앞 휀다 긁힘 - 한판도색", "조 앞 휀다 긁힘 - 부분도색"])).toEqual(["PNT-fender", "MAT-fender", "RI-headlamp"]);
     expect(estimate(["앞 범퍼 - 도색", "앞 범퍼 긁힘 - 도색"])).toEqual(["PNT-bumper", "MAT-bumper"]);
   });
   it("부분도색 금액은 판 도장의 절반, 내판도 절반", () => {
@@ -186,5 +186,15 @@ describe("'전체' + 휠하우스 가니쉬(813루3354, 대표 2026-12-16)", () 
   it("설정 › 테크베이에서 모든 자리 낱말을 빼면 예전처럼 묻는다", () => {
     const p = parseLine(1, "판금/도색", "전체 휠 하우스 가니쉬 도색 필요", { rules: { "pos:all": { remove: ["전체"] } } });
     expect(p.status).toBe("check");
+  });
+});
+
+describe("휠하우스 커버·휠가이드(대표 2026-12-24 350노2648)", () => {
+  it("펜더 판이 아니라 작은 부품 '라이너(휠하우스 커버)'로 읽는다", () => {
+    expect(read("운 앞 휠 하우스 커버 파손 - 교체")).toBe("운전석 앞펜더 라이너(휠하우스 커버) 깨짐·크랙 (교환)");
+    expect(read("조수석 뒤 휠가이드 파손 - 교체")).toContain("조수석 뒤펜더(쿼터) 라이너(휠하우스 커버)");
+    expect(smallPartOf("라이너(휠하우스 커버)")).toBe("molding");
+    // 헤드램프를 떼지 않는다
+    expect(estimate(["운 앞 휠 하우스 커버 파손 - 교체"])).not.toContain("RI-headlamp");
   });
 });
