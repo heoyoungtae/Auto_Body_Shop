@@ -6,7 +6,7 @@
 // - 견적 항목이 기준: 견적 줄에 탈부착(또는 교체)이 있어야 탈부착. 견적에 없는데 관제에만 탈거·장착이 있으면 탈부착으로 보지 않는다.
 //   어떤 견적 줄 종류를 탈부착으로 볼지는 설정 › 작업·검사 기준 › 파츠×작업(detachKinds, 처음 값 탈부착·부품 교환).
 // 순수 계산만 둔다(화면·DB 없음).
-import { fitLineIds, lineKey, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
+import { fitLineIds, lampSet, lineKey, setHalfName, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 import { partName } from "./body-map";
 
@@ -120,7 +120,9 @@ export function workMapRows(
     const nth = g.name !== g.part ? g.name.slice(g.part.length) : "";
     const body = isBodyPart(part);
     const ids = [...new Set(cs.flatMap((c) => c.lineIds))];
-    const ls = ids.map((i) => lineOf.get(i)).filter((l): l is WmLine => !!l);
+    // 뒷범퍼/리어램프 세트 줄은 이 파츠 쪽 이름으로(범퍼 파츠 = 뒷범퍼 탈부착, 그 밖 = 리어램프(양쪽) 탈부착)
+    const setTag = (body ? null : ids.map((i) => lampSet(lineOf.get(i)?.name ?? "")).find(Boolean)) ?? null;
+    const ls = ids.map((i) => lineOf.get(i)).filter((l): l is WmLine => !!l).map((l) => (lampSet(l.name) ? { ...l, name: setHalfName(l.name, part) } : l));
     const kinds = ls.map((l) => workKind(l));
     const detach = !body && kinds.some((k) => cfg.detachKinds.includes(k));
     // 이 파츠의 진단 줄: 차체는 차체 칸의 '본 일'(탈거·장착 말고) 줄만 센다(떼는 파츠 줄이 이어져 있어서)
@@ -162,6 +164,8 @@ export function workMapRows(
     const mapPart = detach && d0 && !small ? d0.part : null;
     let name = body ? "차체" : d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : part;
     if (!body && d0 && small && !name.includes(part.replace(/\s/g, "")) && part !== "기타 부품") name = `${name} ${part}`;
+    // 세트 줄의 램프 파츠는 차 그림 번호(뒷범퍼) 이름 대신 램프 이름으로
+    if (setTag && !/범퍼/.test(part)) name = setTag.tag;
     if (nth) name += nth;
     const label = opts.label ?? ((l: WmLine) => l.name);
     const subLines = body ? ownLines : ls;

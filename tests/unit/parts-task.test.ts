@@ -452,3 +452,22 @@ describe("떼는 작은 부품마다 파츠 하나(대표 2026-12-24 내캐치 �
     expect(cs.filter((c) => c.part === "차체").map((c) => c.process).sort()).toEqual(["assemble", "detach"]);
   });
 });
+
+describe("뒷범퍼/리어램프 세트 줄(대표 2026-12-24 55가7729): 세트만의 규칙 없이 두 부품으로 읽는다", () => {
+  const set = line("s", "뒷범퍼/리어램프(양쪽) 탈부착", "detach", "RI-bumper:rear", 40, lineKey({ name: "뒷범퍼/리어램프(양쪽) 탈부착" }, "r_bumper"));
+  it("열쇠는 범퍼 쪽", () => {
+    expect(lineKey({ name: "뒷범퍼/리어램프(양쪽) 탈부착" }, "r_bumper")).toBe("r_bumper");
+  });
+  it("일반 차: 뒷범퍼 파츠와 리어램프(기타 부품) 파츠 각각 탈거·장착", () => {
+    const cs = planCells([set, line("p", "뒷범퍼 도장", "paint", "PNT-bumper", 60, "r_bumper")], DEFAULT_PARTS_TASK);
+    const at = (part: string) => cs.filter((c) => c.part === part).map((c) => c.process).sort();
+    expect(at("뒷범퍼")).toEqual(["assemble", "detach", "paint", "putty"]);
+    expect(at("기타 부품")).toEqual(["assemble", "detach"]);
+    expect(cs.find((c) => c.part === "기타 부품" && c.process === "detach")!.lineIds).toEqual(["s"]);
+  });
+  it("관제 파츠가 이 줄을 이미 맡았으면 기존 규칙대로 그 파츠를 따른다", () => {
+    const cs = planCells([set], DEFAULT_PARTS_TASK, [{ id: 1, name: "뒷범퍼", lineIds: ["s"] }, { id: 2, name: "차체", lineIds: [] }]);
+    expect(cs.some((c) => c.part === "기타 부품")).toBe(false);
+    expect(cs.filter((c) => c.part === "뒷범퍼").map((c) => c.process).sort()).toEqual(["assemble", "detach"]);
+  });
+});

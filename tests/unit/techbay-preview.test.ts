@@ -49,6 +49,20 @@ describe("입고 전 예상 견적", () => {
     expect(p.total).toBe(220_000);
     expect(p.open).toBe(0);
   });
+  it("뒷범퍼 뗄 때 리어램프는 뒷범퍼 요청 밑 세트 한 줄 '뒷범퍼/리어램프(양쪽) 탈부착' 5만, 0원 줄 없음(대표 2026-12-24 55가7729)", () => {
+    const p = run(["운전석 뒤 쿼터패널 - 한판도색", "운전석 앞 휀다 - 한판도색", "조수석 뒤 범퍼 - 부분도색"]);
+    expect(p.reqs[0].lines.some((l) => l.name.includes("램프"))).toBe(false);
+    expect(p.reqs[2].lines.map((l) => [l.name, l.won])).toContainEqual(["뒷범퍼/리어램프(양쪽) 탈부착", 50_000]);
+    expect(p.reqs.flatMap((r) => r.lines).some((l) => !l.part && l.won === 0)).toBe(false);
+    expect(p.reqs.map((r) => r.won)).toEqual([100_000, 130_000, 100_000]);
+    expect(p.total).toBe(363_000);
+  });
+  it("뒷범퍼를 안 떼면 리어램프 탈부착은 쿼터 요청 밑에 단가대로", () => {
+    const p = run(["운전석 뒤 쿼터패널 - 한판도색"]);
+    const l = p.reqs[0].lines.find((x) => x.name.includes("리어램프"))!;
+    expect(l.won).toBe(30_000);
+    expect(l.included).toBeNull();
+  });
   it("방법을 못 읽은 줄은 금액에 넣지 않고 확인 필요로 센다", () => {
     const p = run(["전면 범퍼 프론트립 파손 - 정비", "조 앞 범퍼 측면 긁힘 - 부분도색"]);
     expect(p.open).toBe(1);

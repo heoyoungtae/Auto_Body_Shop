@@ -68,8 +68,27 @@ export function cleanSmall(raw: unknown): SmallWords {
 }
 export const SMALL_LABEL: Record<string, string> = { catch: "도어캐치·손잡이", garnish: "가니시", mirror: "사이드미러", lamp: "램프", grille: "그릴", molding: "몰딩", emblem: "엠블럼", spoiler: "스포일러", wheel: "휠" };
 
+/**
+ * 뒷범퍼/리어램프 세트 줄(대표 2026-12-24 55가7729): 견적·종이는 "뒷범퍼/리어램프(양쪽) 탈부착" 한 줄(금액 하나).
+ * 공정 칸은 세트 때문에 새 규칙을 두지 않고 기존 규칙(떼어낸 부품은 각각 파츠)대로: 세트 줄을 뒷범퍼 줄과 리어램프 줄 두 부품으로 읽는다.
+ * bumper·lamp = 각 부품 쪽 줄 이름, tag = 램프 이름(예: 리어램프(양쪽))
+ */
+export function lampSet(name: string): { bumper: string; lamp: string; tag: string } | null {
+  const m = /^\s*(뒷범퍼)\s*\/\s*([^/]*램프[^/]*?)\s+(탈부착.*)$/.exec(name);
+  return m ? { bumper: `${m[1]} ${m[3]}`, lamp: `${m[2].trim()} 탈부착`, tag: m[2].trim() } : null;
+}
+/** 세트 줄을 그 파츠 쪽 이름으로: 범퍼 파츠면 범퍼 쪽, 그 밖엔 램프 쪽. 세트 줄이 아니면 그대로 */
+export function setHalfName(name: string, part: string | null | undefined): string {
+  const s = lampSet(name);
+  return s ? (/범퍼/.test(part ?? "") ? s.bumper : s.lamp) : name;
+}
+/** 세트 줄 램프 쪽의 공임 코드(리어램프 탈부착: 표준 시간·작업 종류를 이 코드로 읽음) */
+export const SET_LAMP_CODE = "RI-taillamp";
+
 /** 견적 줄의 파츠 열쇠: 손상 부위 id(없으면 이름의 범퍼 낱말) + 작은 부품 낱말. 예: "l_f_door:catch", "f_bumper", "-:lamp" */
 export function lineKey(l: { name: string }, damagePart: string | null | undefined, small: SmallWords = SMALL_WORDS): string {
+  const set = lampSet(l.name);
+  if (set) return lineKey({ name: set.bumper }, damagePart, small);
   let part = damagePart || "";
   if (!part) {
     if (/앞\s*범퍼|프론트\s*범퍼/.test(l.name)) part = "f_bumper";
@@ -359,6 +378,12 @@ const sameName = (a: string | null, b: string | null) => (a === WHOLE_CAR ? BODY
  * - 외주·보정은 차 단위, 기타 줄은 설정 표대로.
  */
 export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readonly RscPartRef[] = []): PlanCell[] {
+  // 뒷범퍼/리어램프 세트 줄은 두 부품 줄(같은 줄 번호)로 읽어 아래 규칙을 그대로 탄다(세트만의 규칙 없음)
+  lines = lines.flatMap((l) => {
+    const s = lampSet(l.name);
+    if (!s) return [l];
+    return [{ ...l, name: s.bumper }, { ...l, name: s.lamp, laborCode: SET_LAMP_CODE, laborMinutes: 0, key: lineKey({ name: s.lamp }, "r_taillamp", cfg.small) }];
+  });
   type G = { name: string; rscPart: number | null; lines: CellLine[] };
   const groups: G[] = rscParts.map((p) => ({ name: p.name, rscPart: p.id, lines: [] }));
   const ownKey = new Map<string, G>();

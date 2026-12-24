@@ -5,7 +5,7 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { estimateLine, portalOrder, repairOrder, rscLog } from "@/db/schema";
-import { lineTag, NAMED_BY_LINE, rscShort } from "./parts-task";
+import { lineTag, NAMED_BY_LINE, rscShort, setHalfName } from "./parts-task";
 import type { LinkPayload } from "./item-link-store";
 
 type StepRef = { rscTaskId: number | null; lineIds?: string[]; part?: string | null; workOrderId?: string };
@@ -33,7 +33,7 @@ export async function rscPartInfo(db: Db, steps: StepRef[], roIds: string[]) {
   const lineName = new Map<string, string>();
   if (lineIds.length) for (const l of await db.select({ id: estimateLine.id, name: estimateLine.name }).from(estimateLine).where(inArray(estimateLine.id, lineIds))) lineName.set(l.id, l.name);
   const fromLines = (s: StepRef) => {
-    const t = [...new Set((s.lineIds ?? []).map((i) => lineName.get(i)).filter((x): x is string => !!x).map(lineTag).filter(Boolean))];
+    const t = [...new Set((s.lineIds ?? []).map((i) => lineName.get(i)).filter((x): x is string => !!x).map((n) => lineTag(setHalfName(n, s.part))).filter(Boolean))];
     return t.length ? t.join(" · ") : null;
   };
   const of = (taskId: number | null) => {

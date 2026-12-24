@@ -7,7 +7,7 @@ import type { Db } from "@/db/client";
 import { appConfig, estimate, estimateLine, workOrder, workStep } from "@/db/schema";
 import { writeAudit } from "@/modules/platform/audit";
 import { laborCatalog, loadLabor } from "./labor-store";
-import { BODY_PART } from "./parts-task";
+import { BODY_PART, lampSet, SET_LAMP_CODE } from "./parts-task";
 import { workKind } from "./work-rules";
 
 export const STD_KEY = "work.std_sync";
@@ -37,7 +37,8 @@ export function cellStdOf(part: string | null, process: string, lines: L[], of: 
   let sum = 0;
   for (const l of lines) {
     if (l.category === "part") continue;
-    const m = of(l.laborCode);
+    // 뒷범퍼/리어램프 세트 줄: 범퍼 칸은 범퍼 공임 시간, 그 밖(램프) 칸은 리어램프 탈부착 시간
+    const m = of(lampSet(l.name) && !/범퍼/.test(part ?? "") ? SET_LAMP_CODE : l.laborCode);
     if (!m) continue;
     const k = workKind(l);
     if (k === "detach") sum += process === "detach" ? Math.round(m / 2) : process === "assemble" ? m - Math.round(m / 2) : 0;

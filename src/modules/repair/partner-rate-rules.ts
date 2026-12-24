@@ -84,7 +84,7 @@ export function partnerCatalog(base: (LaborDef & { hidden?: boolean })[], own: P
     }
     out.push({ code: d.code, section: d.section.replace("(패널당, 솔리드 기준)", "(판당, 재료비 포함)"), name: d.name, lineName: lineNameOfDef(d), cat: d.cat, custom: d.custom, hidden: d.hidden });
     if ((REAR_CODES as readonly string[]).includes(d.code)) out.push({ code: `${d.code}${REAR}`, section: d.section, name: "뒷범퍼(비우면 범퍼 단가)", lineName: d.code.startsWith("RR-") ? "뒷범퍼 탈부착(교환)" : "뒷범퍼 탈부착", cat: d.cat, hidden: d.hidden });
-    if (d.code === "RI-taillamp") out.push({ code: LAMP_WITH_REAR, section: d.section, name: "리어램프(뒷범퍼 뗄 때, 0원 = 포함)", lineName: "리어램프 탈부착", cat: d.cat, hidden: d.hidden });
+    if (d.code === "RI-taillamp") out.push({ code: LAMP_WITH_REAR, section: d.section, name: "리어램프(뒷범퍼 뗄 때, 0원 = 포함: 견적은 뒷범퍼/리어램프 한 줄)", lineName: "리어램프 탈부착", cat: d.cat, hidden: d.hidden });
     const g = panelGroup(d.code);
     if (g && d.section.startsWith("도장(패널당")) out.push({ code: spotCode(g), section: PARTNER_SPOT_SECTION, name: d.name, lineName: `${d.name} 부분 도장`, cat: "spot", spot: true, hidden: d.hidden });
   }

@@ -317,6 +317,9 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   return out;
 }
 
+/** 뒷범퍼를 떼는 견적에서 리어램프 탈부착이 0원(뒷범퍼 탈부착에 포함)일 때 줄 메모 */
+export const REAR_LAMP_INCLUDED = "뒷범퍼 탈부착에 포함";
+
 /** 탈부착 줄인가(공임 코드 RI-·RR-·SET-, 코드 없으면 이름) */
 const isDetachDraft = (l: LineDraft) => l.category !== "part" && (/^(RI|RR|SET)-/.test(l.laborCode ?? "") || (!l.laborCode && /탈부착|탈착|탈거/.test(l.name)));
 
@@ -332,8 +335,18 @@ export function detachMoney(out: LineDraft[], p: PartnerRates, rearOff: boolean,
       if (l.laborCode === "RI-taillamp") {
         l.laborCode = LAMP_WITH_REAR;
         l.laborWon = lamp;
-        l.note = lamp ? null : "뒷범퍼 탈부착에 포함";
+        l.note = lamp ? null : REAR_LAMP_INCLUDED;
       }
+  // 리어램프가 뒷범퍼 탈부착에 포함(0원)이면 뒷범퍼 줄 하나로 합친다: "뒷범퍼/리어램프(양쪽) 탈부착"(대표 2026-12-24 55가7729 '세트 한 줄, 칸은 둘').
+  // 공정 칸은 그 한 줄에서 범퍼 칸과 램프 칸 둘을 만든다(parts-task lampSet). 뒷범퍼 줄을 못 찾으면 0원 줄을 메모와 함께 그대로 둔다
+  const inc = out.filter((l) => l.laborCode === LAMP_WITH_REAR && !l.laborWon);
+  const rear = inc.length ? out.find((l) => l.damageId && partOf?.get(l.damageId) === "r_bumper" && /^(RI|RR)-bumper/.test(l.laborCode ?? "") && /^뒷범퍼\s/.test(l.name)) : undefined;
+  if (rear) {
+    const tags = inc.map((l) => l.name.replace(/\s*탈부착.*$/, "").trim());
+    const tag = tags.length > 1 || tags.some((t) => t.includes("양쪽")) ? "리어램프(양쪽)" : tags[0];
+    rear.name = rear.name.replace(/^뒷범퍼\s*/, `뒷범퍼/${tag} `);
+    for (const l of inc) out.splice(out.indexOf(l), 1);
+  }
   const cap = partnerWon(DETACH_CAP, p);
   if (cap == null || cap <= 0) return;
   // 같은 부위(예: 앞범퍼와 그 가니시·클래딩·스키드 번호들)는 묶어 상한을 본다(대표 2026-12-24 "범퍼 클래딩 가니시 3개가 다같이 있으면 묶어서 5만원")
