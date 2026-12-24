@@ -5,6 +5,7 @@
 // - 견적 줄 종류 → 작업: 학습한 (파츠, 종류)의 작업 묶음이 있으면 그것, 아니면 처음 값(탈부착=탈거+장착, 판금=판금+샌딩, 도장=샌딩+조색/도장 …).
 // - 모든 짝은 설정 › 작업·검사 기준 › 파츠×작업에서 보이고 고칠 수 있다(대표 원칙 2026-12-04 "모든 규칙은 설정에서").
 // - 막음 없음: 차례는 알림으로만(대표 2026-12-05 "우리 앱은 막힘없이").
+import { DEFAULT_ALIASES, fixWords } from "./sub-alias";
 import { PROCESSES, workKind, type Process, type StepDraft } from "./work-rules";
 
 /** 관제 작업 이름(우리 표준 이름: 관제 '탈착' = 탈거, rscTaskName) → 우리 작업(공정 키) 처음 값. 설정 › 테크베이 › 관제 따라 진행의 '관제 작업 → 우리 공정' 표가 먼저(rscProc) */
@@ -359,9 +360,12 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
   const groups: G[] = rscParts.map((p) => ({ name: p.name, rscPart: p.id, lines: [] }));
   const ownKey = new Map<string, G>();
   const car: PlanCell[] = [];
+  // 한 줄이 관제 파츠 여럿에 들어 있으면(진단 하나에 요청 둘: 앞범퍼 교체 + 하단 그릴 교체) 줄 이름이 가리키는 파츠 먼저,
+  // 없으면 차체 아닌 첫 파츠(대표 2026-12-24 823다8890 그릴 줄이 관제 기타 부품이 아니라 앞범퍼로 셈)
   const byRsc = (l: CellLine) => {
     const mine = rscParts.filter((p) => p.lineIds.includes(l.id));
-    return mine.find((p) => !sameName(p.name, BODY_PART)) ?? mine[0];
+    const want = mine.length > 1 ? partOf(l.key, cfg).part : null;
+    return (want ? mine.find((p) => !sameName(p.name, BODY_PART) && sameName(p.name, want)) : undefined) ?? mine.find((p) => !sameName(p.name, BODY_PART)) ?? mine[0];
   };
   const groupOf = (id: number) => groups.find((g) => g.rscPart === id)!;
   const body = () => {
@@ -371,7 +375,8 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
   };
   const detachLike = (k: LineKind) => k === "detach" || k === "part";
   // 부품 통째 교환 줄(작은 부품·'범퍼로 보지 않는 낱말' 아님): 그 부품을 칠하는 도장 줄은 샌딩 없이 도장만(대표 2026-12-19)
-  const wholeEx = (l: CellLine) => workKind(l) === "part" && !l.key.includes(":") && !(cfg.notBumper ?? DEFAULT_NOT_BUMPER).some((w) => w && l.name.replace(/\s+/g, "").includes(w));
+  // 작은 부품 낱말은 표준 이름으로 고친 뒤 본다('가니쉬' = 가니시: 설정 낱말에 표준 이름만 있어도 가니쉬 교환을 판 통째 교환으로 보지 않게, 대표 2026-12-24)
+  const wholeEx = (l: CellLine) => workKind(l) === "part" && !l.key.includes(":") && lineKey({ name: fixWords(l.name, DEFAULT_ALIASES.words) }, "x", cfg.small) === "x" && !(cfg.notBumper ?? DEFAULT_NOT_BUMPER).some((w) => w && l.name.replace(/\s+/g, "").includes(w));
   const bodyOnly = rscParts.length > 0 && rscParts.every((p) => sameName(p.name, BODY_PART));
   // 떼는·교환 줄을 먼저 놓아 우리 파츠를 만든 뒤 나머지 줄(같은 이름 파츠로 감)
   const ordered = [...lines.filter((l) => detachLike(workKind(l))), ...lines.filter((l) => !detachLike(workKind(l)))];
@@ -415,10 +420,8 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     if (kind === "etc") etc.push([g, l]);
     else g.lines.push(l);
   }
-  const pureEx = (g: G) => {
-    const ex = g.lines.filter(wholeEx);
-    return ex.length > 0 && g.lines.every((l) => workKind(l) === "paint" || ex.some((e) => e.key === l.key));
-  };
+  // 통째 교환한 부품의 열쇠(같은 열쇠의 도장 줄 = 새 부품을 칠함)
+  const exKeys = (g: G) => new Set(g.lines.filter(wholeEx).map((l) => l.key));
   const out: PlanCell[] = [];
   const cellsOf = new Map<G, Map<Process, PlanCell>>();
   const add = (g: G, p: Process, l: CellLine | null, minutes: number) => {
@@ -435,8 +438,9 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
       const kind = workKind(l);
       const m = l.laborMinutes;
       let tasks = tasksOf(g.name, kind, cfg).tasks;
-      // 파츠 줄이 모두 통째 교환한 그 부품 것이면 도장 줄은 도장만, 다른 부품 줄이 섞이면 줄마다 켠 칸을 합친다(합집합, 대표 2026-12-19)
-      if (kind === "paint" && cfg.exPaintOnly !== false && pureEx(g)) tasks = tasks.filter((t) => t !== "putty");
+      // 도장 줄이 통째 교환한 그 부품을 칠하면 도장만(대표 2026-12-19). 줄마다 칸을 정해 합치므로(합집합) 칠하지 않는 줄(램프 탈부착·그릴 교환)은
+      // 샌딩을 켜지 않고, 교환 안 한 판을 칠하는 도장 줄·판금 줄이 있을 때만 샌딩(대표 2026-12-24 67러3099·823다8890 "도장이 없는데 왜 샌딩")
+      if (kind === "paint" && cfg.exPaintOnly !== false && exKeys(g).has(l.key)) tasks = tasks.filter((t) => t !== "putty");
       // 도장 없는 판금 줄(이름에 '도장 없이' 등): 판금 칸만. 같은 파츠에 도장 줄이 있으면 그 줄이 샌딩·도장을 켠다(합집합)
       if (kind === "sheet" && isSheetOnly(l.name, cfg.sheetOnly ?? DEFAULT_SHEET_ONLY)) tasks = tasks.filter((t) => t !== "putty" && t !== "paint");
       const main: Process | null = kind === "detach" ? null : kind === "part" ? "parts" : kind === "sheet" ? "sheet" : kind === "paint" ? "paint" : "assemble";

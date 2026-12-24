@@ -85,9 +85,22 @@ describe("파츠×작업", () => {
     // 교환한 그 부품을 칠하는 도장 줄은 샌딩 없이 도장만(탈부착 줄도 같은 부품)
     const exPaint = buildCells([line("x", "앞범퍼 교환", "part", "", 0, "f_bumper"), line("z", "앞범퍼 탈부착·재조립", "bumper", "RR-f_bumper", 30, "f_bumper"), line("y", "앞범퍼 도장", "paint", "PNT-f_bumper", 60, "f_bumper")], DEFAULT_PARTS_TASK);
     expect(at(exPaint, "앞범퍼")).toEqual(["assemble", "detach", "paint", "parts"]);
-    // 한 파츠에 교환하지 않은 부품 줄이 섞이면 줄마다 칸을 합쳐 샌딩도 켬(358오7838 뒷범퍼: 범퍼 교환 + 리어램프 탈부착)
+    // 칠하지 않는 줄(리어램프 탈부착)이 섞여도 새 범퍼를 칠하는 도장 줄은 도장만(대표 2026-12-24 67러3099)
     const mixed = planCells([line("x", "뒷범퍼 부품", "part", "", 0, "r_bumper"), line("y", "뒷범퍼 도장", "paint", "PNT-r_bumper", 60, "r_bumper"), line("l", "리어램프(양쪽) 탈부착·재조립", "detach", "", 30, "r_bumper:lamp")], DEFAULT_PARTS_TASK, [{ id: 1, name: "뒷범퍼", lineIds: ["x", "y", "l"] }, { id: 2, name: "차체", lineIds: [] }]);
-    expect(mixed.filter((c) => c.rscPart === 1).map((c) => c.process).sort()).toEqual(["assemble", "detach", "paint", "parts", "putty"]);
+    expect(mixed.filter((c) => c.rscPart === 1).map((c) => c.process).sort()).toEqual(["assemble", "detach", "paint", "parts"]);
+    // 같은 파츠에 교환 안 한 판을 칠하는 줄이나 판금 줄이 있으면 그 줄이 샌딩을 켬
+    const withGarnish = planCells([line("x", "뒷범퍼 부품", "part", "", 0, "r_bumper"), line("y", "뒷범퍼 도장", "paint", "PNT-r_bumper", 60, "r_bumper"), line("g", "뒷범퍼 가니시 도장", "paint", "", 30, "r_bumper:garnish")], DEFAULT_PARTS_TASK, [{ id: 1, name: "뒷범퍼", lineIds: ["x", "y", "g"] }]);
+    expect(withGarnish.find((c) => c.rscPart === 1 && c.process === "putty")?.lineIds).toEqual(["g"]);
+    // 진단 하나에 요청 둘(앞범퍼 교체·하단 그릴 교체): 그릴 줄은 관제 기타 부품으로, 앞범퍼 도장은 도장만(823다8890)
+    const two = [line("d", "앞범퍼 탈부착(교환)", "bumper", "RR-bumper", 30, "f_bumper"), line("p", "앞범퍼 도장", "paint", "PNT-bumper", 60, "f_bumper"), line("b", "현대 스타리아 앞범퍼", "part", "", 0, "f_bumper"), line("r", "현대 스타리아 앞범퍼 그릴", "part", "", 0, "f_bumper:grille")];
+    const ids = two.map((l) => l.id);
+    const grille = planCells(two, DEFAULT_PARTS_TASK, [{ id: 1, name: "앞범퍼", lineIds: ids }, { id: 2, name: "기타 부품", lineIds: ids }, { id: 3, name: "차체", lineIds: [] }]);
+    expect(grille.filter((c) => c.rscPart === 1).map((c) => c.process).sort()).toEqual(["assemble", "detach", "paint", "parts"]);
+    expect(grille.find((c) => c.rscPart === 2 && c.process === "parts")?.lineIds).toEqual(["r"]);
+    // '가니쉬'(표준 이름 가니시) 교환 줄은 설정 낱말에 '가니시'만 있어도 판 통째 교환이 아님 → 문짝 도장은 샌딩·도장(180조6020)
+    const gCfg = { ...DEFAULT_PARTS_TASK, small: { ...DEFAULT_PARTS_TASK.small, garnish: ["가니시"] } };
+    const door = planCells([line("p", "조수석 앞도어 도장", "paint", "", 60, "r_f_door"), line("g", "조수석 앞도어 가니쉬 (도장O)", "part", "", 0, "r_f_door")], gCfg, [{ id: 1, name: "가니시", lineIds: ["p", "g"] }, { id: 2, name: "차체", lineIds: [] }]);
+    expect(door.some((c) => c.rscPart === 1 && c.process === "putty")).toBe(true);
     // 작은 부품(마크·범퍼 립) 교환 + 판 도장은 판을 칠하므로 샌딩·도장
     const bit = buildCells([line("m", "앞범퍼 마크", "part", "", 0, "f_bumper"), line("r", "모닝 앞범퍼 립", "part", "", 0, "f_bumper"), line("y", "앞범퍼 도장", "paint", "PNT-f_bumper", 60, "f_bumper")], DEFAULT_PARTS_TASK);
     expect(at(bit, "앞범퍼")).toContain("putty");
