@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { lawArticle, lawVersion, notification } from "@/db/schema";
 import { citeKey } from "@/modules/law/cite";
-import { ackLaw, lawDetail, lawVersionTodos, openChangedCites, parseLawBody, parseOldNew, refJos, refLaws } from "@/modules/law/store";
+import { ackLaw, lawDetail, lawFindIndex, lawVersionTodos, openChangedCites, parseLawBody, parseOldNew, refJos, refLaws } from "@/modules/law/store";
 import { candidateReminders, checkLaws, lawWatchStatus, saveLawKey } from "@/modules/money/law-watch";
 import { seedShop, testDb } from "./db";
 
@@ -76,6 +76,12 @@ describe("본문 속 조항·별지(대표 2026-12-24)", () => {
     expect(act.arts.map((a) => a.jo)).toEqual(expect.arrayContaining(["58", "71"]));
     // 다른 법령은 별표가 없어도 목록을 받았다고 적는다(빈 목록)
     expect(act.cur?.byl).toEqual([]);
+    // 찾기 칸 목록: 조문 본문·앱 글·별표 제목까지
+    const idx = await lawFindIndex(db);
+    const r = idx.find((e) => e.law === "자동차관리법 시행규칙")!;
+    expect(r.arts.find((a) => a.jo === "134")?.text).toContain("별지 제89호의3서식");
+    expect(r.forms).toEqual([{ label: "별지 89의3", title: "점검ㆍ정비견적서" }]);
+    expect(idx.find((e) => e.law === "근로기준법")!.arts.some((a) => /\n.+/.test(a.text))).toBe(true);
     // 앱 근거가 아닌 조는 바뀜 계산·알림에 들지 않는다
     expect(await openChangedCites(db)).toEqual([]);
   });

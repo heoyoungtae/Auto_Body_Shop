@@ -2,7 +2,7 @@
 // OC 값(법제처 Open API 사용자 ID) 신청 절차와 입력도 여기서 한다(예전 회계 › 세금·절세에서 옮김).
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
-import { lawViewHref } from "@/modules/law/cite";
+import { baseLawOf, LAW_ALIAS, lawKeyOf, lawViewHref } from "@/modules/law/cite";
 import { innerTargets, LAW_REFS, lawSummaries, refLaws } from "@/modules/law/store";
 import { LAW_API_GUIDE, lawWatchStatus, WATCHED_LAWS, legalLawNames } from "@/modules/money/law-watch";
 import { serverOpsView } from "@/modules/platform/server-ops";
@@ -12,6 +12,7 @@ import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle, Panels } from "../../_ui";
 import { checkLawsAction, saveLawKeyAction } from "./actions";
+import { LawFind } from "./law-find";
 
 export default async function LawsPage({ searchParams }: { searchParams: Promise<{ notice?: string; error?: string }> }) {
   const q = await searchParams;
@@ -23,8 +24,14 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
   const legal = await legalLawNames(db);
   const inner = await innerTargets(db);
   const names = [...new Set([...refLaws(), ...WATCHED_LAWS.map((l) => l.name), ...inner.keys()])].sort((a, b) => a.localeCompare(b, "ko"));
-  const rows = await lawSummaries(db, names);
-  const open = rows.filter((r) => r.open);
+  const all = await lawSummaries(db, names);
+  const own = new Set([...refLaws(), ...WATCHED_LAWS.map((l) => l.name)]);
+  // 앱 근거·세법·보험 법령은 위 표, 근거 조문 본문이 가리켜 이어 받는 법령은 아래 따로(대표 2026-12-24 목록이 78개로 늘어 섞임)
+  const rows = all.filter((r) => own.has(r.law));
+  const linkedRows = all.filter((r) => !own.has(r.law));
+  const open = all.filter((r) => r.open);
+  // 찾기 칸이 보는 글: 정식 이름 + 줄임말
+  const findText = (law: string) => [law, ...Object.entries(LAW_ALIAS).filter(([, v]) => lawKeyOf(v) === lawKeyOf(baseLawOf(law))).map(([k]) => k)].join(" ");
   const places = LAW_REFS.reduce((t, r) => t + r.places.length, 0);
   return (
     <>
@@ -100,7 +107,10 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
             </ul>
           </Card>
         )}
-        <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }}>
+        <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }} afterHelp={<LawFind />}>
+          <p data-law-none hidden className="mb-2 text-sm text-[var(--muted)]">
+            맞는 법령·조문이 없습니다.
+          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-[var(--muted)]">
@@ -115,20 +125,20 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.law} className="border-t border-[var(--line)]">
+                  <tr key={r.law} data-law={findText(r.law)} data-law-name={r.law} className="border-t border-[var(--line)]">
                     <td className="py-1 pr-2">
                       <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
                         {r.law}
                       </Link>
                       {legal.includes(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 법규 대장</span>}
-                      {!r.refs && inner.has(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 본문에서 이어짐 {inner.get(r.law)!.size}개 조</span>}
+                      <span data-law-hits className="block" />
                     </td>
                     <td className="py-1 pr-2 tabular-nums">{r.refs}</td>
                     <td className="py-1 pr-2 tabular-nums">{r.places}</td>
                     <td className="py-1 pr-2 tabular-nums">{r.promulgated || "-"}</td>
                     <td className="py-1 pr-2 tabular-nums">{r.effective || "-"}</td>
                     <td className="py-1">
-                      {r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
+                      {r.repealed ? <Badge tone="danger">폐지됨</Badge> : r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
                     </td>
                   </tr>
                 ))}
@@ -136,6 +146,24 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
             </table>
           </div>
         </Card>
+        {linkedRows.length > 0 && (
+          <Card wide title={`본문에서 이어진 법령 ${linkedRows.length}개`} help={{ kind: "panel", id: "set.lawLinkedList" }}>
+            <ul className="grid gap-x-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              {linkedRows.map((r) => (
+                <li key={r.law} data-law={findText(r.law)} data-law-name={r.law} className="flex flex-wrap items-center justify-between gap-x-2 border-t border-[var(--line)] py-1">
+                  <span className="min-w-0 truncate">
+                    <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
+                      {r.law}
+                    </Link>{" "}
+                    <span className="text-xs text-[var(--muted)]">{inner.get(r.law)?.size ?? 0}개 조</span>
+                  </span>
+                  {r.repealed ? <Badge tone="danger">폐지됨</Badge> : r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
+                  <span data-law-hits className="basis-full" />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </Panels>
     </>
   );

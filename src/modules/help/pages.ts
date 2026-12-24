@@ -543,6 +543,13 @@ export const PAGE_HELP = {
     ],
     tips: ["전체 법령은 '국가법령정보센터에서 전체 보기'로 엽니다.", "시행일이 오늘보다 뒤면 '시행 예정'입니다."],
   },
+  "settings.lawForm": {
+    title: "별표·서식 보기",
+    purpose: "법령의 별표·별지 서식을 앱 안에서 먼저 미리 봅니다. 법제처가 주는 PDF를 그대로 보여 줍니다.",
+    who: "모든 직원",
+    steps: ["조문 글 속 '별지 제N호서식'이나 '별표·서식' 패널을 누르면 이 화면이 열립니다.", "필요하면 위 'PDF 내려받기'·'한글 파일 내려받기'로 파일을 받습니다."],
+    tips: ["미리보기가 안 나오면 '새 창으로 열기'를 누르거나 PDF를 내려받아 엽니다.", "서식은 법제처가 고치면 매일 새벽 확인 때 새 판으로 바뀝니다."],
+  },
   "settings.reportBasis": {
     title: "보고서 기준",
     purpose: "보고서가 숫자를 묶는 기준을 정합니다. 차종·부위 분석의 처리 방법 묶음·그림에 보이는 부위 수, 관제 분석의 리드타임 구간입니다.",
@@ -4517,6 +4524,7 @@ export const ROUTE_HELP: Record<string, PageHelpKey> = {
   "/settings/fixed-values": "settings.fixedValues",
   "/settings/laws": "settings.laws",
   "/settings/laws/view": "settings.lawView",
+  "/settings/laws/form": "settings.lawForm",
   "/settings/estimate-basis": "settings.estimateBasis",
   "/settings/estimate-rules": "settings.estimateRules",
   "/settings/branches": "settings.branches",

@@ -44,3 +44,21 @@ describe("별표·서식 목록", () => {
     expect(lawFileUrl("https://x.kr/b")).toBe("https://x.kr/b");
   });
 });
+
+describe("법제처 글 표기", () => {
+  it("&lt; 등을 글자로, 조문 속 줄임 이름", async () => {
+    const { decodeEnt } = await import("@/modules/law/store");
+    expect(decodeEnt("삭제 &lt;2020. 6. 9.&gt;")).toBe("삭제 <2020. 6. 9.>");
+    expect(innerCites("기간제 및 단시간근로자 보호 등에 관한 법률", "「고령자고용촉진법」 제2조")[0].law).toBe("고용상 연령차별금지 및 고령자고용촉진에 관한 법률");
+  });
+});
+
+describe("폐지된 법령", () => {
+  it("'이를 폐지한다' 한 줄뿐이면 폐지로 읽는다(2026-12-24 실제 응답 모양)", async () => {
+    const { parseLawBody } = await import("@/modules/law/store");
+    const p = parseLawBody({ 법령: { 기본정보: { 제개정구분: "타법개정" }, 조문: { 조문단위: { 조문번호: "0", 조문내용: "        교통ㆍ에너지ㆍ환경세법은 이를 폐지한다.", 조문여부: "전문" } } } });
+    expect(p.repealed).toBe(true);
+    expect(p.kind).toBe("폐지");
+    expect(p.articles).toEqual([]);
+  });
+});

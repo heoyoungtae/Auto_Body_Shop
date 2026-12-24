@@ -99,7 +99,9 @@ export function parseLawBody(body: unknown) {
   }
   const kind = flat(findKey(body, "제개정구분")[0] ?? findKey(body, "제개정구분명")[0]);
   const reason = flat(findKey(body, "제개정이유내용")[0] ?? findKey(body, "개정문내용")[0]).slice(0, 4000);
-  return { kind, reason, articles, byl: parseByl(body) };
+  // 폐지된 법령은 조문이 '…법은 이를 폐지한다' 한 줄(조문여부 '전문')뿐이다(2026-12-24 교통ㆍ에너지ㆍ환경세법 실제 응답)
+  const repealed = !articles.length && findArticles(body).some((a) => /이를\s*폐지한다/.test(flat(a["조문내용"])));
+  return { kind: repealed ? "폐지" : kind, reason, articles, byl: parseByl(body), repealed };
 }
 
 /** 저장할 조: 앱 근거 조 + 그 조 본문이 가리키는 같은 법령의 조(한 단계) */
@@ -133,13 +135,17 @@ function findByl(v: unknown, out: Record<string, unknown>[] = []): Record<string
   return out;
 }
 
+/** 법제처 글 속 HTML 글자 표기(&lt; 등)를 글자로 */
+export const decodeEnt = (t: string) =>
+  t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+
 /** lawService target=law JSON → 별표·서식 목록(활용가이드 lsNwInfoGuide 칸 이름) */
 export function parseByl(body: unknown): Byl[] {
   return findByl(body).map((o) => ({
     no: Number(flat(o["별표번호"]).replace(/\D/g, "")) || 0,
     branch: Number(flat(o["별표가지번호"]).replace(/\D/g, "")) || 0,
     kind: flat(o["별표구분"]),
-    title: flat(o["별표제목"]),
+    title: decodeEnt(flat(o["별표제목"])),
     file: flat(o["별표서식파일링크"]),
     pdf: flat(o["별표서식PDF파일링크"]),
     img: flat(o["별표서식이미지파일링크"]),
@@ -148,6 +154,13 @@ export function parseByl(body: unknown): Byl[] {
 
 /** 법제처 링크가 주소 앞부분 없이 오면 www.law.go.kr 를 붙인다 */
 export const lawFileUrl = (u: string) => (!u ? "" : /^https?:\/\//.test(u) ? u : `https://www.law.go.kr${u.startsWith("/") ? "" : "/"}${u}`);
+
+/** 법제처 파일 링크 속 파일 번호(flSeq) */
+export const flSeqOf = (u: string) => /flSeq=(\d+)/.exec(u)?.[1] ?? "";
+
+/** 앱 안 별표·서식 미리보기 주소(대표 2026-12-24 "미리보기가 먼저, 내려받기 버튼은 그 속에") */
+export const lawFormHref = (law: string, b: Pick<Byl, "no" | "branch" | "kind">) =>
+  `/settings/laws/form?law=${encodeURIComponent(law)}&no=${b.no}&branch=${b.branch}&kind=${encodeURIComponent(/서식|별지/.test(b.kind) ? "별지" : "별표")}`;
 
 /** 본문 속 '별지 제N호의M서식'·'별표 N'에 맞는 별표·서식 */
 export function matchByl(list: Byl[], kind: "별지" | "별표", no: number, branch: number) {
@@ -192,7 +205,7 @@ export async function syncLawVersion(db: Db, law: string, st: LawStampIn, oc: st
   if (have) return { saved: false as const };
   const body = await getJson(f, new URLSearchParams({ OC: oc, target: "law", type: "JSON", MST: st.mst }));
   const parsed = parseLawBody(body);
-  if (!parsed.articles.length) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
+  if (!parsed.articles.length && !parsed.repealed) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
   const [prev] = await db.select().from(lawVersion).where(eq(lawVersion.law, law)).orderBy(desc(lawVersion.promulgated), desc(lawVersion.fetchedAt)).limit(1);
   const want = new Set(jos);
   const keep = withInner(law, parsed.articles, want);
@@ -232,7 +245,7 @@ export async function refreshCurrent(db: Db, law: string, oc: string, f: typeof 
   const missJo = [...want].some((j) => !have.has(j));
   if (!missJo && cur.byl != null) return false;
   const parsed = parseLawBody(await getJson(f, new URLSearchParams({ OC: oc, target: "law", type: "JSON", MST: cur.mst })));
-  if (!parsed.articles.length) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
+  if (!parsed.articles.length && !parsed.repealed) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
   const add = withInner(law, parsed.articles, want).filter((a) => !have.has(a.jo));
   if (add.length) await db.insert(lawArticle).values(add.map((a) => ({ versionId: cur.id, jo: a.jo, title: a.title, body: a.body }))).onConflictDoNothing();
   await db.update(lawVersion).set({ byl: parsed.byl }).where(eq(lawVersion.id, cur.id));
@@ -285,6 +298,8 @@ export type LawSummary = {
   open: boolean;
   changedJos: string[];
   hasOldNew: boolean;
+  /** 폐지된 법령(받은 판이 '이를 폐지한다'뿐) */
+  repealed: boolean;
 };
 
 /** 법령마다 최근 판과 확인 여부 */
@@ -303,6 +318,7 @@ export async function lawSummaries(db: Db, names: string[]): Promise<LawSummary[
       open: !!v && !v.first && !v.ackedAt,
       changedJos: (v?.changedJos as string[] | undefined) ?? [],
       hasOldNew: !!(v?.oldNew as OldNew | null)?.exists,
+      repealed: v?.kind === "폐지",
     };
   });
 }
@@ -351,4 +367,30 @@ export async function lawVersionTodos(db: Db, actor: { roles: string[] }) {
       action: "확인",
     },
   ];
+}
+
+export type LawFindEntry = { law: string; arts: { jo: string; title: string; text: string }[]; forms: { label: string; title: string }[] };
+
+/** 법령 근거 찾기 칸(대표 2026-12-24 "찾기는 모든 내용을 다 포함"): 받아 둔 지금 판 조문(제목·본문)과 그 조를 쓰는 앱 글, 별표·서식 제목 */
+export async function lawFindIndex(db: Db): Promise<LawFindEntry[]> {
+  const versions = await db.select({ id: lawVersion.id, law: lawVersion.law, byl: lawVersion.byl }).from(lawVersion).orderBy(desc(lawVersion.promulgated), desc(lawVersion.fetchedAt));
+  const cur = new Map<string, { id: string; byl: unknown }>();
+  for (const v of versions) if (!cur.has(v.law)) cur.set(v.law, v);
+  const ids = [...cur.values()].map((v) => v.id);
+  const arts = ids.length ? await db.select({ versionId: lawArticle.versionId, jo: lawArticle.jo, title: lawArticle.title, body: lawArticle.body }).from(lawArticle).where(inArray(lawArticle.versionId, ids)) : [];
+  const out: LawFindEntry[] = [];
+  for (const [law, v] of cur) {
+    const places = (jo: string) =>
+      LAW_REFS.filter((r) => lawKeyOf(r.law) === lawKeyOf(law) && r.jo === jo)
+        .flatMap((r) => r.places.map((p) => `${p.where} ${p.text}`))
+        .join("\n");
+    out.push({
+      law,
+      arts: arts
+        .filter((a) => a.versionId === v.id)
+        .map((a) => ({ jo: a.jo, title: a.title ?? "", text: `${a.body}\n${places(a.jo)}` })),
+      forms: ((v.byl as Byl[] | null) ?? []).map((b) => ({ label: `${/서식|별지/.test(b.kind) ? "별지" : "별표"} ${b.no}${b.branch ? `의${b.branch}` : ""}`, title: decodeEnt(b.title) })),
+    });
+  }
+  return out;
 }
