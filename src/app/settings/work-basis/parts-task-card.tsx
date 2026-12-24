@@ -495,6 +495,7 @@ export function PartsTaskCard({
                 options={PERSON_ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
                 defaultChecked={cfg.cellCheck.notify}
               />
+              <TextField help="wb.ccKeep" name="ccKeep" defaultValue={cfg.cellCheck.keep.join(", ")} placeholder="없음" />
             </div>
           </Card>
           <Card title="앞 공정 기준" help={{ kind: "panel", id: "set.wbAhead" }}>

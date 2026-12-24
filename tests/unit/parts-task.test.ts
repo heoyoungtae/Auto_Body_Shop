@@ -101,6 +101,19 @@ describe("파츠×작업", () => {
     const gCfg = { ...DEFAULT_PARTS_TASK, small: { ...DEFAULT_PARTS_TASK.small, garnish: ["가니시"] } };
     const door = planCells([line("p", "조수석 앞도어 도장", "paint", "", 60, "r_f_door"), line("g", "조수석 앞도어 가니쉬 (도장O)", "part", "", 0, "r_f_door")], gCfg, [{ id: 1, name: "가니시", lineIds: ["p", "g"] }, { id: 2, name: "차체", lineIds: [] }]);
     expect(door.some((c) => c.rscPart === 1 && c.process === "putty")).toBe(true);
+    // 같은 진단 번호의 다른 부품은 각각 우리 파츠(대표 2026-12-24 88어1294 "떼어낸 부품은 각각 파츠"), 같은 부품의 탈부착·교환 줄은 한 파츠
+    const gate = planCells([
+      { ...line("s", "KG모빌리티 렉스턴 스포츠 칸 적재함 뒷문 스티커", "part", "", 0, "bed_gate"), damageId: "d1" },
+      { ...line("e", "KG모빌리티 렉스턴 스포츠 칸 적재함 뒷문 4X4 엠블럼", "part", "", 0, "bed_gate"), damageId: "d1" },
+      { ...line("p", "적재함 뒷문 판금", "sheet", "", 30, "bed_gate"), damageId: "d1" },
+    ], DEFAULT_PARTS_TASK, [{ id: 1, name: "차체", lineIds: ["p", "s", "e"] }, { id: 2, name: "뒷범퍼", lineIds: [] }]);
+    const own = gate.filter((c) => c.rscPart == null && c.process === "parts");
+    expect(own.map((c) => c.lineIds)).toEqual([["s"], ["e"]]);
+    const pair = planCells([
+      { ...line("d", "운전석 내캐치 탈부착", "detach", "", 20, "l_f_door:catch"), damageId: "d2" },
+      { ...line("x", "기아 K5 운전석 내캐치", "part", "", 0, "l_f_door:catch"), damageId: "d2" },
+    ], DEFAULT_PARTS_TASK, [{ id: 1, name: "차체", lineIds: [] }, { id: 2, name: "앞범퍼", lineIds: [] }]);
+    expect(pair.filter((c) => c.rscPart == null && c.process === "detach").length).toBe(1);
     // 작은 부품(마크·범퍼 립) 교환 + 판 도장은 판을 칠하므로 샌딩·도장
     const bit = buildCells([line("m", "앞범퍼 마크", "part", "", 0, "f_bumper"), line("r", "모닝 앞범퍼 립", "part", "", 0, "f_bumper"), line("y", "앞범퍼 도장", "paint", "PNT-f_bumper", 60, "f_bumper")], DEFAULT_PARTS_TASK);
     expect(at(bit, "앞범퍼")).toContain("putty");
@@ -146,10 +159,15 @@ describe("파츠×작업", () => {
     // 교환 줄은 관제가 차체에 두었어도 떼어 낸 파츠로(대표 2026-12-19 20루8996: 트렁크 마크·엠블럼 → 기타 부품 탈거·부품·장착)
     const emb = [line("m", "트렁크 테슬라 마크", "part", "", 0, "trunk"), line("e", "듀얼 모터 엠블럼", "part", "", 0, "trunk:emblem"), line("q", "트렁크 도장", "paint", "PNT-trunk", 60, "trunk")].map((l) => ({ ...l, damageId: "t1" }));
     const ec = planCells(emb, DEFAULT_PARTS_TASK, [{ id: 1, name: "차체", lineIds: ["m", "e", "q"] }, { id: 2, name: "앞범퍼", lineIds: [] }, { id: 3, name: "기타 부품", lineIds: [] }]);
-    expect(ec.filter((c) => c.rscPart == null).map((c) => `${c.part}|${c.process}`).sort()).toEqual(["기타 부품|assemble", "기타 부품|detach", "기타 부품|parts"]);
-    expect(ec.find((c) => c.rscPart == null && c.process === "parts")?.lineIds.sort()).toEqual(["e", "m"]);
+    // 마크·엠블럼은 다른 부품이라 파츠도 둘(대표 2026-12-24 "떼어낸 부품은 각각 파츠")
+    expect(ec.filter((c) => c.rscPart == null).map((c) => `${c.part}|${c.process}`).sort()).toEqual(["기타 부품|assemble", "기타 부품|assemble", "기타 부품|detach", "기타 부품|detach", "기타 부품|parts", "기타 부품|parts"]);
+    expect(ec.filter((c) => c.rscPart == null && c.process === "parts").map((c) => c.lineIds)).toEqual([["m"], ["e"]]);
     expect(ec.some((c) => c.rscPart === 1 && c.process === "parts")).toBe(false);
     expect(ec.some((c) => c.rscPart === 3 && c.process === "parts")).toBe(false);
+    // 관제가 차체에 부품 칸까지 만들었으면 관제를 따른다(대표 2026-12-24 "그 칸이 존재하면 예외")
+    const eb = planCells(emb, DEFAULT_PARTS_TASK, [{ id: 1, name: "차체", lineIds: ["m", "e", "q"], procs: ["parts", "paint"] }, { id: 3, name: "기타 부품", lineIds: [] }]);
+    expect(eb.filter((c) => c.rscPart == null)).toEqual([]);
+    expect(eb.find((c) => c.rscPart === 1 && c.process === "parts")?.lineIds.sort()).toEqual(["e", "m"]);
     // 관제 파츠가 차체 하나뿐이고 떼는 줄 없음 → 탈거·장착 없음
     const one = planCells([line("d", "운전석 앞도어 판금", "sheet", "SHT-door", 60, "l_f_door")], DEFAULT_PARTS_TASK, [{ id: 9, name: "차체", lineIds: ["d"] }]);
     expect(one.map((c) => c.process).sort()).toEqual(["putty", "sheet"]);

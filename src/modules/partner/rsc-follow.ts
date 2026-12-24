@@ -230,7 +230,7 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   // 관제에서 짝지은 작업이 지워진 칸(시작·끝난 칸 포함): 짝을 풀고 우리 규칙 칸이면 앱만으로, 공장장에게 한 번 알린다
   const dead = unknown.length || !tasks.length ? [] : steps.filter((x) => x.rscTaskId != null && !taskIds.has(x.rscTaskId));
   // 우리 규칙 칸 계획(대표 2026-12-19 공정 칸 규칙): 관제 파츠마다 그 파츠가 맡은 요청 줄로 만든 칸. 관제에 없는 계획 칸만 앱만으로 남긴다
-  const rscParts = [...new Map(tasks.filter((t) => t.partId != null).map((t) => [t.partId!, t.partName] as const))].map(([id, name]) => ({ id, name }));
+  const rscParts = [...new Map(tasks.filter((t) => t.partId != null).map((t) => [t.partId!, t.partName] as const))].map(([id, name]) => ({ id, name, procs: tasks.filter((t) => t.partId === id).map((t) => RSC_TASK_KEY[t.name]).filter((x): x is NonNullable<typeof x> => !!x) }));
   const ourPlan = drops.length || dead.length ? await woPlan(db, { id: car.woId, ro: car.roId }, ptCfg, steps, rscParts) : null;
   const appKeys = ourPlan ? new Set(ourPlan.cells.filter((c) => c.part && (c.rscPart == null || !tasks.some((t) => t.partId === c.rscPart && RSC_TASK_KEY[t.name] === c.process))).map((c) => cellKey(c.part, c.process))) : null;
   const ours = (x: { part: string | null; process: string }) => !appKeys || appKeys.has(cellKey(x.part, x.process));

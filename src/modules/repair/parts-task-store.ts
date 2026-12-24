@@ -58,6 +58,7 @@ export function normCellCheck(raw: unknown): CellCheckCfg {
     missing: d.missing !== false,
     extra: d.extra !== false,
     startedExtra: d.startedExtra !== false,
+    keep: Array.isArray(d.keep) ? [...new Set((d.keep as unknown[]).map((x) => String(x).replace(/\s+/g, "")).filter(Boolean))] : [],
   };
 }
 
@@ -335,14 +336,19 @@ export type WoPlan = { cells: PlanCell[]; partOfTask: Map<number, number> };
  * 관제 파츠는 지금 칸의 관제 작업 번호 → 관제 기록(rsc_log)의 파츠 번호, 이름은 칸 이름. rscParts 를 주면 그것을 쓴다(관제 읽을 때).
  * 견적이 없으면 null(판단 안 함)
  */
-export async function woPlan(db: Db, wo: { id: string; ro: string; est?: string | null }, cfg: PartsTaskCfg, steps?: { rscTaskId: number | null; part: string | null }[], rscParts?: { id: number; name: string }[]): Promise<WoPlan | null> {
+export async function woPlan(db: Db, wo: { id: string; ro: string; est?: string | null }, cfg: PartsTaskCfg, steps?: { rscTaskId: number | null; part: string | null; process?: string }[], rscParts?: { id: number; name: string; procs?: string[] }[]): Promise<WoPlan | null> {
   let est = wo.est;
   if (est === undefined) est = (await db.select({ est: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, wo.id)))[0]?.est ?? null;
   if (!est) return null;
+  // 지금 칸 그대로 둘 차(설정 › 파츠×작업 › 공정 칸 확인): 계획 없음 = 칸을 만들거나 지우지 않음
+  if (cfg.cellCheck.keep.length) {
+    const [v] = await db.select({ plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(workOrder.id, wo.id));
+    if (v?.plate && cfg.cellCheck.keep.includes(v.plate.replace(/\s+/g, ""))) return null;
+  }
   const lines = (await db.select().from(estimateLine).where(eq(estimateLine.estimateId, est))).filter((l) => l.approved !== false);
   if (!lines.length) return null;
   const keys = await lineKeys(db, lines, cfg.small);
-  steps ??= await db.select({ rscTaskId: workStep.rscTaskId, part: workStep.part }).from(workStep).where(eq(workStep.workOrderId, wo.id));
+  steps ??= await db.select({ rscTaskId: workStep.rscTaskId, part: workStep.part, process: workStep.process }).from(workStep).where(eq(workStep.workOrderId, wo.id));
   const { rscPartInfo, rscPartLines } = await import("./rsc-part-tags");
   const { partOf } = await rscPartInfo(db, steps.map((s) => ({ rscTaskId: s.rscTaskId })), []);
   let parts = rscParts;
@@ -352,7 +358,9 @@ export async function woPlan(db: Db, wo: { id: string; ro: string; est?: string 
     parts = [...m].map(([id, name]) => ({ id, name }));
   }
   const byPart = await rscPartLines(db, wo.id, wo.ro, parts.map((p) => p.id));
-  const refs: RscPartRef[] = parts.map((p) => ({ id: p.id, name: p.name, lineIds: byPart.get(p.id) ?? [] }));
+  // 관제 파츠마다 있는 작업(관제 읽을 때 주면 그것, 아니면 지금 관제 칸)
+  const procsOf = (id: number) => [...new Set(steps!.filter((s) => s.rscTaskId != null && partOf.get(s.rscTaskId) === id && s.process).map((s) => s.process!))];
+  const refs: RscPartRef[] = parts.map((p) => ({ id: p.id, name: p.name, lineIds: byPart.get(p.id) ?? [], procs: p.procs ?? procsOf(p.id) }));
   return { cells: planCells(lines.map((l) => ({ ...l, key: keys.get(l.id) ?? "-" })), cfg, refs), partOfTask: partOf };
 }
 /** 관제 칸 하나가 우리 규칙에서 갖는 작업들(그 관제 파츠의 계획 칸). 파츠 번호를 모르면 같은 이름 파츠들 */
@@ -378,7 +386,9 @@ export function pairPlan<S extends PlanStep>(plan: WoPlan, steps: S[]) {
   for (const c of ordered) {
     if (!c.part) continue;
     const byRsc = c.rscPart != null ? steps.find((s) => !used.has(s.id) && s.rscTaskId != null && plan.partOfTask.get(s.rscTaskId) === c.rscPart && s.process === c.process) : undefined;
-    const s = byRsc ?? steps.find((x) => !used.has(x.id) && x.rscTaskId == null && x.process === c.process && cellKey(x.part, "") === cellKey(c.part, ""));
+    // 같은 이름 우리 파츠가 여럿이면(같은 진단의 다른 부품, 대표 2026-12-24) 견적 줄이 겹치는 칸 먼저
+    const own = (x: S) => !used.has(x.id) && x.rscTaskId == null && x.process === c.process && cellKey(x.part, "") === cellKey(c.part, "");
+    const s = byRsc ?? steps.find((x) => own(x) && (x.lineIds ?? []).some((id) => c.lineIds.includes(id))) ?? steps.find(own);
     if (s) used.add(s.id);
     pairs.push({ cell: c, step: s ?? null, rsc: !!byRsc });
   }
