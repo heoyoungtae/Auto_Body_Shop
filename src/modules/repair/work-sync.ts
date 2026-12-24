@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig, estimate, estimateLine, roDamage } from "@/db/schema";
 import { loadBasis } from "./estimate-basis-store";
-import { isReplaceDetach, tidyWorks, unreplacedDetachName, worksOfLines } from "./works";
+import { isReplaceDetach, methodOfWorks, paintsWorks, tidyWorks, unreplacedDetachName, worksOfLines } from "./works";
 
 const same = (a: string[] | null, b: string[] | null) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -43,14 +43,18 @@ async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
         l.name = nm;
       }
     }
-  const dmg = await db.select({ id: roDamage.id, works: roDamage.works, subPart: roDamage.subPart }).from(roDamage).where(inArray(roDamage.id, [...by.keys()]));
+  const dmg = await db.select({ id: roDamage.id, works: roDamage.works, subPart: roDamage.subPart, paintScope: roDamage.paintScope }).from(roDamage).where(inArray(roDamage.id, [...by.keys()]));
   let n = 0;
   for (const d of dmg) {
     const want = worksOfLines(by.get(d.id) ?? [], { bitWords, panel: !d.subPart });
     if (!want) continue;
     const now = d.works ? tidyWorks(d.works) : null;
-    if (same(now, want)) continue;
-    await db.update(roDamage).set({ works: want }).where(eq(roDamage.id, d.id));
+    // 도장 범위(한판·부분)도 작업대로 맞춘다(대표 2026-12-24 143조1223: 줄을 한판으로 고쳤는데 진단은 '부분'으로 남아 다른 화면이 부분으로 읽음).
+    // 진단 화면에서 작업을 체크해 저장할 때와 같은 기준(methodOfWorks). 도장이 없는 번호는 범위를 그대로 둔다
+    const scope = paintsWorks(want) ? methodOfWorks(want).paintScope : null;
+    const scopeOff = !!scope && (d.paintScope === "part" ? "part" : "full") !== scope;
+    if (same(now, want) && !scopeOff) continue;
+    await db.update(roDamage).set({ works: want, ...(scopeOff ? { paintScope: scope } : {}) }).where(eq(roDamage.id, d.id));
     n++;
   }
   return n;
@@ -59,11 +63,11 @@ async function syncWorksOf(db: Db, estimateId: string, bitWords?: string[]) {
 const SIG_KEY = "repair.works_sync_sig";
 /**
  * 작업을 정하는 기준(판 교환 아닌 부품 낱말)이 바뀌면 모든 수리 건의 지금 견적으로 작업을 다시 맞춘다(대표 2026-12-15 05노5249).
- * 새 버전을 올린 뒤에도 한 번 돈다(v2: 부품 줄 없는 '탈부착(교환)' 이름 바로잡기, v3: 이름이 탈부착인 범퍼 오버홀·기타 줄도 탈부착, 2026-12-17). 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
+ * 새 버전을 올린 뒤에도 한 번 돈다(v2: 부품 줄 없는 '탈부착(교환)' 이름 바로잡기, v3: 이름이 탈부착인 범퍼 오버홀·기타 줄도 탈부착, 2026-12-17, v4: 도장 범위도 작업대로, 2026-12-24). 1분 보고마다 불리지만 기준 지문이 같으면 아무것도 하지 않는다
  */
 export async function worksResyncTick(db: Db) {
   const bitWords = (await loadBasis(db)).calc.bitWords;
-  const sig = createHash("sha1").update(JSON.stringify(["v3", bitWords])).digest("hex").slice(0, 12);
+  const sig = createHash("sha1").update(JSON.stringify(["v4", bitWords])).digest("hex").slice(0, 12);
   const [c] = await db.select({ data: appConfig.data }).from(appConfig).where(eq(appConfig.key, SIG_KEY));
   if ((c?.data as { sig?: string } | undefined)?.sig === sig) return 0;
   const ests = await db.select({ id: estimate.id, ro: estimate.repairOrderId, rev: estimate.rev }).from(estimate).where(ne(estimate.status, "void"));

@@ -11,6 +11,7 @@ import { techbayOrderOfRo } from "./item-link-store";
 import { lineNo } from "./item-link";
 import { loadGrade } from "./sheet-grade";
 import { sheetWonOf, type SheetGrade } from "./sheet-grade-rules";
+import { workOfLine } from "./works";
 
 /** 부품 코드 짧은 이름(법정 구분 A·B·C·D·F) */
 const PART_SHORT: Record<string, string> = { A: "신품", B: "재제조", C: "중고", D: "인증대체", F: "수입" };
@@ -29,7 +30,7 @@ function rankOf(l: LineRow) {
   return 4;
 }
 
-/** 작업자가 읽는 줄 글(시안 8번): 부품 = '○○ 교환 · 부품 코드 A(신품)', 도장 = '○○ 도장(한판·부분)', 판금 = '○○ 판금(경·중·심)' */
+/** 작업자가 읽는 줄 글(시안 8번): 부품 = '○○ 교환 · 부품 코드 A(신품)', 도장 = '○○ 도장(한판·부분, 견적 줄대로)', 판금 = '○○ 판금(경·중·심)' */
 export function workText(l: LineRow, d: { paintScope?: string | null; sheetGrade?: string | null } | undefined, grade: SheetGrade): string {
   const name = l.name.trim();
   const code = (l.laborCode ?? "").split(":")[0];
@@ -39,8 +40,10 @@ export function workText(l: LineRow, d: { paintScope?: string | null; sheetGrade
   }
   if (l.category === "detach" || code.startsWith("RI-") || code.startsWith("RR-")) return name.replace(/\s*\(교환\)$/, "");
   if (/\(.*\)$/.test(name)) return name;
-  if (code.startsWith("SPOT-") || l.category === "spot") return /부분/.test(name) ? name : `${name}(부분)`;
-  if (code.startsWith("PNT-") || (l.category === "paint" && /도장|도색/.test(name))) return `${name}(${d?.paintScope === "part" ? "부분" : "한판"})`;
+  // 한판·부분은 견적 줄(공임 코드·구분)로 읽는다. 진단의 도장 범위는 처음 값이라 직원이 줄을 한판으로 고쳐도 남아 있을 수 있다(대표 2026-12-24 143조1223)
+  const w = workOfLine(l);
+  if (w === "spot") return /부분/.test(name) ? name : `${name}(부분)`;
+  if (w === "paint" && (code.startsWith("PNT-") || code.startsWith("SPOT-") || /도장|도색/.test(name))) return `${name}(한판)`;
   if (code.startsWith("SHT-")) {
     // 견적 금액과 같은 단계(비면 처음 단계)
     return `${name}(${sheetWonOf(grade, { sheetGrade: d?.sheetGrade ?? null }).tier.name})`;

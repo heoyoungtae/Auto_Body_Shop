@@ -13,4 +13,12 @@ describe("작업자 견적 항목 줄 글(시안 8번)", () => {
     expect(t("뒷범퍼 탈부착(교환)", "detach", "RI-bumper")).toBe("뒷범퍼 탈부착");
     expect(t("뒤펜더 판금", "sheet", "SHT-quarter:dent")).toBe("뒤펜더 판금(경)");
   });
+  it("한판·부분은 진단 도장 범위가 아니라 견적 줄대로(143조1223)", () => {
+    // 진단은 테크베이 '부분도색'으로 남았지만 직원이 줄을 한판(PNT-)으로 고침
+    expect(t("앞범퍼 도장", "paint", "PNT-bumper", null, { paintScope: "part" })).toBe("앞범퍼 도장(한판)");
+    expect(t("앞범퍼 도장", "spot", "SPOT-bumper", null, { paintScope: "full" })).toBe("앞범퍼 도장(부분)");
+    expect(t("앞범퍼 부분 도장", "paint", "PNT-bumper")).toBe("앞범퍼 부분 도장");
+    expect(t("앞범퍼 도장", "paint", null, null, { paintScope: "part" })).toBe("앞범퍼 도장(한판)");
+    expect(t("앞범퍼 도장", "spot", null)).toBe("앞범퍼 도장(부분)");
+  });
 });
