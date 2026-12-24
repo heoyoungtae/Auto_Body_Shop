@@ -102,6 +102,9 @@ export function smallPartOf(sub: string | null | undefined, calc: Pick<EstimateC
   return null;
 }
 
+/** 차 안 문 손잡이(내캐치) 작은 부품인가 */
+const isInnerCatch = (sub: string | null | undefined) => (sub ?? "").replace(/\s+/g, "").includes("내캐치");
+
 /** 비율(%) 적용, 10원 단위 */
 const pctOf = (won: number, pct: number) => Math.round((won * pct) / 100 / 10) * 10;
 
@@ -153,7 +156,8 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
     painted.add(key);
     const c: LineCategory = small || part ? "spot" : (cat ?? "paint");
     if (small) {
-      const code = small === "spoiler" ? "PNT-spoiler" : "PNT-molding";
+      // 내캐치(차 안 문 손잡이)는 따로 정한 도장 단가(대표 2026-12-24 5만), 없으면 몰딩 도장
+      const code = small === "spoiler" ? "PNT-spoiler" : isInnerCatch(d.subPart) && t["PNT-innercatch"] != null ? "PNT-innercatch" : "PNT-molding";
       if (t[code] == null) return [];
       return [{ ...base, damageId: d.id, category: c, laborCode: code, name: `${name} 도장`, ...(p ? fixed(code) : { laborWon: gradeWon(t[code], grade, t) }) }];
     }
@@ -182,7 +186,11 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   /** 탈부착: 작은 부품은 몰딩 탈부착, 범퍼·미러 등은 '탈부착(도장할 때)', 없으면 탈부착(교환) 공임 */
   const detach = (d: Damage, cat: LineCategory = "detach"): LineDraft | null => {
     const name = partName(d.part, d.subPart);
-    // 손잡이(캐치)는 외캐치와 같은 손잡이 탈부착 공임(대표 2026-12-24 "외캐치 탈부착과 같지 않을까")
+    // 내캐치는 트림과 묶어 떼었다 붙인다(대표 2026-12-24 '내캐치/트림' 세트 5만). 세트가 없으면 손잡이 탈부착
+    if (isInnerCatch(d.subPart) && t["SET-innercatch-trim"] != null) {
+      const won = p ? partnerWon("SET-innercatch-trim", p) : t["SET-innercatch-trim"];
+      return { ...base, damageId: d.id, category: cat, laborCode: "SET-innercatch-trim", name: `${partName(d.part, null)} 내캐치/트림 탈부착`, laborMinutes: 0, laborWon: won ?? 0, ...(won == null ? { note: NO_RATE_NOTE } : {}) };
+    }
     if (smallPartOf(d.subPart)) return labor(d, "detach", /캐치/.test(d.subPart ?? "") && t["RI-handle"] != null ? "RI-handle" : "RI-molding", `${name} 탈부착`);
     const g = partGroup(d.part);
     // 램프는 헤드·리어 따로(도장 때 함께 떼는 줄과 같은 공임 코드)
