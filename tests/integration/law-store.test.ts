@@ -33,13 +33,17 @@ function fake(ver: () => number) {
     const [name, v] = [mst.slice(0, mst.lastIndexOf("-")), Number(mst.slice(mst.lastIndexOf("-") + 1))];
     if (q.get("target") === "oldAndNew")
       return new Response(JSON.stringify({ OldAndNewService: { 신구법존재여부: "Y", 구조문목록: { 조문: ["제53조(연장 근로의 제한) ① 1주간에 12시간"] }, 신조문목록: { 조문: ["제53조(연장 근로의 제한) ① 1주간에 10시간"] } } }), { status: 200 });
-    const jos = [...new Set([...refJos(name), "1"])];
+    const jos = [...new Set([...refJos(name), "1", "71", "132"])];
     const 조문단위 = jos.map((jo) => {
       const [n, g] = jo.split("의");
       const text = name === LAW && jo === "53" && v === 2 ? "1주간에 10시간" : "1주간에 12시간";
+      // 시행규칙 제134조: 본문 속 조항·별지(대표 2026-12-24)
+      if (name === "자동차관리법 시행규칙" && jo === "134")
+        return { 조문번호: n, 조문여부: "조문", 조문제목: "사후관리", 조문내용: "제134조(사후관리)", 항: [{ 항내용: "①정비업자가 법 제58조제5항제7호·법 제71조제2항에 따라" }, { 항내용: "②별지 제89호의3서식을 발급한다. 다만, <개정 2019.12.9>가. 무상수리나. 제132조 각 호의 정비" }] };
       return { 조문번호: n, 조문가지번호: g ?? "", 조문여부: "조문", 조문제목: `제목${jo}`, 조문내용: `제${n}조(제목${jo})`, 항: [{ 항번호: "①", 항내용: `① ${text}`, 호: [{ 호번호: "1.", 호내용: "1. 호 글" }] }] };
     });
-    return new Response(JSON.stringify({ 법령: { 기본정보: { 제개정구분: v === 2 ? "일부개정" : "제정" }, 개정문: { 개정문내용: ["개정 이유"] }, 조문: { 조문단위 } } }), { status: 200 });
+    const 별표 = name === "자동차관리법 시행규칙" ? { 별표단위: [{ 별표번호: "0089", 별표가지번호: "03", 별표구분: "서식", 별표제목: "점검ㆍ정비견적서", 별표서식파일링크: "/LSW/flDownload.do?flSeq=1", 별표서식PDF파일링크: "/LSW/flDownload.do?flSeq=2" }] } : undefined;
+    return new Response(JSON.stringify({ 법령: { 기본정보: { 제개정구분: v === 2 ? "일부개정" : "제정" }, 개정문: { 개정문내용: ["개정 이유"] }, 조문: { 조문단위 }, ...(별표 ? { 별표 } : {}) } }), { status: 200 });
   }) as typeof fetch;
   return { f, calls };
 }
@@ -56,6 +60,24 @@ describe("응답 읽기", () => {
   it("신구조문대비표: 있으면 줄 짝, 없으면 N", () => {
     expect(parseOldNew({ x: { 신구법존재여부: "N" } })).toEqual({ exists: false, rows: [] });
     expect(parseOldNew({ x: { 구조문목록: { 조문: [{ content: "옛" }] }, 신조문목록: { 조문: "새" } } })).toEqual({ exists: true, rows: [{ old: "옛", new: "새" }] });
+  });
+});
+
+describe("본문 속 조항·별지(대표 2026-12-24)", () => {
+  it("같은 법령 조·다른 법령 조를 이어 받고, 별표·서식 목록을 저장한다", async () => {
+    await saveLawKey(db, owner(), "myshop");
+    const { f } = fake(() => 1);
+    for (let i = 0; i < 8; i++) await checkLaws(db, new Date(`2026-12-0${i + 1}T00:00:00Z`), { f, force: true });
+    expect((await lawWatchStatus(db)).syncFail).toEqual([]);
+    const rule = await lawDetail(db, "자동차관리법 시행규칙");
+    expect(rule.arts.map((a) => a.jo)).toEqual(expect.arrayContaining(["134", "132"]));
+    expect(rule.cur?.byl).toEqual([{ no: 89, branch: 3, kind: "서식", title: "점검ㆍ정비견적서", file: "/LSW/flDownload.do?flSeq=1", pdf: "/LSW/flDownload.do?flSeq=2", img: "" }]);
+    const act = await lawDetail(db, "자동차관리법");
+    expect(act.arts.map((a) => a.jo)).toEqual(expect.arrayContaining(["58", "71"]));
+    // 다른 법령은 별표가 없어도 목록을 받았다고 적는다(빈 목록)
+    expect(act.cur?.byl).toEqual([]);
+    // 앱 근거가 아닌 조는 바뀜 계산·알림에 들지 않는다
+    expect(await openChangedCites(db)).toEqual([]);
   });
 });
 

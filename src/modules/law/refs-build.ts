@@ -81,7 +81,15 @@ function snippet(line: string, at: number) {
   const tail = lit.slice(rel, rel + 120);
   const stop = [tail.indexOf("\\n"), tail.search(/[.]\s/)].filter((i) => i > 0);
   const to = rel + (stop.length ? Math.min(...stop) + 1 : tail.length);
-  const t = lit.slice(from, to).replace(/\$\{[^}]*\}/g, "…").replace(/\*\*/g, "").trim();
+  // 화면 꾸밈 글자(<p>·</p>·{…}·&&)는 빼고 글만(대표 2026-12-24 화면에 '</p>'가 보임)
+  const t = lit
+    .slice(from, to)
+    .replace(/\$\{[^}]*\}/g, "…")
+    .replace(/\{[^}]*\}/g, "…")
+    .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+    .replace(/\*\*/g, "")
+    .replace(/^[\s>&|}·]+|[\s<{}]+$/g, "")
+    .trim();
   return `${from > 0 && cut < 0 ? "…" : ""}${t}${to < lit.length && !stop.length ? "…" : ""}`;
 }
 

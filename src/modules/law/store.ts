@@ -12,7 +12,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { josa } from "@/modules/platform/josa";
-import { citeKey, joParam, lawKeyOf, lawViewHref } from "./cite";
+import { citeKey, innerCites, joParam, lawKeyOf, lawViewHref } from "./cite";
 import refsJson from "./refs.json";
 
 export const LAW_SERVICE_URL = "https://www.law.go.kr/DRF/lawService.do";
@@ -99,7 +99,61 @@ export function parseLawBody(body: unknown) {
   }
   const kind = flat(findKey(body, "제개정구분")[0] ?? findKey(body, "제개정구분명")[0]);
   const reason = flat(findKey(body, "제개정이유내용")[0] ?? findKey(body, "개정문내용")[0]).slice(0, 4000);
-  return { kind, reason, articles };
+  return { kind, reason, articles, byl: parseByl(body) };
+}
+
+/** 저장할 조: 앱 근거 조 + 그 조 본문이 가리키는 같은 법령의 조(한 단계) */
+function withInner(law: string, articles: ParsedArticle[], want: Set<string>) {
+  const jos = new Set(want);
+  for (const a of articles) if (want.has(a.jo)) for (const c of innerCites(law, a.body, a.jo)) if (lawKeyOf(c.law) === lawKeyOf(law)) jos.add(c.jo);
+  return articles.filter((a) => jos.has(a.jo));
+}
+
+export type Byl = {
+  /** 별표번호·가지번호(숫자) */
+  no: number;
+  branch: number;
+  /** 별표구분: 별표·서식(별지) 등 법제처 값 그대로 */
+  kind: string;
+  title: string;
+  /** 법제처가 준 파일 링크(HWP 등)·PDF 링크·그림 링크(받은 그대로) */
+  file: string;
+  pdf: string;
+  img: string;
+};
+
+/** 별표단위(별표번호가 있는 객체)를 모두 */
+function findByl(v: unknown, out: Record<string, unknown>[] = []): Record<string, unknown>[] {
+  if (Array.isArray(v)) v.forEach((x) => findByl(x, out));
+  else if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if ("별표번호" in o && ("별표제목" in o || "별표서식파일링크" in o)) out.push(o);
+    else Object.values(o).forEach((x) => findByl(x, out));
+  }
+  return out;
+}
+
+/** lawService target=law JSON → 별표·서식 목록(활용가이드 lsNwInfoGuide 칸 이름) */
+export function parseByl(body: unknown): Byl[] {
+  return findByl(body).map((o) => ({
+    no: Number(flat(o["별표번호"]).replace(/\D/g, "")) || 0,
+    branch: Number(flat(o["별표가지번호"]).replace(/\D/g, "")) || 0,
+    kind: flat(o["별표구분"]),
+    title: flat(o["별표제목"]),
+    file: flat(o["별표서식파일링크"]),
+    pdf: flat(o["별표서식PDF파일링크"]),
+    img: flat(o["별표서식이미지파일링크"]),
+  }));
+}
+
+/** 법제처 링크가 주소 앞부분 없이 오면 www.law.go.kr 를 붙인다 */
+export const lawFileUrl = (u: string) => (!u ? "" : /^https?:\/\//.test(u) ? u : `https://www.law.go.kr${u.startsWith("/") ? "" : "/"}${u}`);
+
+/** 본문 속 '별지 제N호의M서식'·'별표 N'에 맞는 별표·서식 */
+export function matchByl(list: Byl[], kind: "별지" | "별표", no: number, branch: number) {
+  const same = list.filter((b) => b.no === no && b.branch === branch);
+  const isForm = (b: Byl) => /서식|별지/.test(b.kind);
+  return same.find((b) => (kind === "별지" ? isForm(b) : !isForm(b))) ?? same[0] ?? null;
 }
 
 export type OldNew = { exists: boolean; rows: { old: string; new: string }[] };
@@ -141,13 +195,13 @@ export async function syncLawVersion(db: Db, law: string, st: LawStampIn, oc: st
   if (!parsed.articles.length) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
   const [prev] = await db.select().from(lawVersion).where(eq(lawVersion.law, law)).orderBy(desc(lawVersion.promulgated), desc(lawVersion.fetchedAt)).limit(1);
   const want = new Set(jos);
-  const keep = parsed.articles.filter((a) => want.has(a.jo));
+  const keep = withInner(law, parsed.articles, want);
   let changed: string[] = [];
   let oldNew: OldNew | null = null;
   if (prev) {
     const before = await db.select({ jo: lawArticle.jo, body: lawArticle.body }).from(lawArticle).where(eq(lawArticle.versionId, prev.id));
     const old = new Map(before.map((b) => [b.jo, b.body]));
-    changed = keep.filter((a) => !old.has(a.jo) || !sameText(old.get(a.jo)!, a.body)).map((a) => a.jo);
+    changed = keep.filter((a) => want.has(a.jo) && (!old.has(a.jo) || !sameText(old.get(a.jo)!, a.body))).map((a) => a.jo);
     // 앞 판에 있던 근거 조가 새 판에서 없어졌으면(삭제·이동)도 바뀐 것
     for (const jo of want) if (old.has(jo) && !keep.some((a) => a.jo === jo)) changed.push(jo);
     try {
@@ -158,7 +212,7 @@ export async function syncLawVersion(db: Db, law: string, st: LawStampIn, oc: st
   }
   const [v] = await db
     .insert(lawVersion)
-    .values({ law, mst: st.mst, promulgated: st.promulgated, effective: st.effective, kind: parsed.kind, reason: parsed.reason, oldNew, changedJos: changed, first: !prev })
+    .values({ law, mst: st.mst, promulgated: st.promulgated, effective: st.effective, kind: parsed.kind, reason: parsed.reason, oldNew, changedJos: changed, first: !prev, byl: parsed.byl })
     .onConflictDoNothing()
     .returning({ id: lawVersion.id });
   if (!v) return { saved: false as const };
@@ -166,21 +220,47 @@ export async function syncLawVersion(db: Db, law: string, st: LawStampIn, oc: st
   return { saved: true as const, first: !prev, changed, hasOldNew: !!oldNew?.exists, id: v.id };
 }
 
-/** 근거 조문이 저장돼 있지 않은(앱에 새 근거 글을 넣은) 조를 채운다: 지금 판 본문에서 그 조만 받아 넣는다 */
-export async function fillMissingArticles(db: Db, law: string, oc: string, f: typeof fetch) {
+/**
+ * 지금 판에 빠진 것을 채운다: 저장 안 된 근거 조(앱에 새 근거 글을 넣었거나, 다른 법령 본문이 이 법령 조를 가리킴)와
+ * 아직 안 받은 별표·서식 목록. 빠진 게 있으면 본문을 한 번만 받아 한꺼번에 넣는다. 본문을 받았으면 true
+ */
+export async function refreshCurrent(db: Db, law: string, oc: string, f: typeof fetch, jos: string[]) {
   const [cur] = await db.select().from(lawVersion).where(eq(lawVersion.law, law)).orderBy(desc(lawVersion.promulgated), desc(lawVersion.fetchedAt)).limit(1);
-  if (!cur) return 0;
+  if (!cur) return false;
   const have = new Set((await db.select({ jo: lawArticle.jo }).from(lawArticle).where(eq(lawArticle.versionId, cur.id))).map((r) => r.jo));
-  const miss = refJos(law).filter((j) => !have.has(j));
-  let n = 0;
-  for (const jo of miss) {
-    const body = await getJson(f, new URLSearchParams({ OC: oc, target: "law", type: "JSON", MST: cur.mst, JO: joParam(jo) }));
-    const a = parseLawBody(body).articles.find((x) => x.jo === jo);
-    if (!a) continue;
-    await db.insert(lawArticle).values({ versionId: cur.id, jo, title: a.title, body: a.body }).onConflictDoNothing();
-    n++;
+  const want = new Set(jos);
+  const missJo = [...want].some((j) => !have.has(j));
+  if (!missJo && cur.byl != null) return false;
+  const parsed = parseLawBody(await getJson(f, new URLSearchParams({ OC: oc, target: "law", type: "JSON", MST: cur.mst })));
+  if (!parsed.articles.length) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
+  const add = withInner(law, parsed.articles, want).filter((a) => !have.has(a.jo));
+  if (add.length) await db.insert(lawArticle).values(add.map((a) => ({ versionId: cur.id, jo: a.jo, title: a.title, body: a.body }))).onConflictDoNothing();
+  await db.update(lawVersion).set({ byl: parsed.byl }).where(eq(lawVersion.id, cur.id));
+  return true;
+}
+
+/** 저장된 지금 판 조문들이 다른 법령을 가리키는 조(법령 → 조들). 그 법령도 받아 두어 눌러 볼 수 있게 한다 */
+export async function innerTargets(db: Db) {
+  const rows = await db
+    .select({ law: lawVersion.law, id: lawVersion.id, promulgated: lawVersion.promulgated, fetchedAt: lawVersion.fetchedAt, jo: lawArticle.jo, body: lawArticle.body })
+    .from(lawArticle)
+    .innerJoin(lawVersion, eq(lawVersion.id, lawArticle.versionId))
+    .orderBy(desc(lawVersion.promulgated), desc(lawVersion.fetchedAt));
+  const curId = new Map<string, string>();
+  for (const r of rows) if (!curId.has(r.law)) curId.set(r.law, r.id);
+  const out = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (curId.get(r.law) !== r.id) continue;
+    // 앱 근거 조에서 가리키는 것만(이어 받은 조가 또 가리키는 것까지 따라가면 끝없이 늘어난다)
+    if (!refJos(r.law).includes(r.jo)) continue;
+    for (const c of innerCites(r.law, r.body, r.jo)) {
+      if (lawKeyOf(c.law) === lawKeyOf(r.law)) continue;
+      const s = out.get(c.law) ?? new Set<string>();
+      s.add(c.jo);
+      out.set(c.law, s);
+    }
   }
-  return n;
+  return out;
 }
 
 /** 새 판 알림: 대표(세법·보험 법령은 회계도). 신구조문대비표가 있으면 그 말을 붙인다 */

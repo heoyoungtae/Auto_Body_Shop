@@ -16,7 +16,7 @@ import { LEGAL_BASIS, pickValue } from "@/modules/platform/policy-meta";
 import { changePolicy, DEFAULT_POLICY, isPolicyKey, loadPolicy, type PolicyKey } from "@/modules/platform/policy";
 import { josa } from "@/modules/platform/josa";
 import { lawKeyOf } from "@/modules/law/cite";
-import { fillMissingArticles, notifyLawVersion, refJos, refLaws, syncLawVersion } from "@/modules/law/store";
+import { innerTargets, notifyLawVersion, refJos, refLaws, refreshCurrent, syncLawVersion } from "@/modules/law/store";
 
 export const LAW_API = "https://www.law.go.kr/DRF/lawSearch.do";
 /** 법령 본문(조문) 조회 */
@@ -148,10 +148,11 @@ export type LawWatchResult = { status: "skipped" | "nokey" | "done" | "failed"; 
 /** 한 번에 새로 받을 법령 본문 수(처음 기준을 잡을 때 법제처·서버 부담을 나눈다. 나머지는 다음 확인 때) */
 export const LAW_BODY_PER_RUN = 12;
 
-/** 근거 조: 앱 글 속 근거 + 정책값 근거 조 */
-function josFor(name: string) {
+/** 근거 조: 앱 글 속 근거 + 정책값 근거 조 + 다른 법령 근거 조문 본문이 가리키는 조(inner) */
+function josFor(name: string, inner: Map<string, Set<string>> = new Map()) {
   const extra = Object.values(LEGAL_BASIS).filter((b) => b && lawKeyOf(b.law) === lawKeyOf(name) && b.jo).map((b) => b!.jo!);
-  return [...new Set([...refJos(name), ...extra])];
+  const linked = [...inner.entries()].filter(([l]) => lawKeyOf(l) === lawKeyOf(name)).flatMap(([, s]) => [...s]);
+  return [...new Set([...refJos(name), ...extra, ...linked])];
 }
 
 /** 매일 한 번(새벽 law_watch, 못 돌았으면 아침 daily 때. '지금 확인'은 언제나). 처음 한 번은 기준만 저장하고 알리지 않는다 */
@@ -255,7 +256,9 @@ export async function checkLaws(
   // 앱 글 속 근거 법령도 찾는다(못 찾은 이름은 건너뜀)
   const refFound: Record<string, LawStamp> = {};
   const notFound: string[] = [];
-  for (const name of refLaws()) {
+  // 근거 조문 본문이 가리키는 다른 법령(예: 시행규칙의 '법 제58조' → 자동차관리법)도 받아 둔다(대표 2026-12-24)
+  const inner = await innerTargets(db);
+  for (const name of [...new Set([...refLaws(), ...inner.keys()])]) {
     if (found[name] || legalFound[name]) continue;
     const qs = new URLSearchParams({ OC: oc, target: "law", type: "JSON", query: name, display: "20" });
     try {
@@ -275,7 +278,7 @@ export async function checkLaws(
   const newVersions: string[] = [];
   const syncFail: string[] = [];
   for (const [name, st] of Object.entries(all)) {
-    const jos = josFor(name);
+    const jos = josFor(name, inner);
     if (!jos.length && !watched.has(name)) continue; // 근거 조가 없는 법규 대장 법령은 판만 본다(위 legalSeen)
     try {
       const fresh = await (async () => {
@@ -292,7 +295,7 @@ export async function checkLaws(
         newVersions.push(name);
         await notifyLawVersion(db, name, st, { changed: fresh.changed, hasOldNew: fresh.hasOldNew }, watched.has(name) ? ["accounting"] : []);
         await writeAudit(db, { actorId: opts.actorId ?? null, action: "law.version", entityType: "law", entityId: name, after: { mst: st.mst, effective: st.effective, changedJos: fresh.changed } });
-      } else if (!fresh.saved && bodies < LAW_BODY_PER_RUN) await fillMissingArticles(db, name, oc, f);
+      } else if (!fresh.saved && bodies < LAW_BODY_PER_RUN && (await refreshCurrent(db, name, oc, f, jos))) bodies++;
     } catch (e) {
       syncFail.push(`${name}(${e instanceof Error ? e.message : String(e)})`);
     }
