@@ -230,6 +230,7 @@ export async function savePartsTaskAction(form: FormData) {
               missing: form.getAll("ccItems").map(String).includes("missing"),
               extra: form.getAll("ccItems").map(String).includes("extra"),
               startedExtra: form.getAll("ccItems").map(String).includes("startedExtra"),
+              keep: s(form, "ccKeep").split(/[,\n]/).map((x) => x.replace(/\s+/g, "")).filter(Boolean),
             }
           : cur.cellCheck,
         jam: form.has("jamOn")

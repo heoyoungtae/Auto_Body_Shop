@@ -284,9 +284,11 @@ export type CellCheckCfg = {
   extra: boolean;
   /** 규칙에 없는데 시작한 앱만 칸 */
   startedExtra: boolean;
+  /** 지금 칸 그대로 둘 차(차량번호): 칸 계획을 쓰지 않아 확인·다시 맞추기·관제 읽기가 칸을 만들거나 지우지 않음(대표 2026-12-24 "1294는 작업 중이므로 새 규칙 적용하지 말고") */
+  keep: string[];
 };
 export const CELL_CHECK_EVERY = [10, 15, 20, 30, 60, 120] as const;
-export const DEFAULT_CELL_CHECK: CellCheckCfg = { band: true, notify: ["plant_manager"], everyMin: 10, missing: true, extra: true, startedExtra: true };
+export const DEFAULT_CELL_CHECK: CellCheckCfg = { band: true, notify: ["plant_manager"], everyMin: 10, missing: true, extra: true, startedExtra: true, keep: [] };
 /**
  * 차체 탈거·장착 자동(대표 2026-12-22 "차체의 탈거, 장착은 사람이 누를 필요가 없다", "차체의 탈거·장착은 떼는 부품의 모든 탈거·장착을 포함").
  * 파츠가 2개 이상인 차의 차체 탈거·장착 칸은 사람이 누르지 않고 다른 파츠 칸으로 채운다(시각·작업자·장소). 관제가 차체 하나뿐인 차의 관제만 칸은 그대로.
@@ -339,7 +341,8 @@ export function ownPartName(name: string, notBumper: readonly string[] = DEFAULT
 }
 /** 이름에 범퍼가 있어도 범퍼로 보지 않는 작은 부품 낱말 처음 값(예: '뒷범퍼 브라켓' 교환 = 기타 부품) */
 /** 관제 파츠(테크베이 차): 번호·이름과 그 파츠가 맡은 요청의 견적 줄 */
-export type RscPartRef = { id: number; name: string; lineIds: string[] };
+/** procs = 관제 그 파츠에 있는 작업(우리 이름). 차체에 부품 칸이 있으면 교환 줄을 차체에 둔 관제를 따른다 */
+export type RscPartRef = { id: number; name: string; lineIds: string[]; procs?: string[] };
 /** 칸 계획 한 칸: rscPart = 그 칸이 속한 관제 파츠 번호(우리 파츠·일반 차는 null) */
 export type PlanCell = CellDraft & { rscPart: number | null };
 const sameName = (a: string | null, b: string | null) => (a === WHOLE_CAR ? BODY_PART : a) === (b === WHOLE_CAR ? BODY_PART : b);
@@ -359,6 +362,7 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
   type G = { name: string; rscPart: number | null; lines: CellLine[] };
   const groups: G[] = rscParts.map((p) => ({ name: p.name, rscPart: p.id, lines: [] }));
   const ownKey = new Map<string, G>();
+  const ownList: { key: string; tags: string[]; g: G }[] = [];
   const car: PlanCell[] = [];
   // 한 줄이 관제 파츠 여럿에 들어 있으면(진단 하나에 요청 둘: 앞범퍼 교체 + 하단 그릴 교체) 줄 이름이 가리키는 파츠 먼저,
   // 없으면 차체 아닌 첫 파츠(대표 2026-12-24 823다8890 그릴 줄이 관제 기타 부품이 아니라 앞범퍼로 셈)
@@ -399,7 +403,8 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
     const exOwn = bodyOnly && !detachLike(kind) && l.damageId ? [...ownKey.values()].find((x) => x.lines.some((y) => wholeEx(y) && y.damageId === l.damageId)) : undefined;
     // 교환(부품) 줄은 떼어 내 바꾸는 것이라 차체에 둘 수 없다(대표 2026-12-19 "부품은 탈부착을 전체로 하는 것"):
     // 관제가 그 줄을 차체에 두었거나 어느 파츠에도 없으면 떼어 낸 파츠로(범퍼는 같은 이름 관제 파츠, 그 밖엔 우리 파츠)
-    const exBody = kind === "part" && cfg.ownParts !== false && (!rp || sameName(rp.name, BODY_PART));
+    // 다만 관제가 그 요청을 차체에 두고 차체에 부품 칸까지 만들었으면 관제를 따른다(대표 2026-12-24 "관제에 해당 요청이 있고 그 칸이 존재하면 예외")
+    const exBody = kind === "part" && cfg.ownParts !== false && (!rp || (sameName(rp.name, BODY_PART) && !rp.procs?.includes("parts")));
     if (exOwn) g = exOwn;
     else if (rp && !exBody && !(bodyOnly && detachLike(kind) && cfg.ownParts !== false)) g = groupOf(rp.id);
     else {
@@ -407,13 +412,20 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
       // 같은 이름 찾기는 관제 파츠에만 쓴다(대표 2026-12-24 "떼는 부품이 3개면 파츠도 3개" 내캐치 세 짝이 도어캐치 하나로 합쳐지던 것)
       const key = `${name}|${name === "앞범퍼" || name === "뒷범퍼" ? "" : (l.damageId ?? l.id)}`;
       const same = groups.filter((x) => x.rscPart != null && sameName(x.name, name) && !(exBody && sameName(x.name, "기타 부품")));
-      const mine = ownKey.get(key);
+      // 같은 부위 번호여도 다른 부품이면 다른 파츠(대표 2026-12-24 88어1294 적재함 뒷문 스티커·4X4 엠블럼 "떼어낸 부품은 각각 파츠").
+      // 같은 부품의 탈부착 줄·교환 줄은 한 파츠: 줄 이름에서 작업 낱말을 뗀 부품 이름이 서로 들어 있으면 같은 부품(교환 줄은 앞에 차종이 붙음)
+      const tag = itemTag(l.name);
+      const bases = ownList.filter((x) => x.key === key);
+      const byName = key.endsWith("|") || !detachLike(kind) || !tag;
+      const mine = byName ? bases[0]?.g : bases.find((x) => !x.tags.length || x.tags.some((t) => sameItem(t, tag)))?.g;
+      if (mine) { const e = ownList.find((x) => x.g === mine)!; if (tag && !e.tags.includes(tag)) e.tags.push(tag); }
       if (mine) g = mine;
       else if (same.length) g = same[0];
       else if (!detachLike(kind) || sameName(name, BODY_PART)) g = body();
       else {
         g = { name, rscPart: null, lines: [] };
         ownKey.set(key, g);
+        ownList.push({ key, tags: tag ? [tag] : [], g });
         groups.push(g);
       }
     }
@@ -679,6 +691,13 @@ export function lineTag(name: string) {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** 우리 파츠 나누기용 부품 이름: 표준 낱말로 고치고 작업 낱말·괄호·빈칸을 뗀다. "운전석 내캐치 탈부착" → "운전석내캐치" */
+export function itemTag(name: string) {
+  return lineTag(fixWords(name, DEFAULT_ALIASES.words)).replace(/\([^)]*\)/g, "").replace(/[\s,·]+/g, "");
+}
+/** 같은 부품인가: 한쪽 부품 이름이 다른 쪽에 들어 있음(교환 줄은 앞에 차종이 붙는다) */
+export const sameItem = (a: string, b: string) => !!a && !!b && (a.includes(b) || b.includes(a));
 
 /** 관제 요청 글 짧게: "뒤 범퍼 하단 일체형 클래딩(도색) - 한판도색" → "뒤 범퍼 하단 일체형 클래딩" */
 export function rscShort(content: string) {

@@ -4,7 +4,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { policySetting, portalOrder, repairOrder, roDamage, vehicle, workStep } from "@/db/schema";
+import { appConfig, policySetting, portalOrder, repairOrder, roDamage, vehicle, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
 import { getEstimate, issueEstimate, removeLine, reviewEstimate, reviseEstimate, saveLine, submitEstimate } from "@/modules/repair/estimate";
 import { approveInStore } from "@/modules/repair/estimate-approval";
@@ -95,6 +95,18 @@ describe("변경 견적 잇기 = 공정 칸 확인과 같은 계획(07구0708)",
     const { missingRuleCells } = await import("@/modules/repair/parts-task-store");
     const car = (await missingRuleCells(db, now)).find((c) => c.woId === woId);
     expect((car?.cells ?? []).map((c) => `${c.part} ${c.process}`)).toEqual([]);
+  });
+
+  it("지금 칸 그대로 둘 차는 공정 칸 확인이 보지 않는다(대표 2026-12-24 88어1294)", async () => {
+    const { roId, estimateId, woId, plate } = await setup();
+    const emblem = await addEmblem(roId, estimateId);
+    await db.delete(workStep).where(eq(workStep.workOrderId, woId)).execute();
+    const { missingRuleCells, loadPartsTask } = await import("@/modules/repair/parts-task-store");
+    expect((await missingRuleCells(db, now)).find((c) => c.woId === woId)?.cells.some((c) => c.lineIds.includes(emblem))).toBe(true);
+    const cfg = await loadPartsTask(db);
+    const data = { ...cfg, cellCheck: { ...cfg.cellCheck, keep: [plate.replace(/\s+/g, "")] } };
+    await db.insert(appConfig).values({ key: "work.parts_task", data }).onConflictDoUpdate({ target: appConfig.key, set: { data } });
+    expect((await missingRuleCells(db, now)).find((c) => c.woId === woId)).toBeUndefined();
   });
 
   it("관제에 기타 부품 작업이 새로 생겨도 요청이 다르면 앱에만 칸과 짝짓지 않는다", async () => {
