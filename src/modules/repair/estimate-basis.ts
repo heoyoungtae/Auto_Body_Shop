@@ -130,7 +130,7 @@ export type EstimateCalc = { spotPct: number; innerPct: number; moldingWords: st
 export const DEFAULT_CALC: EstimateCalc = {
   spotPct: 50,
   innerPct: 50,
-  moldingWords: ["가니시", "가니쉬", "몰딩", "트림", "클래딩", "스커트", "스키드", "내캐치"],
+  moldingWords: ["가니시", "가니쉬", "몰딩", "트림", "클래딩", "스커트", "스키드", "내캐치", "휠하우스커버"],
   spoilerWords: ["스포일러"],
   notSmallWords: ["(립)", "디퓨저"],
   bitWords: ["브라켓", "브래킷", "클립", "볼트", "너트", "리벳", "그로멧", "패스너", "스크루", "고정핀"],

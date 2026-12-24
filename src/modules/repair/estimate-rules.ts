@@ -244,9 +244,10 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   }
   // 미러가 든 세트(예: 캐치/트림/미러)를 넣는 쪽은 미러 탈부착 줄을 따로 넣지 않는다(세트가 대신, 대표 2026-12-16)
   const setCovers = new Set<string>();
+  // 사이드미러 도장 → 사이드미러/트림 세트(대표 2026-12-24)는 그 미러 자신의 규칙이라 '덮는 세트'로 치지 않는다
   for (const d of damages)
     for (const r of rulesFor(d, rules, calc, p?.customerId, model))
-      for (const it of r.items ?? []) if (it.code && isSetCode(it.code) && /mirror/.test(it.code)) for (const side of sideOf(d.part)) setCovers.add(`${side}_mirror`);
+      for (const it of r.items ?? []) if (it.code && isSetCode(it.code) && /mirror/.test(it.code) && !isMirror(d.part)) for (const side of sideOf(d.part)) setCovers.add(`${side}_mirror`);
   for (const d of damages) {
     for (const target of alsoDetach(d, rules, calc, p?.customerId, model)) {
       if (detached.has(target) || setCovers.has(target)) continue;
@@ -287,22 +288,32 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
         // 세트 탈부착은 한 판에 한 번: 같은 판에 요청이 둘이어도 손잡이·트림은 한 번 떼었다 붙인다(대표 2026-12-24 '요청서에 맞게')
         if (it.code && isSetCode(it.code) && !smallPartOf(d.subPart) && out.some((l) => l.laborCode === it.code && byId.get(l.damageId ?? "")?.part === d.part)) continue;
         if (detached.has(d.part) && itemDetachesPart(it, d.part)) continue;
+        // 같은 쪽 앞도어 세트(캐치/트림/미러)가 이미 미러를 떼면 사이드미러/트림 세트는 넣지 않는다
+        if (it.code && isSetCode(it.code) && isMirror(d.part) && setCovers.has(d.part)) continue;
+        const tag = r.learn ? { note: LEARNED_NOTE } : {};
         if (it.code && isSetCode(it.code)) {
           // 세트는 기본 공임 기준표의 고정 금액(대표 "기본 항목으로"): 업체 단가표에 따로 정한 값이 있으면 그 값, 없으면 기본 금액
           const won = p ? (partnerWon(it.code, p) ?? t[it.code]) : t[it.code];
-          if (won != null) out.push({ ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: `${partName(d.part, null)} ${it.name}`, laborWon: won });
+          if (won != null) out.push({ ...base, damageId: d.id, category: it.cat, laborCode: it.code, name: setLineName(d.part, it.name), laborWon: won, ...tag });
           continue;
         }
         let line: LineDraft | null = null;
         if (it.code && p && partnerWon(it.code, p) != null) line = { ...base, damageId: d.id, category: it.cat, laborCode: rearCode(it.code, d.part), name: it.name, ...fixed(rearCode(it.code, d.part)) };
         else if (it.code && t[it.code] != null) line = labor(d, it.cat, it.code, it.name);
         line ??= { ...base, damageId: d.id, category: it.cat, laborCode: null, name: it.name, laborWon: Math.max(0, it.won) };
+        if (r.learn) line.note = LEARNED_NOTE;
         out.push(line);
         if (it.code && itemDetachesPart(it, d.part)) detached.add(d.part);
       }
     }
   }
-  if (p) detachMoney(out, p, detached.has("r_bumper") || out.some((l) => REAR_CODES.some((c) => l.laborCode === `${c}${REAR}`)));
+  // 차종별 배운 줄(대표 2026-12-24 '바로 넣고 배운 줄 딱지'): 그 견적에서 사람이 지우고 바꿔 넣은 자동 줄은 빼고 배운 줄만 남긴다
+  for (const d of damages)
+    for (const r of rulesFor(d, rules, calc, p?.customerId, model)) {
+      if (!r.learn?.replaces.length) continue;
+      for (let i = out.length - 1; i >= 0; i--) if (out[i].damageId === d.id && out[i].note !== LEARNED_NOTE && r.learn.replaces.includes(lineKeyOf(out[i]))) out.splice(i, 1);
+    }
+  if (p) detachMoney(out, p, detached.has("r_bumper") || out.some((l) => REAR_CODES.some((c) => l.laborCode === `${c}${REAR}`)), new Map(damages.map((d) => [d.id, d.part])));
   return out;
 }
 
@@ -312,9 +323,9 @@ const isDetachDraft = (l: LineDraft) => l.category !== "part" && (/^(RI|RR|SET)-
 /**
  * 업체 단가표의 탈부착 금액 기준(대표 2026-12-21, 설정 › 공임 기준표 › 업체 단가표 › 탈부착 금액 기준):
  * ① 뒷범퍼를 떼는 견적이면 리어램프 탈부착은 '뒷범퍼 뗄 때' 단가(처음 0원 = 포함)
- * ② 한 번호(부위)의 탈부착 줄 합계가 상한을 넘으면 넘는 만큼 뒤 줄부터 줄인다(줄은 남겨 공정 칸은 그대로)
+ * ② 한 부위(같은 판의 작은 부품 번호까지 묶음)의 탈부착 줄 합계가 상한을 넘으면 넘는 만큼 뒤 줄부터 줄인다(줄은 남겨 공정 칸은 그대로)
  */
-export function detachMoney(out: LineDraft[], p: PartnerRates, rearOff: boolean) {
+export function detachMoney(out: LineDraft[], p: PartnerRates, rearOff: boolean, partOf?: Map<string, string>) {
   const lamp = partnerWon(LAMP_WITH_REAR, p);
   if (rearOff && lamp != null)
     for (const l of out)
@@ -325,16 +336,18 @@ export function detachMoney(out: LineDraft[], p: PartnerRates, rearOff: boolean)
       }
   const cap = partnerWon(DETACH_CAP, p);
   if (cap == null || cap <= 0) return;
+  // 같은 부위(예: 앞범퍼와 그 가니시·클래딩·스키드 번호들)는 묶어 상한을 본다(대표 2026-12-24 "범퍼 클래딩 가니시 3개가 다같이 있으면 묶어서 5만원")
   const sum = new Map<string, number>();
   for (const l of out) {
     if (!l.damageId || !isDetachDraft(l)) continue;
-    const before = sum.get(l.damageId) ?? 0;
+    const k = partOf?.get(l.damageId) ?? l.damageId;
+    const before = sum.get(k) ?? 0;
     const room = Math.max(0, cap - before);
     if (l.laborWon > room) {
       l.note = room ? `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원(${l.laborWon.toLocaleString("ko-KR")}원에서 줄임)` : `한 부위 탈부착 상한 ${cap.toLocaleString("ko-KR")}원에 포함`;
       l.laborWon = room;
     }
-    sum.set(l.damageId, before + l.laborWon);
+    sum.set(k, before + l.laborWon);
   }
 }
 
@@ -395,7 +408,29 @@ export type DetachRule = {
   rate?: string;
   /** 차종 이름에 이 낱말이 든 차에서만(대표 2026-12-16 "포터만"). 없으면 모든 차 */
   models?: string[];
+  /**
+   * 작은 부품(가니시·클래딩·스키드 등)만 고칠 때 쓰는 규칙(대표 2026-12-24 "범퍼 가니시·클래딩만인데 범퍼 탈부착"):
+   * 세부 부위 이름에 이 낱말이 든 진단 줄에만 건다. 없으면 판(큰 부위)을 고칠 때만
+   */
+  subs?: string[];
+  /** 차종별 배운 줄(설정 › 견적 자동 규칙 › 차종별 배운 줄에서 온 규칙, 저장하지 않음). replaces = 이 줄로 바꿔 넣은 자동 줄 열쇠 */
+  learn?: { id: string; replaces: string[] };
 };
+/** 배운 줄 딱지(견적 줄 메모) */
+export const LEARNED_NOTE = "배운 줄(같은 차종 지난 견적에서 손으로 더한 줄)";
+const isMirror = (part: string) => /^[lr]_mirror$/.test(part);
+/** 세부 부위 이름에 낱말이 들어 있나(띄어쓰기 무시) */
+export const subHit = (sub: string | null | undefined, words: readonly string[]) => {
+  const t = (sub ?? "").replace(/\s+/g, "");
+  return !!t && words.some((w) => w.trim() && t.includes(w.replace(/\s+/g, "")));
+};
+/** 세트 줄 이름: 부위 이름 + 세트 이름. 세트 이름이 그 부위 이름으로 시작하면(사이드미러/트림) 쪽만 붙인다 */
+export function setLineName(part: string, item: string) {
+  const full = partName(part, null);
+  const side = /^(운전석|조수석)\s*/.exec(full)?.[0] ?? "";
+  const bare = full.slice(side.length).replace(/\s+/g, "");
+  return bare && item.replace(/\s+/g, "").startsWith(bare) ? `${side}${item}` : `${full} ${item}`;
+}
 /** 규칙이 넣는 작업 줄. code 가 단가표(공임 기준표·업체 단가표)에 있으면 그 금액, 없으면 won */
 export type RuleItem = { code: string | null; name: string; cat: LineCategory; won: number };
 /** 규칙을 걸 수 있는 작업(대표 2026-12-04 "도장할 때만? 다른 작업은?"): 진단 줄 수리 방법 */
@@ -410,6 +445,10 @@ export const whenOf = (r: { when?: RuleWhen[] }) => (r.when?.length ? r.when : D
  */
 const SET_FRONT: RuleItem = { code: "SET-catch-trim-mirror", name: "캐치/트림/미러 탈부착", cat: "detach", won: 0 };
 const SET_REAR: RuleItem = { code: "SET-catch-trim", name: "캐치/트림 탈부착", cat: "detach", won: 0 };
+/** 사이드미러 도장 → 사이드미러/트림 탈부착 세트 5만(대표 2026-12-24 "미러도장만 5만원+미러,트림 탈부착 5만원") */
+const SET_MIRROR: RuleItem = { code: "SET-mirror-trim", name: "사이드미러/트림 탈부착", cat: "detach", won: 0 };
+/** 범퍼 가니시·클래딩·스키드플레이트만 고쳐도 범퍼를 뗀다(대표 2026-12-24, 스키드 교환 포함). 한 부위 탈부착 상한(5만)으로 묶임 */
+export const BUMPER_SMALL_SUBS = ["가니시", "가니쉬", "클래딩", "스키드"];
 export const DOOR_AND_PORTER_RULES: DetachRule[] = [
   { id: "d6", paint: "l_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },
   { id: "d7", paint: "r_f_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_FRONT] },
@@ -417,14 +456,23 @@ export const DOOR_AND_PORTER_RULES: DetachRule[] = [
   { id: "d9", paint: "r_r_door", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_REAR] },
   { id: "d10", paint: "f_bumper", detach: ["l_headlamp", "r_headlamp"], spot: true, on: true, models: ["포터"] },
 ];
+/** 대표 2026-12-24(12월 견적 대조 뒤 '1~6 진행'). 운영 설정에는 마이그레이션 0176이 더한다 */
+export const MIRROR_AND_SMALL_RULES: DetachRule[] = [
+  { id: "d11", paint: "l_mirror", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_MIRROR] },
+  { id: "d12", paint: "r_mirror", detach: [], spot: true, on: true, when: ["partial", "paint"], items: [SET_MIRROR] },
+  { id: "d13", paint: "f_bumper", detach: ["f_bumper"], spot: true, on: true, when: ["partial", "paint", "replace", "detach"], subs: BUMPER_SMALL_SUBS },
+  { id: "d14", paint: "r_bumper", detach: ["r_bumper"], spot: true, on: true, when: ["partial", "paint", "replace", "detach"], subs: BUMPER_SMALL_SUBS },
+];
 /** 처음 규칙(대표 2026-12-04). 뒷범퍼는 양쪽 리어램프 아래까지 이어져 있어 두 쪽 모두 뗀다(Claude 판단, 설정에서 고칠 수 있음) */
+// 앞펜더 → 앞범퍼, 운전석 뒤펜더 → 뒷범퍼는 뺐다(대표 2026-12-24: 12월 최종 견적에서 앞범퍼 4/10, 운전석 뒷범퍼 1/9만 남김)
 export const DEFAULT_DETACH_RULES: DetachRule[] = [
-  { id: "d1", paint: "l_f_fender", detach: ["l_headlamp", "f_bumper"], spot: true, on: true },
-  { id: "d2", paint: "r_f_fender", detach: ["r_headlamp", "f_bumper"], spot: true, on: true },
-  { id: "d3", paint: "l_quarter", detach: ["l_taillamp", "r_bumper"], spot: true, on: true },
-  { id: "d4", paint: "r_quarter", detach: ["r_taillamp", "r_bumper"], spot: true, on: true },
+  { id: "d1", paint: "l_f_fender", detach: ["l_headlamp"], spot: true, on: true },
+  { id: "d2", paint: "r_f_fender", detach: ["r_headlamp"], spot: true, on: true },
+  { id: "d3", paint: "l_quarter", detach: ["l_taillamp"], spot: true, on: true },
+  { id: "d4", paint: "r_quarter", detach: ["r_taillamp"], spot: true, on: true },
   { id: "d5", paint: "r_bumper", detach: ["l_taillamp", "r_taillamp", "r_bumper"], spot: true, on: true },
   ...DOOR_AND_PORTER_RULES,
+  ...MIRROR_AND_SMALL_RULES,
 ];
 /** 도장할 수 있는 부위(규칙의 '도장하는 부위'로 고를 수 있는 것) */
 export const paintable = (part: string) => !NO_PAINT.has(partGroup(part));
@@ -442,9 +490,11 @@ export function rulesFor(d: { part: string; subPart?: string | null; method: str
   const way = wayOfWorks(d.works, true);
   const m = way ? way.method : baseMethod(d.method);
   const scope = way ? way.paintScope : d.paintScope;
-  if (!isRuleWhen(m) || smallPartOf(d.subPart, calc)) return [];
+  if (!isRuleWhen(m)) return [];
+  // 작은 부품만 고치면 '작은 부품 낱말'(subs) 규칙만 건다(예: 범퍼 가니시 → 범퍼 탈부착). 판을 고치면 subs 없는 규칙만
+  const small = !!smallPartOf(d.subPart, calc);
   const paints = m !== "detach";
-  return rules.filter((r) => r.on && r.paint === d.part && whenOf(r).includes(m) && !(paints && scope === "part" && !r.spot) && (!r.rate || r.rate === rate) && (!r.models?.length || modelHit(model, r.models)));
+  return rules.filter((r) => r.on && r.paint === d.part && (small ? !!r.subs?.length && subHit(d.subPart, r.subs) : !r.subs?.length) && whenOf(r).includes(m) && !(paints && scope === "part" && !r.spot) && (!r.rate || r.rate === rate) && (!r.models?.length || modelHit(model, r.models)));
 }
 
 /** 견적 줄 열쇠(같은 작업인지): 코드가 있으면 코드, 없으면 띄어쓰기 뺀 이름 */

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { laborCatalog } from "@/modules/repair/labor-store";
 import { lineNameOf } from "@/modules/repair/labor";
-import { BUILTIN_RULES } from "@/modules/repair/estimate-rules";
+import { BUILTIN_RULES, DEFAULT_DETACH_RULES } from "@/modules/repair/estimate-rules";
 import { decideRuleRequest, PICK_ITEM_CODES, resetOneRule, toggleBuiltin, removeDetachRule, resetDetachRules, ruleText, saveDetachRule, savePairOnce, toggleDetachRule } from "@/modules/repair/detach-rules";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
@@ -24,7 +24,7 @@ export async function saveDetachRuleAction(form: FormData) {
       .map((c) => catalog.find((d) => d.code === c))
       .filter((d): d is NonNullable<typeof d> => !!d)
       .map((d) => ({ code: d.code, name: lineNameOf(d), cat: "detach" as const, won: d.kind === "price" ? d.value : 0 }));
-    const r = await saveDetachRule(db, user, { id, paint: String(form.get("paint") ?? ""), detach: form.getAll("detach").map(String), spot: form.get("spot") === "on", when: form.getAll("when").map(String), picks, models: String(form.get("models") ?? "") });
+    const r = await saveDetachRule(db, user, { id, paint: String(form.get("paint") ?? ""), detach: form.getAll("detach").map(String), spot: form.get("spot") === "on", when: form.getAll("when").map(String), picks, models: String(form.get("models") ?? ""), subs: String(form.get("subs") ?? "") });
     msg = `${id ? "고쳤습니다" : "더했습니다"}: ${ruleText(r)}. 다음에 만드는 견적부터 씁니다`;
   } catch (e) {
     redirect(errorUrl(`${BACK}${id ? `?edit=${encodeURIComponent(id)}` : "?edit=new"}#edit`, userMessage(e)));
@@ -48,7 +48,7 @@ export async function detachRuleOpAction(form: FormData) {
       msg = `지웠습니다: ${ruleText(r)}`;
     } else if (op === "reset") {
       await resetDetachRules(db, user);
-      msg = "처음 규칙(앞펜더·뒤펜더·뒷범퍼·도어 세트·포터 앞범퍼 10개, 앱 기본 모두 켬)으로 되돌렸습니다";
+      msg = `처음 규칙(앞펜더·뒤펜더·뒷범퍼·도어 세트·포터 앞범퍼·사이드미러·범퍼 작은 부품 ${DEFAULT_DETACH_RULES.length}개, 앱 기본 모두 켬)으로 되돌렸습니다`;
     } else if (op === "reset1") {
       const r = await resetOneRule(db, user, id);
       msg = `처음 값으로 되돌렸습니다: ${ruleText(r)}`;

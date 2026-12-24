@@ -9,7 +9,9 @@ import { ruleCategory } from "@/modules/repair/line-recategorize";
 const dm = (id: string, part: string, method = "paint", x: Record<string, unknown> = {}) => ({ id, part, method, sizeCm: null, calibrate: false, paintScope: "full", ...x });
 const t = defaultLaborTable();
 const withBumperDetach = (rates: string[] = []): LineCatBasis => ({ codeCats: {}, catRules: DEFAULT_CAT_RULES.map((r) => (r.id === "bumper-detach" ? { ...r, on: true, rates } : r)) });
-const build = (ds: ReturnType<typeof dm>[], cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS) => buildLines(ds, t, "solid", "general", null, null, DEFAULT_DETACH_RULES, DEFAULT_CALC, true, cats);
+// 앞펜더 도장 때 앞범퍼를 떼는 규칙(처음 규칙에서는 뺐음, 대표 2026-12-24)으로 '같이 떼는 범퍼' 줄을 만든다
+const RULES = DEFAULT_DETACH_RULES.map((r) => (r.id === "d1" ? { ...r, detach: ["l_headlamp", "f_bumper"] } : r));
+const build = (ds: ReturnType<typeof dm>[], cats: LineCatBasis = DEFAULT_LINE_CAT_BASIS) => buildLines(ds, t, "solid", "general", null, null, RULES, DEFAULT_CALC, true, cats);
 const rows = (ls: ReturnType<typeof build>, re = /bumper/) => ls.filter((l) => re.test(l.laborCode ?? "")).map((l) => `${l.laborCode}:${l.category}`);
 
 describe("항목 구분 기준(처음 값 = 예전 그대로)", () => {

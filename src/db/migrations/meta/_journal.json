@@ -1233,6 +1233,13 @@
       "when": 1796821200000,
       "tag": "0175_exit_retire",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1796907600000,
+      "tag": "0176_detach_rules_1224",
+      "breakpoints": true
     }
   ]
 }
