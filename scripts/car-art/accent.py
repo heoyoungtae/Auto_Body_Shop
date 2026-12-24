@@ -18,6 +18,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
+import cv2
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import smooth_lines  # noqa: E402
 from shapely.geometry import Polygon, box as rect, Point
 from shapely.ops import unary_union
 
@@ -46,6 +49,7 @@ NAME = CFG['name']
 SRC = CFG['src']
 SPEC = CFG['spec']
 THR = 200
+RIDGE = {}
 BH, BH_MIN = (9, 14) if MODE == 'hb' else (13, 10)
 HOLLOW = {'side': 2, 'top': 2, 'front': 2, 'rear': 2}
 K = 3
@@ -97,28 +101,36 @@ def load(view):
         # 빨간 차체(4)·진한 빨강 램프(5)·회색(타이어·필러)·밝은 유리
         redm = ndi.median_filter(red.astype(np.uint8), 5).astype(bool)
         band = np.where(redm, np.where(mb < 85, 5, 4), np.digitize(mb, [130, 180, THR]))
-    band = np.where(fill, band, 9)
-    edge = np.zeros_like(fill)
-    for dy, dx in ((0, 1), (1, 0)):
-        diff = band[dy:, dx:] != band[:band.shape[0] - dy, :band.shape[1] - dx]
-        edge[dy:, dx:] |= diff
-        edge[:band.shape[0] - dy, :band.shape[1] - dx] |= diff
-    edge &= fill
+
+    def edges(band):
+        band = np.where(fill, band, 9)
+        edge = np.zeros_like(fill)
+        for dy, dx in ((0, 1), (1, 0)):
+            diff = band[dy:, dx:] != band[:band.shape[0] - dy, :band.shape[1] - dx]
+            edge[dy:, dx:] |= diff
+            edge[:band.shape[0] - dy, :band.shape[1] - dx] |= diff
+        return edge & fill
+    edge = edges(band)
+    # 매끈한 선용 경계: 세단 휠 살(회색 무늬)은 크게 흐려 테·타이어 경계만(벌집 모양 선 막음)
+    edge2 = edge if MODE == 'hb' else edges(np.where(redm, np.where(mb < 85, 5, 4), np.digitize(ndi.median_filter(blur, 11), [130, THR])))
     # 흐린 선은 굵다: 가운데 줄(뼈대)만 남기고 고르게 3px 로
     if MODE == 'hb':
         thin = ndi.binary_dilation(skeletonize(ndi.binary_closing(dark & ~fill, iterations=1)), structure=np.ones((3, 3)))
         line = (thin & ~fill) | edge
+        allow = ~fill
     else:
         # 가는 선은 빨간 차체 위에서만 본다(타이어·휠의 회색 무늬는 띠 경계만)
         near_red = ndi.binary_dilation(redm, iterations=4)
         thin = ndi.binary_dilation(skeletonize(ndi.binary_closing(thinsrc & fill & near_red, iterations=1)), structure=np.ones((3, 3)))
         line = thin | edge
+        allow = fill & near_red
     lab, n = ndi.label(line, structure=np.ones((3, 3)))
     if n:
         sizes = ndi.sum(line, lab, range(1, n + 1))
         line = np.isin(lab, [i + 1 for i, sz in enumerate(sizes) if sz >= 12])
     a = np.where(line, np.minimum(a, 90), 255).astype(np.uint8)
     im = Image.fromarray(a)
+    assert op is None  # 매끈한 선은 뒤집지 않은 그림 기준
     if op is not None:
         im = im.transpose(op)
     m = np.array(im) < THR
@@ -132,7 +144,20 @@ def load(view):
     bb = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
     g = np.array(im)
     g[~ndi.binary_dilation(keep, iterations=1)] = 255
-    return Image.fromarray(g).crop(bb)
+    # 매끈한 선(smooth_lines.py): 능선 필터로 찾은 가는 선 + 칠한 면 경계 → 줄로 바꿔 다듬어 다시 그림.
+    # 구역·실루엣은 위의 예전 그림(같은 테두리 bb)으로 만들어 부위 경계 값이 바뀌지 않게 한다
+    up = lambda m: cv2.resize(m.astype(np.uint8), (m.shape[1] * K, m.shape[0] * K), interpolation=cv2.INTER_NEAREST).astype(bool)
+    near = up(ndi.binary_dilation(keep_full(keep, bb, a.shape), iterations=2))
+    rid = smooth_lines.ridge(orig, K, allow, **RIDGE)
+    mask = (rid | smooth_lines.ridge_edges(edge2, K)) & near
+    sl2 = (slice(bb[1] * K, bb[3] * K), slice(bb[0] * K, bb[2] * K))
+    return Image.fromarray(g).crop(bb), mask[sl2]
+
+
+def keep_full(keep, bb, shape):
+    m = np.zeros(shape, bool)
+    m[bb[1]:bb[3], bb[0]:bb[2]] = keep[bb[1]:bb[3], bb[0]:bb[2]]
+    return m
 
 
 def silhouette(im, thr):
@@ -147,9 +172,8 @@ def silhouette(im, thr):
     return filled[4:-4, 4:-4]
 
 
-def trace_svg(im, out, thr, k):
-    w, h = im.size
-    big = im.resize((w * k, h * k), Image.LANCZOS)
+def trace_svg(hi, out, thr, k):
+    big = Image.fromarray(hi)
     bw = big.point(lambda v: 0 if v < thr else 255).convert('1')
     pbm = out + '.pbm'
     bw.save(pbm)
@@ -201,7 +225,10 @@ def mask_path(mask, s, ox, oy):
 # ── 그림·배치(build.py 와 같은 규칙: 옆·위는 같은 배율, 앞·뒤는 따로, 바닥선 166) ──
 FRAME = {'side': (470, 170), 'top': (470, 200), 'front': (200, 170), 'rear': (200, 170)}
 GROUND = 166
-ims = {v: load(v) for v in SPEC}
+HI = {}
+ims = {}
+for v in SPEC:
+    ims[v], HI[v] = load(v)
 sw, sh = ims['side'].size
 tw, th = ims['top'].size
 s = min(456 / sw, 156 / sh)
@@ -218,7 +245,8 @@ for v, im in ims.items():
     W, Hh = w * sc, h * sc
     x = (fw - W) / 2
     y = (fh - Hh) / 2 if v == 'top' else GROUND - Hh
-    trace_svg(im, f'{OUT}/{NAME}-{v}', THR, K)
+    # 선 굵기는 화면에서 옆모습과 같게(원본 배율이 면마다 달라서)
+    trace_svg(smooth_lines.clean(HI[v], K, width=1.1 * s / sc), f'{OUT}/{NAME}-{v}', 128, K)
     im.save(f'{OUT}/{NAME}-{v}.png')
     L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(silhouette(im, THR), sc, x, y), 'px': [w, h]}
 print('scale', round(s, 3), round(se, 3), {v: (L[v]['x'], L[v]['y'], L[v]['w'], L[v]['h']) for v in L})
