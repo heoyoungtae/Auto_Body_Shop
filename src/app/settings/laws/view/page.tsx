@@ -2,7 +2,8 @@
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { lawKeyOf } from "@/modules/law/cite";
-import { LAW_REFS, lawDetail, type OldNew } from "@/modules/law/store";
+import { formCites, tidyArticle } from "@/modules/law/cite";
+import { LAW_REFS, lawDetail, lawFileUrl, matchByl, type Byl, type OldNew } from "@/modules/law/store";
 import { lawLink } from "@/modules/platform/policy-meta";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../../_assist";
@@ -10,6 +11,7 @@ import { requireUser } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
 import { Badge, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle, Panels } from "../../../_ui";
 import { ackLawVersionAction } from "../actions";
+import { LawBody } from "./law-body";
 
 const joNum = (j: string) => j.split("의").map(Number);
 
@@ -26,6 +28,18 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
   const oldNew = (cur?.oldNew as OldNew | null) ?? null;
   const today = seoulDate();
   const pending = !!cur?.effective && cur.effective > today;
+  const byl = (cur?.byl as Byl[] | null | undefined) ?? null;
+  const refJoSet = new Set(refs.map((r) => r.jo));
+  // 앱 근거 조가 아니지만 본문에서 이어져 받아 둔 조(다른 조문의 '제N조'를 누르면 여기로)
+  const linked = arts.filter((a) => !refJoSet.has(a.jo)).sort((a, b) => joNum(a.jo)[0] - joNum(b.jo)[0] || (joNum(a.jo)[1] ?? 0) - (joNum(b.jo)[1] ?? 0));
+  // 보이는 조문이 가리키는 별지·별표
+  const forms = new Map<string, { kind: "별지" | "별표"; no: number; branch: number; b: Byl | null }>();
+  for (const a of arts)
+    for (const c of formCites(tidyArticle(a.body, a.jo))) {
+      const k = `${c.kind}-${c.no}-${c.branch}`;
+      if (!forms.has(k)) forms.set(k, { ...c, b: byl ? matchByl(byl, c.kind, c.no, c.branch) : null });
+    }
+  const joLabel = (jo: string) => `제${jo.replace("의", "조의")}${jo.includes("의") ? "" : "조"}`;
   return (
     <>
       <PageTitle help="settings.lawView" crumbs={[{ label: "법령 근거", href: "/settings/laws" }]} sub={cur ? `${cur.promulgated} 공포 · ${cur.effective} 시행${cur.kind ? ` · ${cur.kind}` : ""}` : "아직 받은 조문이 없습니다"}>
@@ -59,15 +73,14 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
                 return (
                   <li key={r.jo} id={`jo-${r.jo}`} className="scroll-mt-20 rounded-md border border-[var(--line)] p-2">
                     <p className="font-medium">
-                      제{r.jo.replace("의", "조의")}
-                      {r.jo.includes("의") ? "" : "조"}
+                      {joLabel(r.jo)}
                       {a?.title ? `(${a.title})` : ""} {changed.has(r.jo) && <Badge tone="warn">개정</Badge>}
                     </p>
-                    {a ? <p className="mt-1 whitespace-pre-line text-sm">{a.body}</p> : <p className="mt-1 text-xs text-[var(--muted)]">조문을 아직 받지 못했습니다(다음 확인 때 받음).</p>}
+                    {a ? <LawBody law={law} jo={r.jo} body={a.body} byl={byl} className="mt-1 text-sm" /> : <p className="mt-1 text-xs text-[var(--muted)]">조문을 아직 받지 못했습니다(다음 확인 때 받음).</p>}
                     {before && (
                       <details className="mt-1 text-xs">
                         <summary className="cursor-pointer text-[var(--muted)]">앞 판 글 보기</summary>
-                        <p className="mt-1 whitespace-pre-line text-[var(--muted)]">{before.body}</p>
+                        <p className="mt-1 whitespace-pre-line text-[var(--muted)]">{tidyArticle(before.body, r.jo)}</p>
                       </details>
                     )}
                     <div className="mt-2 border-t border-[var(--line)] pt-1 text-xs text-[var(--muted)]">
@@ -86,6 +99,56 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
             </ul>
           )}
         </Card>
+        {linked.length > 0 && (
+          <Card wide title={`본문에서 이어진 조문 ${linked.length}개`} help={{ kind: "panel", id: "set.lawLinked" }}>
+            <ul className="space-y-2">
+              {linked.map((a) => (
+                <li key={a.jo} id={`jo-${a.jo}`} className="scroll-mt-20 rounded-md border border-[var(--line)] p-2">
+                  <p className="font-medium">
+                    {joLabel(a.jo)}
+                    {a.title ? `(${a.title})` : ""}
+                  </p>
+                  <LawBody law={law} jo={a.jo} body={a.body} byl={byl} className="mt-1 text-sm" />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {(forms.size > 0 || (byl?.length ?? 0) > 0) && (
+          <Card title={`별표·서식${byl ? ` (이 법령 ${byl.length}개)` : ""}`} help={{ kind: "panel", id: "set.lawForms" }}>
+            {forms.size === 0 ? (
+              <p className="text-sm text-[var(--muted)]">보이는 조문이 가리키는 별표·서식이 없습니다.</p>
+            ) : (
+              <ul className="divide-y divide-[var(--line)] text-sm">
+                {[...forms.values()].map((f) => (
+                  <li key={`${f.kind}-${f.no}-${f.branch}`} className="py-1">
+                    <span className="font-medium">
+                      {f.kind} {f.no}
+                      {f.branch ? `의${f.branch}` : ""}
+                    </span>{" "}
+                    {f.b ? (
+                      <>
+                        <span className="text-[var(--muted)]">{f.b.title}</span>{" "}
+                        {f.b.pdf && (
+                          <a href={lawFileUrl(f.b.pdf)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
+                            PDF
+                          </a>
+                        )}{" "}
+                        {f.b.file && (
+                          <a href={lawFileUrl(f.b.file)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
+                            한글 파일
+                          </a>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-xs text-[var(--muted)]">{byl ? "이 법령 별표·서식 목록에 없음" : "목록은 다음 확인 때 받음"}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
         {oldNew?.exists && (
           <Card wide title="신구조문대비표" help={{ kind: "panel", id: "set.lawOldNew" }}>
             <div className="overflow-x-auto">

@@ -3,7 +3,7 @@
 import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { lawViewHref } from "@/modules/law/cite";
-import { LAW_REFS, lawSummaries, refLaws } from "@/modules/law/store";
+import { innerTargets, LAW_REFS, lawSummaries, refLaws } from "@/modules/law/store";
 import { LAW_API_GUIDE, lawWatchStatus, WATCHED_LAWS, legalLawNames } from "@/modules/money/law-watch";
 import { serverOpsView } from "@/modules/platform/server-ops";
 import { AssistForm } from "../../_assist";
@@ -21,7 +21,8 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
   const st = await lawWatchStatus(db);
   const ip = (await serverOpsView(db)).status?.publicIp ?? "";
   const legal = await legalLawNames(db);
-  const names = [...new Set([...refLaws(), ...WATCHED_LAWS.map((l) => l.name)])].sort((a, b) => a.localeCompare(b, "ko"));
+  const inner = await innerTargets(db);
+  const names = [...new Set([...refLaws(), ...WATCHED_LAWS.map((l) => l.name), ...inner.keys()])].sort((a, b) => a.localeCompare(b, "ko"));
   const rows = await lawSummaries(db, names);
   const open = rows.filter((r) => r.open);
   const places = LAW_REFS.reduce((t, r) => t + r.places.length, 0);
@@ -120,6 +121,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                         {r.law}
                       </Link>
                       {legal.includes(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 법규 대장</span>}
+                      {!r.refs && inner.has(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 본문에서 이어짐 {inner.get(r.law)!.size}개 조</span>}
                     </td>
                     <td className="py-1 pr-2 tabular-nums">{r.refs}</td>
                     <td className="py-1 pr-2 tabular-nums">{r.places}</td>

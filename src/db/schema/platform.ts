@@ -356,6 +356,8 @@ export const lawVersion = pgTable(
     /** 개정 이유·주요 내용(앞부분) */
     reason: text("reason").notNull().default(""),
     oldNew: jsonb("old_new"),
+    /** 이 판의 별표·서식 목록(본문 응답의 별표단위). null = 아직 안 받음 */
+    byl: jsonb("byl"),
     changedJos: jsonb("changed_jos").notNull().default([]),
     first: boolean("first").notNull().default(false),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),

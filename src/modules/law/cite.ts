@@ -133,3 +133,86 @@ export const citeKey = (law: string, jo: string) => `${lawKeyOf(law)}#${jo}`;
 
 /** 앱 안 조문 보기 주소 */
 export const lawViewHref = (law: string, jo?: string) => `/settings/laws/view?law=${encodeURIComponent(law)}${jo ? `#jo-${jo}` : ""}`;
+
+// ── 조문 본문 속 조항·별지(대표 2026-12-24 "본문에 언급된 조항이나 별지는?" → 진행) ─────────────────
+
+/** 시행령·시행규칙 → 본법 이름 */
+export const baseLawOf = (law: string) => law.replace(/\s?(시행령|시행규칙)$/, "");
+
+export type InnerCite = { law: string; jo: string; at: number; len: number };
+
+// '법 제58조', '영 제5조', '규칙 제3조', '같은 법 시행령 제2조', '「자동차관리법」 제71조', 홀로 '제132조'(같은 법령)
+const INNER_RE = /(「([^」]+)」\s?(?:(시행령|시행규칙)\s?)?|(?<![가-힣])(법|영|규칙)\s|(?<![가-힣])(?:같은\s?법\s?)?(시행령|시행규칙)\s?)?제\s?(\d+)조(?:의\s?(\d+))?/g;
+
+/**
+ * 조문 본문 속 다른 조항을 찾는다. law = 이 조문이 든 법령(정식 이름).
+ * '법 제N조' → 본법, '영 제N조' → 시행령, '규칙 제N조' → 시행규칙, 「…」 → 그 법령, 이름 없는 '제N조' → 같은 법령.
+ * '제1항제2호'처럼 조가 없는 말은 같은 조 안이라 뺀다. 자기 조는 뺀다(selfJo).
+ */
+export function innerCites(law: string, text: string, selfJo?: string): InnerCite[] {
+  const base = baseLawOf(law);
+  const out: InnerCite[] = [];
+  for (const m of text.matchAll(INNER_RE)) {
+    const jo = m[7] ? `${m[6]}의${m[7]}` : m[6];
+    let target = law;
+    if (m[2]) target = officialName(m[2].trim(), m[3]);
+    else if (m[4] === "법") target = base;
+    else if (m[4] === "영") target = `${base} 시행령`;
+    else if (m[4] === "규칙") target = `${base} 시행규칙`;
+    else if (m[5]) target = `${base} ${m[5]}`;
+    else {
+      // '같은 법 시행규칙 제3조 및 제20조'처럼 앞 조항에 짧게 이어지면 앞 법령
+      const prev = out[out.length - 1];
+      const gap = prev ? text.slice(prev.at + prev.len, m.index ?? 0) : "";
+      if (prev && gap.length <= 6 && /^[\s·ㆍ,및와과또는]*$/.test(gap)) target = prev.law;
+    }
+    // 조문 머리('제134조(제목)')와 자기 조는 링크가 필요 없다
+    if (lawKeyOf(target) === lawKeyOf(law) && jo === selfJo) continue;
+    out.push({ law: target, jo, at: m.index ?? 0, len: m[0].length });
+  }
+  return out;
+}
+
+export type FormCite = { kind: "별지" | "별표"; no: number; branch: number; at: number; len: number };
+const FORM_RE = /(별지)\s?제\s?(\d+)호(?:의\s?(\d+))?\s?서식|(별표)\s?(\d+)(?:의\s?(\d+))?/g;
+
+/** 조문 본문 속 '별지 제89호의3서식'·'별표 21의6' */
+export function formCites(text: string): FormCite[] {
+  return [...text.matchAll(FORM_RE)].map((m) =>
+    m[1]
+      ? { kind: "별지" as const, no: Number(m[2]), branch: Number(m[3] ?? 0), at: m.index ?? 0, len: m[0].length }
+      : { kind: "별표" as const, no: Number(m[5]), branch: Number(m[6] ?? 0), at: m.index ?? 0, len: m[0].length },
+  );
+}
+
+/**
+ * 받은 조문 글을 보기 좋게: 첫 줄 '제N조(제목)'은 화면 제목과 겹쳐 빼고,
+ * 법제처 글에서 '…다. <개정 …>가. …나. …'처럼 목이 한 줄에 붙어 온 것을 목마다 줄을 나눈다(가·나·다 차례가 이어질 때만).
+ */
+export function tidyArticle(body: string, jo: string) {
+  const lines = body.split("\n");
+  const head = `제${jo.replace("의", "조의")}${jo.includes("의") ? "" : "조"}`;
+  if (lines[0]?.replace(/\s/g, "").startsWith(head) && /^\s*제\s?\d+조(?:의\s?\d+)?\s?\([^)]*\)\s*$/.test(lines[0])) lines.shift();
+  const MOK = "가나다라마바사아자차카타파하";
+  return lines
+    .map((line) => {
+      const at: number[] = [];
+      let from = 1;
+      for (const ch of MOK) {
+        const i = line.indexOf(`${ch}. `, from);
+        if (i < 0) break;
+        at.push(i);
+        from = i + 2;
+      }
+      // 가·나 둘 이상이 줄 가운데에 붙어 있을 때만(줄 처음 '가.'은 이미 나뉜 것)
+      if (at.length < 2) return line;
+      let out = "";
+      let last = 0;
+      for (const i of at) {
+        out += `${line.slice(last, i).trimEnd()}\n`;
+        last = i;
+      }
+      return out + line.slice(last);
+    })
+    .join("\n");
+}
