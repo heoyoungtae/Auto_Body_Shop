@@ -8,6 +8,7 @@
   hyundai-grandeur-2023.png — 그랜저 GN7(2064×1243, 흰 차·회색 선). 경계 grandeur-zones.json
 accent.py 를 바탕으로 선을 더 깔끔하게 뽑는다(대표 2026-12-25 "선이 깔끔하지 않네"): 2배로 키워 가는 선을 두 문턱으로 찾고,
 겹선·점선은 메워 한 줄로, 끊긴 끝은 잇고, 고른 굵기로 그린다. GN7 옆모습 바퀴는 원으로 새로 그린다. pip install scikit-image
+마지막에 줄마다 좌표를 가우스로 고르게 펴서 다시 그린다(smooth_draw, 대표 "아직도 선이 울퉁불퉁하네"). pip install skan opencv-python-headless
 부위는 세단(sedan)과 같다(예전 그림 기록 호환).
 """
 import sys, json, subprocess, re, os
