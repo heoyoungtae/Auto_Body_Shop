@@ -39,7 +39,7 @@ export default async function ExitReceiptPage({ params }: { params: Promise<{ id
   return (
     <div>
       <div className="no-print mb-4">
-        <PageTitle help="exit.receipt" crumbs={[{ label: "퇴직", href: "/staff/exit" }, { label: name, href: `/staff/exit/${x.id}` }]} crumb="원천징수영수증" actions={<PrintButton />}>
+        <PageTitle help="exit.receipt" crumbs={[{ label: name, href: `/staff/exit/${x.id}` }]} crumb="원천징수영수증" actions={<PrintButton />}>
           퇴직소득 원천징수영수증 · {name}
         </PageTitle>
         {!paidOn && <p className="rounded-md border border-[var(--warn)] bg-[var(--warn-soft)] px-3 py-2 text-sm">아직 정산 확인 전이라 지급일이 비어 있습니다. 퇴직 점검표에서 &lsquo;임금·퇴직금 정산&rsquo;을 확인하면 그날이 찍힙니다.</p>}

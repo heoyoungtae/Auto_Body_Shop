@@ -1,6 +1,7 @@
 "use server";
 // 설정 › 테크베이 › 기본 규칙 고치기·되돌리기(대표 결정 2026-12-03)
 import { redirect } from "next/navigation";
+import { connBack } from "../connections/back";
 import { getDb } from "@/db/runtime";
 import { addSmallPart, resetRules, restoreRules, saveRuleRow } from "@/modules/partner/techbay-check";
 import { changePolicy, loadPolicy } from "@/modules/platform/policy";
@@ -136,7 +137,7 @@ export async function techbayCarInfoAction(form: FormData) {
 export async function rscAction(form: FormData) {
   const user = await requireOwner();
   const intent = str(form, "intent");
-  const back = "/settings/techbay?tab=rsc";
+  const back = connBack(form, "/settings/techbay?tab=rsc");
   let msg = "";
   try {
     const db = await getDb();

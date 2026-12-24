@@ -6,7 +6,7 @@ import { requireUser } from "../../_lib/session";
 import { DateField, CheckGroup, PasswordField, TextAreaField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, fmtTime } from "../../_ui";
-import { saveAccountAction, setExpiryAction, submitTokenAction } from "./actions";
+import { saveAccountAction, setExpiryAction } from "./actions";
 import { Reveal } from "./_reveal";
 
 /** 설정 › 도메인(대표 요청 2026-11-21): 앱 주소·등록 업체·클라우드플레어·토큰·인증서·주소 자동 고치기를 한곳에서 */
@@ -97,13 +97,9 @@ export default async function DomainPage({ searchParams }: { searchParams: Promi
                 마지막 바꾸기 {fmtTime(v.tokenResult.at)}: {v.tokenResult.ok ? <Badge tone="ok">저장됨</Badge> : <Badge tone="danger">실패</Badge>} {v.tokenResult.message}
               </p>
             )}
-            <details className="border-t border-[var(--line)] pt-3">
-              <summary className="cursor-pointer">새 토큰으로 바꾸기</summary>
-              <form action={submitTokenAction} className="mt-2 space-y-2">
-                <PasswordField help="domain.token" name="token" required autoComplete="off" />
-                <SubmitButton>서버로 보내기</SubmitButton>
-              </form>
-            </details>
+            <Link href="/settings/connections?tab=server" className="text-xs text-[var(--accent)]">
+              새 토큰으로 바꾸기는 설정 › 외부 연결 →
+            </Link>
           </div>
         </Card>
       </div>

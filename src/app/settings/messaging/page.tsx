@@ -8,7 +8,6 @@ import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
 import { saveSmsAction, smsBalanceAction, smsTestAction } from "../messaging-actions";
-import { ProviderPicker } from "../provider-picker";
 
 export default async function SmsSettingsPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const { error, notice } = await searchParams;
@@ -38,15 +37,19 @@ export default async function SmsSettingsPage({ searchParams }: { searchParams: 
       </div>
       {owner ? (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
-          <Card title="연결 설정" help={{ kind: "panel", id: "sms.guide" }}>
+          <Card title="보내는 번호" help={{ kind: "panel", id: "sms.numbers" }}>
             <AssistForm id="sms-settings" action={saveSmsAction} className="space-y-4">
-              <ProviderPicker providers={o.providers} current={o.current} help="sms.provider" credHelp="sms.cred" checkHelp="sms.checklist" checked={o.checklist} />
               <div className="grid gap-4 md:grid-cols-2">
                 <TextField help="sms.sender" name="sender" defaultValue={o.sender} inputMode="numeric" />
                 <TextField help="sms.optout" name="optout" defaultValue={o.optout} inputMode="tel" />
               </div>
               <SubmitButton>저장</SubmitButton>
             </AssistForm>
+            <p className="mt-3 text-xs">
+              <Link href="/settings/connections?tab=msg" className="text-[var(--accent)]">
+                대행사 고르기·키는 설정 › 외부 연결 →
+              </Link>
+            </p>
           </Card>
           <Card title="연결 시험" help={{ kind: "panel", id: "sms.test" }}>
             <AssistForm id="sms-test" action={smsTestAction} guard={false} className="space-y-3">

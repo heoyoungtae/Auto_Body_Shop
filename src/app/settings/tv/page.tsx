@@ -30,9 +30,14 @@ export default async function TvSettingsPage({ searchParams }: { searchParams: P
         help="settings.tv"
         sub="공장 TV에 정비 현황판을 띄우는 링크와 방법입니다. 고객 이름·연락처·금액은 나오지 않습니다."
         actions={
-          <Link href="/tv" className={buttonClass("secondary")}>
-            현황판 열기
-          </Link>
+          <span className="flex flex-wrap gap-2">
+            <Link href="/tv" className={buttonClass("secondary")}>
+              현황판 열기
+            </Link>
+            <Link href="/tv/techbay" className={buttonClass("secondary")}>
+              테크베이 현황판 열기
+            </Link>
+          </span>
         }
       >
         TV 현황판 연결

@@ -1,15 +1,16 @@
+import Link from "@/app/_link";
 import { can } from "@/modules/auth/permissions";
 import { getDb } from "@/db/runtime";
 import { addBusinessDays, closedReason, holidayList, DAY_KIND_LABEL, HOLIDAY_DATA_LAST_YEAR, KR_PUBLIC_HOLIDAYS, WEEKDAYS, type DayKind } from "@/modules/platform/business-days";
 import { calendarMeta, listShopDays, loadShopCalendar } from "@/modules/platform/calendar";
-import { HOLIDAY_API_GUIDE, holidaySyncStatus, holidayTodo } from "@/modules/platform/holidays";
+import { holidaySyncStatus, holidayTodo } from "@/modules/platform/holidays";
 import { addDays, seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, DateField, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
-import { addShopDayAction, removeShopDayAction, saveCalendarRulesAction, saveHolidayKeyAction, syncHolidaysAction } from "./actions";
+import { addShopDayAction, removeShopDayAction, saveCalendarRulesAction, syncHolidaysAction } from "./actions";
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}(${WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()]})`;
 
@@ -120,33 +121,16 @@ export default async function CalendarSettingsPage({ searchParams }: { searchPar
                 </span>
               )}
             </p>
-            {owner && (
-              <>
-                <AssistForm id="holiday-key" action={saveHolidayKeyAction} className="space-y-2">
-                  <TextField help="cal.apiKey" name="apiKey" type="password" autoComplete="off" required={!sync.hasKey} />
-                  <div className="flex flex-wrap gap-2">
-                    <SubmitButton name="intent" value="save">{sync.hasKey ? "인증키 바꾸기" : "인증키 저장"}</SubmitButton>
-                    {sync.hasKey && (
-                      <SubmitButton name="intent" value="clear" variant="secondary" noValidate>
-                        인증키 지우기
-                      </SubmitButton>
-                    )}
-                  </div>
-                </AssistForm>
-                {sync.hasKey && (
-                  <form action={syncHolidaysAction}>
-                    <SubmitButton variant="secondary">지금 가져오기</SubmitButton>
-                  </form>
-                )}
-                <p className="text-xs text-[var(--muted)]">
-                  인증키 받는 곳:{" "}
-                  <a href={HOLIDAY_API_GUIDE} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
-                    공공데이터포털 &lsquo;한국천문연구원 특일 정보&rsquo;
-                  </a>{" "}
-                  → 로그인 → 활용신청(자동 승인) → 마이페이지의 일반 인증키(Decoding)를 복사해 넣습니다.
-                </p>
-              </>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {owner && sync.hasKey && (
+                <form action={syncHolidaysAction}>
+                  <SubmitButton variant="secondary">지금 가져오기</SubmitButton>
+                </form>
+              )}
+              <Link href="/settings/connections?tab=public" className="text-xs text-[var(--accent)]">
+                인증키는 설정 › 외부 연결 →
+              </Link>
+            </div>
           </div>
         </Card>
         <Card title="다가오는 공휴일" help={{ kind: "panel", id: "calendar.holidays" }}>

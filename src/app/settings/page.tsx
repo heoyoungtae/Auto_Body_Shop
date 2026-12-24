@@ -13,7 +13,7 @@ const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] 
   { help: "settings.moneyBasis", href: "/settings/money-basis", title: "돈·구매 기준", body: "통장 자동 분류 낱말, 입고 검수 항목, 협력업체 평가 항목 이름·배점, 돈·구매 숫자 기준(등록 기준 점수·유효기간·단가 오름·미수 독촉), 지출 계정·재고 단위 보기." },
   { help: "settings.peopleBasis", href: "/settings/people-basis", title: "인사 기준", body: "작업 배정(공정별 필요 역량·자동 배정 대상과 차례), 신입 온보딩 항목·기한, 인사 평가·퇴직 점검 항목 이름, 역량 단계·교육·근태 숫자 기준." },
   { help: "settings.fixedValues", href: "/settings/fixed-values", title: "법정 값·시스템 한도", body: "법이 정한 값(현금영수증 의무·주 연장근로 한도 등)과 서버 한도(사진·파일 크기·문자 길이)를 근거와 함께 보기만." },
-  { help: "settings.laws", href: "/settings/laws", title: "법령 근거", body: "앱 글에 적힌 법령 근거와 그 조문. 법제처에서 매일 개정을 확인해 조문을 새로 받고, 신구조문대비표와 함께 대표에게 알림. 법제처 Open API OC 값도 여기서." },
+  { help: "settings.laws", href: "/settings/laws", title: "법령 근거", body: "앱 글에 적힌 법령 근거와 그 조문. 법제처에서 매일 개정을 확인해 조문을 새로 받고, 신구조문대비표와 함께 대표에게 알림. 업무 분야별로 조문을 찾아 봅니다." },
   { help: "settings.tablet", href: "/settings/tablet", title: "작업장 태블릿", body: "작업장 태블릿 켜기·태블릿 계정·이름 풀림 시간·PIN 묻기·작업마다 기본 구역·관제와 상품화 앱으로 보내기. 처음엔 모두 끔." },
   { help: "settings.learn", href: "/settings/learn", title: "배운 것(자동 분류)", body: "직원이 고른 기록으로 배운 답: 테크베이 요청 문장 읽기·요청별 견적 줄·항목 구분·작업 자리. 지난 기록으로 맞힌 비율, 끄기·고정·고치기, 기준." },
   { help: "settings.qualityBasis", href: "/settings/quality-basis", title: "품질·안전 기준", body: "3정5S 구역 이름·일일 점검 항목, 고객 만족도 설문 문항, 화학물질 분류별 기본 보호구, 부적합·품질목표·설문·안전 숫자 기준." },
@@ -32,14 +32,26 @@ const ITEMS: { href: string; title: string; body: string; help: PageHelpKey }[] 
   { help: "settings.delegation", href: "/settings/delegation", title: "전결 규정(부록 B)", body: "업무와 금액별 최종 승인자. 대표가 구간을 바꿉니다." },
   { help: "settings.users", href: "/settings/users", title: "로그인 계정·대리 승인", body: "계정의 상태·역할·접속 기기, 임시 비밀번호·잠금·로그아웃, 대표 부재 시 대리 승인자. 새 직원은 직원 명부에서 등록합니다." },
   { help: "settings.permissions", href: "/settings/permissions", title: "권한표", body: "업무마다 어느 역할이 할 수 있는지. 앱의 권한 검사가 이 표를 따릅니다." },
-  { help: "settings.messaging", href: "/settings/messaging", title: "문자 발송 서비스", body: "문자 대행사, 발신번호, 080 수신거부 번호, 준비 순서와 연결 시험." },
+  { help: "settings.messaging", href: "/settings/messaging", title: "문자 발송 서비스", body: "발신번호, 080 수신거부 번호, 연결 시험. 대행사 키는 외부 연결에서." },
   { help: "settings.kakao", href: "/settings/kakao", title: "카카오 알림톡", body: "예약·견적·출고·설문 안내 템플릿과 카카오 승인 코드." },
   { help: "settings.calendar", href: "/settings/calendar", title: "영업일·휴무일", body: "문 여는 요일, 공휴일에 쉬는지, 가게 휴무·특별 영업일. 영업일 기한과 예약 달력이 따릅니다." },
   { help: "settings.punch", href: "/settings/punch", title: "출퇴근 장소(와이파이)", body: "공업사 와이파이의 인터넷 주소. 여기서 접속한 기기만 출근·퇴근을 누를 수 있습니다." },
   { help: "settings.tv", href: "/settings/tv", title: "TV 현황판 연결", body: "공장 TV에 정비 현황판을 띄우는 링크(로그인 없이 읽기 전용)와 띄우는 방법. 테크베이용 현황판 링크는 설정 › 테크베이에서." },
   { help: "settings.techbay", href: "/settings/techbay", title: "테크베이", body: "테크베이 상품화 앱 연결(로그인)·상품화 접수 감시·작업 내용에서 기억한 말·테크베이용 TV 현황판 링크, 업체 단가표 바로가기." },
   { help: "settings.server", href: "/settings/server", title: "서버", body: "서버(미니 PC) 위치·버전·디스크·백업 상태와 '지금 새 버전 올리기'. 서버가 멀리 있어도 여기서 합니다." },
-  { help: "settings.gift", href: "/settings/gift", title: "기프티콘 공급사", body: "기프티쇼 비즈 연결, 발신번호·카드·배너·문구와 미리보기, 월 예산·건당 상한·중복 방지 기간." },
+  { help: "settings.gift", href: "/settings/gift", title: "기프티콘 공급사", body: "발신번호·카드·배너·문구와 미리보기, 월 예산·건당 상한·중복 방지 기간. 공급사 키는 외부 연결에서." },
+  { help: "settings.connections", href: "/settings/connections", title: "외부 연결(키 한곳)", body: "바깥 서비스 키·계정을 한곳에서: 법제처 OC 값, 공공데이터포털 인증키, 문자·알림톡 대행사, 기프티콘 공급사, 테크베이 관제 계정, 클라우드플레어 토큰." },
+];
+
+/** 설정 메뉴와 같은 7묶음·같은 차례(대표 2026-12-24 "설정 메뉴도 너무 많아 정돈과 정렬") */
+const GROUPS: [string, string[]][] = [
+  ["우리 공업사", ["/settings/shop", "/settings/branches", "/settings/workplaces", "/settings/floor-plan", "/settings/calendar", "/settings/punch"]],
+  ["사람·권한", ["/settings/users", "/settings/permissions", "/settings/delegation", "/settings/tablet"]],
+  ["수리·견적 기준", ["/settings/estimate-basis", "/settings/labor", "/settings/work-basis", "/settings/models", "/settings/colors", "/settings/body-parts", "/settings/insurers"]],
+  ["운영 기준", ["/settings/money-basis", "/settings/people-basis", "/settings/quality-basis", "/settings/notify-basis", "/settings/report-basis", "/settings/simplify"]],
+  ["규칙·법령", ["/settings/rules", "/settings/policies", "/settings/fixed-values", "/settings/laws", "/settings/learn", "/settings/history"]],
+  ["외부 연결", ["/settings/connections", "/settings/messaging", "/settings/kakao", "/settings/gift", "/settings/techbay"]],
+  ["화면·서버", ["/settings/app-settings", "/settings/tv", "/settings/server"]],
 ];
 
 export default async function SettingsPage() {
@@ -47,12 +59,22 @@ export default async function SettingsPage() {
   return (
     <>
       <PageTitle help="settings" sub="모든 직원이 볼 수 있고, 바꾸는 것은 대표만 할 수 있습니다.">설정</PageTitle>
-      <div className="grid gap-4 md:grid-cols-3">
-        {ITEMS.map((i) => (
-          <Card key={i.href} help={{ kind: "page", id: i.help }} title={<Link href={i.href} className="text-[var(--accent)] hover:underline">{i.title}</Link>}>
-            {/* 휴대폰은 설명 한 줄만(전체는 ?), 대표 2026-12-12 "촘촘히" */}
-            <p className="text-sm text-[var(--muted)] max-sm:truncate">{i.body}</p>
-          </Card>
+      <div className="space-y-5">
+        {GROUPS.map(([g, hs]) => (
+          <section key={g}>
+            <h2 className="mb-2 text-sm font-semibold text-[var(--muted)]">{g}</h2>
+            <div className="grid gap-4 md:grid-cols-3">
+              {hs
+                .map((h) => ITEMS.find((i) => i.href === h))
+                .filter((i): i is (typeof ITEMS)[number] => !!i)
+                .map((i) => (
+                  <Card key={i.href} help={{ kind: "page", id: i.help }} title={<Link href={i.href} className="text-[var(--accent)] hover:underline">{i.title}</Link>}>
+                    {/* 휴대폰은 설명 한 줄만(전체는 ?), 대표 2026-12-12 "촘촘히" */}
+                    <p className="text-sm text-[var(--muted)] max-sm:truncate">{i.body}</p>
+                  </Card>
+                ))}
+            </div>
+          </section>
         ))}
       </div>
     </>

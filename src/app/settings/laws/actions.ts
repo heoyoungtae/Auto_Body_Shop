@@ -8,6 +8,7 @@ import { lawKeyOf, lawViewHref } from "@/modules/law/cite";
 import { saveArtAreas } from "@/modules/law/areas";
 import { UserError } from "@/modules/platform/errors";
 import { LAW_REFS } from "@/modules/law/store";
+import { connBack } from "../connections/back";
 import { errorUrl, noticeUrl, requireOwner, userMessage } from "../../_lib/session";
 
 const PATH = "/settings/laws";
@@ -16,12 +17,13 @@ const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 export async function saveLawKeyAction(form: FormData) {
   const user = await requireOwner();
   const clear = s(form, "intent") === "clear";
+  const back = connBack(form, PATH);
   try {
     await saveLawKey(await getDb(), user, clear ? "" : s(form, "lawKey"));
   } catch (e) {
-    redirect(errorUrl(PATH, userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(PATH, clear ? "OC 값을 지웠습니다. 법령 확인이 멈춥니다" : "OC 값을 저장했습니다. '지금 확인'으로 바로 시험해 보세요"));
+  redirect(noticeUrl(back, clear ? "OC 값을 지웠습니다. 법령 확인이 멈춥니다" : "OC 값을 저장했습니다. '지금 확인'으로 바로 시험해 보세요"));
 }
 
 export async function checkLawsAction() {

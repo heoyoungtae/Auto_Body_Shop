@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { GIFT_IMAGE_KINDS, GIFT_IMAGE_RULES, type GiftImageKind } from "@/modules/messaging/gift";
-import { giftBalance, kakaoTest, saveGift, saveGiftImage, saveKakao, saveSms, smsBalance, smsTest } from "@/modules/messaging/service";
+import { giftBalance, giftOverview, kakaoTest, saveGift, saveGiftImage, saveKakao, saveSms, smsBalance, smsOverview, smsTest } from "@/modules/messaging/service";
+import { connBack } from "./connections/back";
 import { KAKAO_KEYS } from "@/modules/messaging/kakao";
 import { UserError } from "@/modules/platform/errors";
 import { errorUrl, noticeUrl, requireOwner, userMessage } from "../_lib/session";
@@ -20,16 +21,31 @@ const fieldsOf = (f: FormData, provider: string) =>
       .filter((k) => k.startsWith(`f.${provider}.`))
       .map((k) => [k.slice(`f.${provider}.`.length), s(f, k)]),
   );
+/** 폼에 없는 공급사 칸은 지금 저장된 값(비밀 칸은 저장 함수가 앞 값을 지킨다). 연결은 설정 › 외부 연결, 번호·모양은 원래 화면에서 따로 저장 */
+type Prov = { id: string; fields: { key: string; secret?: boolean; value: string }[] };
+const savedFields = (providers: Prov[], id: string) =>
+  Object.fromEntries((providers.find((p) => p.id === id)?.fields ?? []).filter((f) => !f.secret).map((f) => [f.key, f.value]));
+const has = (f: FormData, k: string) => f.has(k);
 
 export async function saveSmsAction(form: FormData) {
   const user = await requireOwner();
-  const provider = s(form, "provider");
+  const back = connBack(form, "/settings/messaging");
   try {
-    await saveSms(await getDb(), user.id, { provider, sender: s(form, "sender"), optout: s(form, "optout"), fields: fieldsOf(form, provider), checklist: form.getAll("check").map(String) });
+    const db = await getDb();
+    const o = await smsOverview(db);
+    const conn = has(form, "provider");
+    const provider = conn ? s(form, "provider") : o.current;
+    await saveSms(db, user.id, {
+      provider,
+      sender: has(form, "sender") ? s(form, "sender") : o.sender,
+      optout: has(form, "optout") ? s(form, "optout") : o.optout,
+      fields: conn ? fieldsOf(form, provider) : savedFields(o.providers, provider),
+      checklist: conn ? form.getAll("check").map(String) : Object.keys(o.checklist).filter((k) => o.checklist[k]),
+    });
   } catch (e) {
-    redirect(errorUrl("/settings/messaging", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/settings/messaging", "저장했습니다. 내 번호로 시험 발송해 확인하세요"));
+  redirect(noticeUrl(back, "저장했습니다. 설정 › 문자 발송 서비스에서 내 번호로 시험 발송해 확인하세요"));
 }
 
 export async function smsTestAction(form: FormData) {
@@ -86,25 +102,30 @@ export async function kakaoTestAction(form: FormData) {
 
 export async function saveGiftAction(form: FormData) {
   const user = await requireOwner();
-  const provider = s(form, "provider");
+  const back = connBack(form, "/settings/gift");
   try {
-    await saveGift(await getDb(), user.id, {
+    const db = await getDb();
+    const o = await giftOverview(db);
+    const conn = has(form, "provider");
+    const provider = conn ? s(form, "provider") : o.provider;
+    const look = has(form, "callback");
+    await saveGift(db, user.id, {
       provider,
-      callback: s(form, "callback"),
-      title: s(form, "title"),
-      defaultMessage: s(form, "defaultMessage"),
-      templateId: s(form, "templateId"),
-      bannerId: s(form, "bannerId"),
-      monthLimit: n(form, "monthLimit"),
-      unitLimit: n(form, "unitLimit"),
-      dupDays: n(form, "dupDays"),
-      fields: fieldsOf(form, provider),
-      checklist: form.getAll("check").map(String),
+      callback: look ? s(form, "callback") : o.callback,
+      title: look ? s(form, "title") : o.title,
+      defaultMessage: look ? s(form, "defaultMessage") : o.defaultMessage,
+      templateId: look ? s(form, "templateId") : o.templateId,
+      bannerId: look ? s(form, "bannerId") : o.bannerId,
+      monthLimit: look ? n(form, "monthLimit") : o.monthLimit,
+      unitLimit: look ? n(form, "unitLimit") : o.unitLimit,
+      dupDays: look ? n(form, "dupDays") : o.dupDays,
+      fields: conn ? fieldsOf(form, provider) : savedFields(o.providers, provider),
+      checklist: conn ? form.getAll("check").map(String) : Object.keys(o.checklist).filter((k) => o.checklist[k]),
     });
   } catch (e) {
-    redirect(errorUrl("/settings/gift", userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl("/settings/gift", "저장했습니다"));
+  redirect(noticeUrl(back, "저장했습니다"));
 }
 
 /** 미리보기용 카드·배너 그림 올리기·빼기(대표) */

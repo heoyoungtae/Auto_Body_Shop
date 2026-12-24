@@ -20,7 +20,7 @@ import {
   giftImageAction,
   saveGiftAction,
 } from "../messaging-actions";
-import { ProviderPicker } from "../provider-picker";
+import Link from "@/app/_link";
 
 export default async function GiftSettingsPage({
   searchParams,
@@ -65,6 +65,9 @@ export default async function GiftSettingsPage({
           ) : (
             <Badge tone="ok">실제 발송</Badge>
           )}
+          <Link href="/settings/connections?tab=msg" className="text-xs text-[var(--accent)]">
+            공급사 고르기·키는 설정 › 외부 연결 →
+          </Link>
           {o.updatedAt && (
             <span className="text-xs text-[var(--muted)]">
               마지막 저장 {fmtTime(o.updatedAt)} · {o.updatedBy}
@@ -79,18 +82,6 @@ export default async function GiftSettingsPage({
           className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start"
         >
           <div className="space-y-4">
-            <Card title="공급사 연결" help={{ kind: "panel", id: "sms.guide" }}>
-              <div className="space-y-4">
-                <ProviderPicker
-                  providers={o.providers}
-                  current={o.provider}
-                  help="gift.provider"
-                  credHelp="gift.cred"
-                  checkHelp="gift.checklist"
-                  checked={o.checklist}
-                />
-              </div>
-            </Card>
             <Card
               title="받는 사람에게 보이는 모양"
               help={{ kind: "panel", id: "gift.look" }}

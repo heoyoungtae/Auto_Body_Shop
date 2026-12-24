@@ -39,7 +39,11 @@ const LEGAL: Row[] = [
   { name: "퇴직자 서류 보존", value: `퇴직 뒤 ${KEEP_YEARS_AFTER_EXIT}년`, basis: "근로기준법 제42조", law: "근로기준법", use: "직원 서류함 지우기 때" },
 ];
 
-const man = (n: number) => (n >= 1e8 ? `${n / 1e8}억` : `${(n / 1e4).toLocaleString("ko-KR")}만`);
+const man = (n: number) => {
+  const eok = Math.floor(n / 1e8);
+  const rest = (n % 1e8) / 1e4;
+  return eok ? `${eok}억${rest ? ` ${rest.toLocaleString("ko-KR")}만` : ""}` : `${rest.toLocaleString("ko-KR")}만`;
+};
 const tiers = <T extends [number, number, number]>(t: T[], f: (cap: number, base: number, x: number, prev: number) => string) =>
   t.map(([cap, base, x], i) => f(cap, base, x, i ? t[i - 1][0] : 0)).join(" · ");
 
@@ -55,7 +59,7 @@ const RETIRE: Row[] = [
   {
     name: "환산급여공제",
     value: "환산급여 구간별",
-    basis: `소득세법 제48조 ① 2호 · ${tiers(CONVERTED_DEDUCTION, (cap, base, r, prev) => `${cap === Infinity ? `${man(prev)}원 초과` : `${man(cap)}원 이하`} ${base ? `${man(base)}원 + 넘는 금액의 ` : ""}${r * 100}%`)}`,
+    basis: `소득세법 제48조 ① 2호 · ${tiers(CONVERTED_DEDUCTION, (cap, base, r, prev) => `${cap === Infinity ? `${man(prev)}원 초과` : `${man(cap)}원 이하`} ${base ? `${man(base)}원 + 넘는 금액의 ` : ""}${Math.round(r * 100)}%`)}`,
     law: "소득세법",
     use: "환산급여 = (퇴직금 − 근속연수공제) × 12 ÷ 근속연수",
   },
