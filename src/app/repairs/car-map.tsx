@@ -434,8 +434,8 @@ export function CarMap({
           });
         })()}
       </svg>
-      {/* 미니밴(카니발) 그림은 출처 글을 적지 않는다(대표 2026-12-25 "도면 출처 뺄 것") */}
-      {body !== "minivan" && (
+      {/* 미니밴(카니발)·엑센트 그림은 대표가 올린 도면이라 출처 글을 적지 않는다(대표 2026-12-25 "도면 출처 뺄 것") */}
+      {body !== "minivan" && body !== "accent" && body !== "accent_sedan" && (
         <p className="mt-0.5 text-right text-[10px] leading-tight text-[var(--muted)]">
           도면{" "}
           <a href="https://getoutlines.com" target="_blank" rel="noopener noreferrer" className="underline">

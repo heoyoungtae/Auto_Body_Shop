@@ -7,6 +7,8 @@ import { COUPE_ART } from "./car-art-coupe";
 import { HATCH3_ART } from "./car-art-hatch3";
 import { JEEP_ART } from "./car-art-jeep";
 import { MINIVAN_ART } from "./car-art-minivan";
+import { ACCENT_ART } from "./car-art-accent";
+import { ACCENT_SEDAN_ART } from "./car-art-accent-sedan";
 import { PILLAR_ART } from "./car-art-pillars";
 import { CAR_CUTS } from "./car-art-cuts";
 import { type CutZone, CUT_ZONES } from "./car-art-cut-zones";
@@ -203,16 +205,16 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", suv: "SUV", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", suv: "SUV", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
 /**
  * 차종 이름 → 차형 낱말(흔한 국산·수입 모델). 설정 › 견적 기준 › 차형·구분 낱말에서 고친다(대표 2026-12-04 "앱 안의 기준을 모두 설정으로").
- * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 쿠페 → 지프(SUV보다 먼저) → SUV → 해치백 → 3도어.
+ * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 엑센트 해치백 → 엑센트 세단 → 쿠페 → 지프(SUV보다 먼저) → SUV → 해치백 → 3도어.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "coupe", "jeep", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "coupe", "jeep", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -226,6 +228,10 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   suv: ["싼타페", "투싼", "팰리세이드", "코나", "베뉴", "넥쏘", "아이오닉5", "아이오닉9", "캐스퍼", "쏘렌토", "스포티지", "모하비", "셀토스", "니로", "EV3", "EV5", "EV6", "EV9", "쏘울", "토레스", "렉스턴", "코란도", "티볼리", "액티언", "QM6", "그랑콜레오스", "XM3", "아르카나", "트레일블레이저", "트랙스", "이쿼녹스", "트래버스", "타호", "GV60", "GV70", "GV80", ...range("X", 1, 7), "GLA", "GLB", "GLC", "GLE", "GLS", ...range("Q", 2, 8), ...range("XC", 4, 9, "0"), "RAV4", "CR-V", "CRV", "티구안", "투아렉", "레인지로버", "디스커버리", "체로키", "모델Y", "모델X"],
   // 지프(각진 SUV, 대표 2026-12-19 "지프 차형"): 뒷문에 스페어 타이어를 단 상자꼴 오프로더. 랭글러 글래디에이터는 픽업(먼저 본다)
   jeep: ["랭글러", "브롱코", "디펜더", "G클래스", "G바겐", "지바겐", "G63", "G500", "짐니", "FJ크루저"],
+  // 엑센트(대표 2026-12-24 현대 엑센트 도면): 5도어 해치백 이름(위트·5도어·해치백)이면 해치백, 그 밖의 엑센트는 세단.
+  // 해치백을 먼저 본다(일반 해치백 낱말 '5도어'보다도 먼저)
+  accent: ["엑센트위트", "액센트위트", "엑센트5도어", "액센트5도어", "엑센트해치", "액센트해치", "엑센트HB", "액센트HB"],
+  accent_sedan: ["엑센트", "액센트", "베르나", "솔라리스"],
   // 쿠페(2도어, 2026-12-10): 뒷도어가 없는 차
   coupe: ["쿠페", "투스카니", "티뷰론", "제네시스쿠페", "포르테쿱", "쿱", "머스탱", "카마로", "콜벳", "BRZ", "GR86", "MX-5", "Z4", "TT"],
   // 미니 5도어(F55)·클럽맨(F54·R55)은 문이 넷이라 해치백(3도어보다 먼저 본다)
@@ -251,9 +257,15 @@ export function bodyGuess(model: string | null | undefined, words: BodyWords = D
 }
 /** 짐작에 쓰는 이름: 제조사 + 차종(대표 2026-12-15 미니 쿠퍼가 세단으로 그려짐 — 제조사 칸 '미니'를 안 봤다) */
 export const bodyName = (v: { model?: string | null; maker?: string | null } | null | undefined) => [v?.maker, v?.model].filter((x) => x && x.trim()).join(" ");
+/** 차종 표 한 줄이 문 수가 다른 두 모양을 함께 가질 때: 차종 표 차형 → 이름으로 짐작해 이 차형이면 이름을 따름(엑센트 줄은 세단, 이름이 '엑센트 위트·5도어'면 해치백) */
+const NAME_OVER_MODEL: Partial<Record<BodyType, BodyType[]>> = { accent_sedan: ["accent"] };
 /** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 이은 차종 표 줄의 차형(설정 › 차종, 대표 2026-12-21), 그래도 없으면 제조사·차종 이름으로 짐작, 모르면 세단 */
-export const bodyOf = (v: { bodyType?: string | null; modelBody?: string | null; model?: string | null; maker?: string | null } | null | undefined, words?: BodyWords): BodyType =>
-  (isBodyType(v?.bodyType) ? v.bodyType : isBodyType(v?.modelBody) ? v.modelBody : bodyGuess(bodyName(v), words)) ?? "sedan";
+export const bodyOf = (v: { bodyType?: string | null; modelBody?: string | null; model?: string | null; maker?: string | null } | null | undefined, words?: BodyWords): BodyType => {
+  if (isBodyType(v?.bodyType)) return v.bodyType;
+  const guess = bodyGuess(bodyName(v), words);
+  if (isBodyType(v?.modelBody)) return guess && NAME_OVER_MODEL[v.modelBody]?.includes(guess) ? guess : v.modelBody;
+  return guess ?? "sedan";
+};
 /** 그림에 그리는 부착물(차량 수리 사양 키) */
 export const ATTACH_OPTIONS = ["spoiler", "side_step", "roof_rack", "sunroof"];
 /** 그림에 그리지 않는 부착물은 그림 위에 이름표로 알린다 */
@@ -316,8 +328,8 @@ const withCut = (shapes: Shape[], c: Record<string, string> | undefined, z?: Rec
 export const MAP_W = 960;
 export const MAP_H = 440;
 export const MAP_H_FRAME = 684;
-/** 차형마다 없는 골격: 패키지 트레이는 세단·쿠페만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
-const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" || body === "coupe" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
+/** 차형마다 없는 골격: 패키지 트레이는 세단·쿠페(엑센트 세단 포함)만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
+const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" || body === "accent_sedan" || body === "coupe" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
 /** 차형별 그림(픽업은 따로 만든 파일) */
 /** 쿠페 위 모습: 원본 도면에 없어 세단 위 모습을 쓰고, 뒷도어 칸을 앞도어에 합친다(도어가 하나) */
 function coupeTop(top: ArtView): ArtView {
@@ -333,7 +345,7 @@ function coupeTop(top: ArtView): ArtView {
     });
   return { ...top, shapes: merged };
 }
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART };
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
@@ -350,7 +362,7 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
     { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
     { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear, CUT_ZONES[body]?.rear), art: art(b.rear) },
     // 안쪽 골격: 겉 그림 아래 줄(전체 보기에서는 표시가 있을 때만 그린다, car-map.tsx)
-    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
+    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "accent_sedan" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
   ];
   defsCache.set(body, defs);
   return defs;

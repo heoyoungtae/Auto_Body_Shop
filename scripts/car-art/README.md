@@ -9,6 +9,7 @@
   - 3도어 해치백: mini-cooper-s-2007-2008 — `hatch3.py` 로 따로 만듭니다(아래)
   - 지프(각진 SUV): jeep-wrangler-unlimited-2019(옆)·jeep-wrangler-2018(위·앞·뒤) — `jeep.py` 로 따로 만듭니다(아래)
   - 미니밴(카니발): 대표가 올린 기아 카니발 선화 — `minivan.py` 로 따로 만듭니다(아래)
+  - 엑센트(해치백·세단): 대표가 올린 현대 엑센트 도면 — `accent.py` 로 따로 만듭니다(아래)
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
 ```
@@ -126,6 +127,17 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 ```
 python3 -I minivan.py OUT ../../src/modules/repair/car-art-minivan.ts
 cp OUT/minivan-*.svg ../../public/car/
+## 엑센트(해치백·세단)
+
+원본: hyundai-accent-hb.png(5도어 해치백, 흰 차·옅은 회색 선), hyundai-accent-sd.png(4도어 세단, 빨간 차) — 대표가 올린 현대 엑센트 도면(2026-12-24). 저장소에는 넣지 않습니다.
+흐린 그림이라 둘레보다 어두운 가는 선을 진하게 만들고 가운데 줄만 남겨 뽑습니다(`pip install scikit-image`).
+부위는 해치백(hatch)·세단(sedan)과 같고(예전 그림 기록 호환), 경계는 `accent-zones.json`·`accent-sedan-zones.json`.
+해치백 뒷도어 유리는 선이 끊겨 도어와 한 구역이라 `glass-lamp.json` 에 `{"raw": 다각형}` 으로 직접 칠합니다.
+
+```
+python3 -I accent.py hb OUT ../../src/modules/repair/car-art-accent.ts
+python3 -I accent.py sd OUT ../../src/modules/repair/car-art-accent-sedan.ts
+cp OUT/accent-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```

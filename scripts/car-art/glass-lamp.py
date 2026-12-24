@@ -62,9 +62,13 @@ def from_poly(lab, poly):
 def mask(lab, spec, c2):
     m = np.zeros(lab.shape, np.uint8)
     ids = [x for x in spec if isinstance(x, int)]
-    polys = [x for x in spec if not isinstance(x, int)]
+    raws = [x["raw"] for x in spec if isinstance(x, dict)]
+    polys = [x for x in spec if isinstance(x, list)]
     if ids:
         m |= from_ids(lab, ids)
+    for p in raws:
+        # {"raw": 다각형}: 선이 끊겨 유리가 도어와 한 구역으로 이어진 그림(엑센트 해치백 뒷도어 유리) — 다각형 그대로 칠한다
+        cv2.fillPoly(m, [np.array(p, np.int32)], 1)
     for p in polys:
         m |= from_poly(lab, p)
         if c2 is not None:
