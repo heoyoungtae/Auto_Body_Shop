@@ -232,14 +232,43 @@ export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg): 
 /** 정한 간격마다 정한 역할에게 알림(같은 내용은 한 번만, 설정 › 파츠×작업 '공정 칸 확인') */
 export async function cellCheckTick(db: Db, now = new Date()) {
   const cfg = (await loadPartsTask(db)).cellCheck;
-  if (!cfg.notify.length) return 0;
   if ((now.getUTCHours() * 60 + now.getUTCMinutes()) % cfg.everyMin !== 5 % cfg.everyMin) return 0;
+  await dropEstimateGoneCells(db, now);
+  if (!cfg.notify.length) return 0;
   const list = await cellChecks(db, now, cfg);
   for (const c of list) {
     const sig = createHash("sha1").update(c.issues.join("|")).digest("hex").slice(0, 10);
     for (const role of cfg.notify) await notifyRole(db, role as Role, `${c.plate ?? c.docNo} 공정 칸 확인 필요 — ${c.issues.join(" / ")}`.slice(0, 300), `cell-check-${c.woId}-${sig}`, `/work/${c.woId}`);
   }
   return list.length;
+}
+
+/**
+ * 견적에서 빠진 앱에만 칸 지우기(대표 2026-12-24 "견적에서 빠졌으면 시작을 했더라도 지워야지, 앱에만 해당되고 관제에 있으면 그대로"):
+ * 칸의 견적 줄이 지금 승인 견적에 하나도 없는 앱에만 칸(관제 칸 아님)은 시작·끝났어도 지운다. 변경 견적 승인 때(rebaseWorkOrder)도 지우고,
+ * 그 전에 남은 칸은 공정 칸 확인 간격마다 여기서 지운다. 사진이 붙은 칸은 사진을 잃지 않게 남긴다(띠에서 정리). 지운 칸 기록은 감사 기록에
+ */
+export async function dropEstimateGoneCells(db: Db, now = new Date()) {
+  let n = 0;
+  for (const c of await missingRuleCells(db, now)) {
+    const ids = c.startedExtra.filter((x) => x.why === "estimate").map((x) => x.id);
+    if (!ids.length) continue;
+    const rows = await db.select().from(workStep).where(and(inArray(workStep.id, ids), eq(workStep.workOrderId, c.woId), eq(workStep.rscLocal, true), isNull(workStep.rscTaskId)));
+    const gone = rows.filter((s) => !s.photos.length);
+    if (!gone.length) continue;
+    await db.delete(workStep).where(inArray(workStep.id, gone.map((s) => s.id)));
+    n += gone.length;
+    await writeAudit(db, {
+      actorId: null,
+      action: "work.drop_estimate_gone",
+      entityType: "work_order",
+      entityId: c.docNo,
+      before: { cells: gone.map((s) => ({ cell: `${s.part ?? ""} ${processLabel(s.process as Process)}`.trim(), startedAt: s.startedAt?.toISOString() ?? null, startedBy: s.startedBy, endedAt: s.endedAt?.toISOString() ?? null, endedBy: s.endedBy, actualMinutes: s.actualMinutes })) },
+      after: { reason: "견적에서 빠진 앱에만 칸" },
+    });
+    await refreshCellStats(db, c.woId);
+  }
+  return n;
 }
 
 /** 승인 견적 줄의 열쇠 만들기(손상 부위 id 불러옴) */

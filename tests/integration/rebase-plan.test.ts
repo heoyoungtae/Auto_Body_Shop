@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { policySetting, portalOrder, repairOrder, roDamage, vehicle, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
-import { getEstimate, issueEstimate, reviewEstimate, reviseEstimate, saveLine, submitEstimate } from "@/modules/repair/estimate";
+import { getEstimate, issueEstimate, removeLine, reviewEstimate, reviseEstimate, saveLine, submitEstimate } from "@/modules/repair/estimate";
 import { approveInStore } from "@/modules/repair/estimate-approval";
 import { approvalGroups } from "@/modules/repair/estimate-rules";
 import { rscSettings } from "@/modules/partner/rsc-service";
@@ -110,5 +110,29 @@ describe("변경 견적 잇기 = 공정 칸 확인과 같은 계획(07구0708)",
     expect(own.map((s) => [s.process, s.rscTaskId, s.rscLocal]).sort()).toEqual([["assemble", null, true], ["detach", null, true]]);
     // 새 관제 작업은 따로 칸이 생김
     expect(cells.filter((s) => s.rscTaskId === 130 || s.rscTaskId === 131).length).toBe(2);
+  });
+
+  it("견적에서 빠진 앱에만 칸은 시작·끝났어도 지우고 관제 칸은 둔다(대표 2026-12-24 335부1065)", async () => {
+    const { roId, estimateId, woId } = await setup();
+    const emblem = await addEmblem(roId, estimateId);
+    const own = (await db.select().from(workStep).where(eq(workStep.workOrderId, woId))).filter((s) => s.lineIds.includes(emblem) && s.rscTaskId == null);
+    const det = own.find((s) => s.process === "detach")!;
+    await db.update(workStep).set({ startedAt: now, endedAt: now, actualMinutes: 0 }).where(eq(workStep.id, det.id));
+    const rscBefore = (await db.select().from(workStep).where(eq(workStep.workOrderId, woId))).filter((s) => s.rscTaskId != null).length;
+    // 변경 견적에서 엠블럼 줄을 뺌
+    const [cur] = await db.select({ id: workStep.workOrderId }).from(workStep).where(eq(workStep.id, det.id));
+    expect(cur).toBeTruthy();
+    const prev = (await getEstimate(db, (await db.query.workOrder.findFirst({ where: (w, { eq: e }) => e(w.id, woId) }))!.estimateId!));
+    const r = await reviseEstimate(db, advisor(), prev.id, now);
+    const e0 = await getEstimate(db, r.id);
+    await removeLine(db, advisor(), r.id, e0.lines.find((l) => l.name === "운전석 앞도어 엠블럼")!.id);
+    await submitEstimate(db, advisor(), r.id, now);
+    await reviewEstimate(db, boss(), r.id, true, "", now);
+    await issueEstimate(db, advisor(), r.id, now);
+    const e = await getEstimate(db, r.id);
+    await approveInStore(db, advisor(), r.id, { groups: approvalGroups(e.lines).map((g) => g.key), name: "홍길동", signaturePng: PNG }, now);
+    const after = await db.select().from(workStep).where(eq(workStep.workOrderId, woId));
+    expect(after.some((s) => s.id === det.id)).toBe(false);
+    expect(after.filter((s) => s.rscTaskId != null).length).toBe(rscBefore);
   });
 });

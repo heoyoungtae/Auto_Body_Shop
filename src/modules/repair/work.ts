@@ -268,13 +268,19 @@ export async function rebaseWorkOrder(
   const covered = new Set<string>();
   const dropped: string[] = [];
   const orphan: string[] = [];
+  const gone: { cell: string; startedAt: string | null; startedBy: string | null; endedAt: string | null; endedBy: string | null; actualMinutes: number | null }[] = [];
   for (const st of steps) {
     const ids = st.lineIds
       .map((x) => byRoot.get(oldRoot.get(x) ?? x))
       .filter((x): x is string => !!x);
     ids.forEach((x) => covered.add(x));
     // 부품 칸은 승인 때 시작하므로 도착(끝) 전이면 아직 손대지 않은 칸이다(대표 2026-12-19)
-    if (!ids.length && st.lineIds.length && !st.endedAt && (!st.startedAt || st.process === "parts")) {
+    // 견적에서 빠진 줄만 걸린 앱에만 칸은 시작·끝났어도 지운다(대표 2026-12-24 "견적에서 빠졌으면 지워야지, 앱에만 해당되고 관제에 있으면 그대로").
+    // 사진이 붙은 칸은 사진을 잃지 않게 남기고 알린다. 지운 칸의 기록은 감사 기록에 남긴다
+    if (!ids.length && st.lineIds.length && st.rscTaskId == null && (st.startedAt || st.endedAt) && !st.photos.length) {
+      await db.delete(workStep).where(eq(workStep.id, st.id));
+      gone.push({ cell: `${st.part ?? ""} ${processLabel(st.process)}`.trim(), startedAt: st.startedAt?.toISOString() ?? null, startedBy: st.startedBy, endedAt: st.endedAt?.toISOString() ?? null, endedBy: st.endedBy, actualMinutes: st.actualMinutes });
+    } else if (!ids.length && st.lineIds.length && !st.endedAt && (!st.startedAt || st.process === "parts")) {
       await db.delete(workStep).where(eq(workStep.id, st.id));
       dropped.push(st.process);
     } else if (!ids.length && st.lineIds.length && !st.endedAt) {
@@ -389,7 +395,7 @@ export async function rebaseWorkOrder(
     action: "work.rebase",
     entityType: "work_order",
     entityId: w.docNo,
-    after: { estimate: estimateId, added, dropped, extraLines: fresh.length, ...(orphan.length ? { orphan } : {}) },
+    after: { estimate: estimateId, added, dropped, extraLines: fresh.length, ...(orphan.length ? { orphan } : {}), ...(gone.length ? { gone } : {}) },
   });
   if (orphan.length)
     await notifyRole(

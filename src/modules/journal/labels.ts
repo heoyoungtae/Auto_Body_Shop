@@ -281,6 +281,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "work.restore_cells": "지워진 공정 칸 되살림(앱만)",
   "work.realign_cells": "견적·설정 기준 변경으로 빠진 앱만 칸 뺌(다시 맞추기)",
   "work.drop_started_extra": "빠진 작업인데 시작한 칸 지움(실제로 안 함)",
+  "work.drop_estimate_gone": "견적에서 빠진 앱에만 칸 지움(시작·끝난 칸 포함)",
   "repair.auto_out": "상품화 완료된 테크베이 차 합격·출고 자동",
   "work.sp_done_close": "상품화 완료된 차의 남은 공정 칸 닫음(관제 기록·회사 계정)",
   "work.body_auto": "차체 탈거·장착 자동으로 채움",
