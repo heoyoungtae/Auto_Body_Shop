@@ -9,10 +9,10 @@ import { colorJoin, vehicleCols } from "@/modules/customer/colors";
 import { loadDetachRules } from "@/modules/repair/detach-rules";
 import { learnedRules, loadLearned } from "@/modules/repair/learned-lines";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
-import { buildLines, LINE_CATEGORIES, totals, type EstimateKind, type LineCategory } from "@/modules/repair/estimate-rules";
+import { buildLines, LINE_CATEGORIES, REAR_LAMP_INCLUDED, totals, type EstimateKind, type LineCategory } from "@/modules/repair/estimate-rules";
 import { loadLabor } from "@/modules/repair/labor-store";
 import { loadPartnerRates } from "@/modules/repair/partner-rate";
-import { isOrigin, NO_RATE_NOTE, originOf, originOfCar, partnerLabel, type Origin } from "@/modules/repair/partner-rate-rules";
+import { isOrigin, LAMP_WITH_REAR, NO_RATE_NOTE, originOf, originOfCar, partnerLabel, type Origin } from "@/modules/repair/partner-rate-rules";
 import { gradeOf } from "@/modules/customer/paint-info";
 import type { PaintGrade } from "@/modules/repair/labor";
 import { needsCalibration, suggestMethod } from "@/modules/repair/rules";
@@ -31,7 +31,8 @@ import { withMemoBad } from "./rework-memo";
 
 /** 예상 견적 한 줄(견적 항목) */
 /** recent: 교환 부품을 등록 품목의 최근 거래 단가로 넣었을 때 그 품목·거래일(없으면 부품값 별도) */
-export type PreviewLine = { name: string; category: LineCategory; categoryLabel: string; won: number; noRate: boolean; part: boolean; recent?: RecentPartPrice | null };
+/** included: 0원인 까닭(예: 뒷범퍼 탈부착에 포함) — 금액 대신 보여 준다 */
+export type PreviewLine = { name: string; category: LineCategory; categoryLabel: string; won: number; noRate: boolean; part: boolean; recent?: RecentPartPrice | null; included?: string | null };
 /** 요청 한 줄: 그 요청에서 나온 견적 항목들. why 가 있으면 금액을 못 낸 까닭(입고 전 확인에서 직원이 정할 것) */
 export type PreviewReq = { no: number; text: string; skip: boolean; why: string | null; lines: PreviewLine[]; won: number };
 export type TechbayPreview = {
@@ -108,10 +109,14 @@ export function previewOf(
   });
   const byReq = new Map<number, PreviewLine[]>();
   const extra: PreviewLine[] = [];
+  // 뒷범퍼 뗄 때 리어램프(뒷범퍼 탈부착에 포함)는 뒷범퍼를 떼는 요청 밑에 보인다(대표 2026-12-24 55가7729 '요3 밑으로')
+  const rearBumper = drafts.find((x) => x.damageId && partOf.get(x.damageId) === "r_bumper" && /^(RI|RR)-bumper/.test(x.laborCode ?? ""));
   for (const d of drafts) {
     const part = d.category === "part";
-    const line: PreviewLine = { name: d.name, category: d.category, categoryLabel: LINE_CATEGORIES[d.category], won: d.qty * d.unitWon + d.laborWon, noRate: d.note === NO_RATE_NOTE, part, recent: recentOf.get(d) ?? null };
-    const no = d.damageId ? reqOf.get(d.damageId) : undefined;
+    const won = d.qty * d.unitWon + d.laborWon;
+    const line: PreviewLine = { name: d.name, category: d.category, categoryLabel: LINE_CATEGORIES[d.category], won, noRate: d.note === NO_RATE_NOTE, part, recent: recentOf.get(d) ?? null, included: !won && d.note === REAR_LAMP_INCLUDED ? REAR_LAMP_INCLUDED : null };
+    const home = d.laborCode === LAMP_WITH_REAR && rearBumper?.damageId ? rearBumper.damageId : d.damageId;
+    const no = home ? reqOf.get(home) : undefined;
     if (no == null) extra.push(line);
     else byReq.set(no, [...(byReq.get(no) ?? []), line]);
   }

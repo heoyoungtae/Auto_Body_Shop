@@ -317,6 +317,9 @@ export function buildLines(damages0: Damage[], t: LaborTable, grade: PaintGrade,
   return out;
 }
 
+/** 뒷범퍼를 떼는 견적에서 리어램프 탈부착이 0원(뒷범퍼 탈부착에 포함)일 때 줄 메모 */
+export const REAR_LAMP_INCLUDED = "뒷범퍼 탈부착에 포함";
+
 /** 탈부착 줄인가(공임 코드 RI-·RR-·SET-, 코드 없으면 이름) */
 const isDetachDraft = (l: LineDraft) => l.category !== "part" && (/^(RI|RR|SET)-/.test(l.laborCode ?? "") || (!l.laborCode && /탈부착|탈착|탈거/.test(l.name)));
 
@@ -332,7 +335,7 @@ export function detachMoney(out: LineDraft[], p: PartnerRates, rearOff: boolean,
       if (l.laborCode === "RI-taillamp") {
         l.laborCode = LAMP_WITH_REAR;
         l.laborWon = lamp;
-        l.note = lamp ? null : "뒷범퍼 탈부착에 포함";
+        l.note = lamp ? null : REAR_LAMP_INCLUDED;
       }
   const cap = partnerWon(DETACH_CAP, p);
   if (cap == null || cap <= 0) return;

@@ -53,7 +53,7 @@ export function PreviewBody({ p, children }: { p: TechbayPreview; children?: Rea
                   <span className="mt-0.5 block text-xs text-[var(--muted)]">
                     {r.lines.map((l, i) => (
                       <span key={i} className="mr-2 inline-block">
-                        [{l.categoryLabel}] {l.name} {l.part ? <PartWon l={l} /> : l.noRate ? "단가 없음" : won(l.won)}
+                        [{l.categoryLabel}] {l.name} {l.part ? <PartWon l={l} /> : l.noRate ? "단가 없음" : l.included ?? won(l.won)}
                       </span>
                     ))}
                   </span>
