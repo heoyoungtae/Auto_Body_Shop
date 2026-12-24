@@ -271,6 +271,39 @@ describe("미니밴(카니발) 차형(대표 2026-12-24)", () => {
   });
 });
 
+describe("싼타페 세대별·팰리세이드 차형(대표 2026-12-25)", () => {
+  const NEW = ["santafe_cm", "santafe_tm", "santafe_mx5", "palisade"] as const;
+  it("SUV 와 같은 부위(A~D필러·뒷문·뒷유리)를 가져 예전 SUV 그림 기록도 읽힌다", () => {
+    const suv = partsOf("suv").map((p) => p.id).sort();
+    for (const b of NEW) expect(partsOf(b).map((p) => p.id).sort()).toEqual(suv);
+  });
+  it("겉 면 모두 새 그림·부위가 있다", () => {
+    for (const b of NEW) {
+      const defs = viewDefsOf(b);
+      const outer = defs.filter((x) => x.view !== "frame");
+      expect(outer.length).toBeGreaterThanOrEqual(4);
+      for (const d of outer) {
+        expect(d.art.img).toContain(b.replace("_", "-"));
+        expect(d.shapes.length).toBeGreaterThan(5);
+      }
+    }
+  });
+  it("세대 이름이 있으면 그 세대 그림, 세대 없는 '싼타페'는 SUV, 차종 표 차형이 먼저", () => {
+    expect(bodyOf({ maker: "현대", model: "디 올 뉴 싼타페 하이브리드 (MX5)" })).toBe("santafe_mx5");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 싼타페" })).toBe("santafe_tm");
+    expect(bodyOf({ maker: "현대", model: "싼타페 TM" })).toBe("santafe_tm");
+    expect(bodyOf({ maker: "현대", model: "싼타페 CM" })).toBe("santafe_cm");
+    expect(bodyOf({ maker: "현대", model: "싼타페" })).toBe("suv");
+    expect(bodyOf({ maker: "현대", model: "싼타페 더 프라임" })).toBe("suv");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 팰리세이드" })).toBe("palisade");
+    expect(bodyOf({ maker: "현대", model: "싼타페", modelBody: "santafe_tm" })).toBe("santafe_tm");
+    // 팰리세이드 차형 전에 저장한 낱말: SUV 의 '팰리세이드'는 빠지고 팰리세이드 낱말로 본다
+    const w = normBodyWords({ suv: ["싼타페", "팰리세이드"] });
+    expect(w.suv).toEqual(["싼타페"]);
+    expect(bodyGuess("팰리세이드", w)).toBe("palisade");
+  });
+});
+
 describe("진단 줄 자리·짐작 값(대표 2026-12-10)", () => {
   it("칸이 모두 한쪽이면 쪽 말, 가운데·섞임·전체면 없음", async () => {
     const { sideOfCells } = await import("@/modules/repair/body-map");

@@ -1254,6 +1254,13 @@
       "when": 1796911260000,
       "tag": "0178_minivan_body",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1796911320000,
+      "tag": "0179_santafe_palisade_body",
+      "breakpoints": true
     }
   ]
 }

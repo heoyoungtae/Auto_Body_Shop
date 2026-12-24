@@ -187,6 +187,8 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   if (d && !("jeep" in d) && w.suv.includes("랭글러")) w.suv = w.suv.filter((x) => x !== "랭글러");
   // 미니밴 차형이 생기기 전(2026-12-24)에 저장한 낱말: 승합의 미니밴 낱말(카니발 등)은 미니밴으로 옮긴다(미니밴을 먼저 보므로 설정 화면에서 헷갈리지 않게)
   if (d && !("minivan" in d)) w.van = w.van.filter((x) => !DEFAULT_BODY_WORDS.minivan.includes(x));
+  // 팰리세이드 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 팰리세이드 낱말은 팰리세이드로 옮긴다(팰리세이드를 먼저 보므로 설정 화면에서 헷갈리지 않게)
+  if (d && !("palisade" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.palisade.includes(x));
   return w;
 };
 /** 줄 이름(띄어쓰기 뺀 것)에 그 구분의 낱말이 들었는가 */
