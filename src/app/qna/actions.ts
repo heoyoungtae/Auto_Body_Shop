@@ -2,9 +2,11 @@
 // 개발자 Q&A 화면의 서버 동작(직원: 묻기·사진·닫기)
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getDb } from "@/db/runtime";
 import { UserError } from "@/modules/platform/errors";
 import { addQuestionFile, askQuestion, closeQuestion, removeQuestionFile } from "@/modules/staff/qna";
+import { mailQuestion } from "@/modules/staff/qna-mail";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../_lib/session";
 import { josa } from "@/modules/platform/josa";
 
@@ -26,6 +28,11 @@ export async function askAction(form: FormData) {
       } catch (e) {
         photoErr = userMessage(e);
       }
+    }
+    // 개발자 메일(개발자 2026-12-24): 설정해 두었으면 화면을 넘긴 뒤 보낸다(직원은 기다리지 않음). 거른 질문은 보내지 않는다
+    if (!r.blocked) {
+      const id = r.id;
+      after(() => mailQuestion(db, id).then(() => {}));
     }
   } catch (e) {
     redirect(errorUrl("/qna/new", userMessage(e)));

@@ -6,12 +6,13 @@
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { appConfig } from "@/db/schema";
-import { randomToken, sha256 } from "@/modules/auth/crypto";
+import { decrypt, encrypt, randomToken, sha256 } from "@/modules/auth/crypto";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { notifyRole } from "./notify";
 import { checkPassword } from "./server-vault";
+import { GMAIL, type SmtpLogin, validMailAddr } from "./smtp";
 
 const KEY = "dev_access";
 type Actor = { id: string; roles: readonly Role[] };
@@ -49,7 +50,9 @@ export type DevKey = {
   lastIp: string | null;
   uses: number;
 };
-type Data = { keys?: DevKey[] };
+/** 개발자 메일(개발자 2026-12-24): 새 질문을 개발자 메일로 보낸다. 앱 비밀번호는 암호화해 두고 화면에 다시 보이지 않는다 */
+export type DevMail = { from: string; to: string; passEnc: string; at: string; by: string | null; lastAt: string | null; lastOk: boolean | null; lastErr: string | null };
+type Data = { keys?: DevKey[]; mail?: DevMail };
 
 async function load(db: Db): Promise<Data> {
   const [c] = await db.select().from(appConfig).where(eq(appConfig.key, KEY));
@@ -115,6 +118,54 @@ export async function revokeDevKey(db: Db, actor: Actor, id: string, now = new D
   if (k.revokedAt) throw new UserError("이미 회수한 열쇠입니다");
   await save(db, { ...d, keys: (d.keys ?? []).map((x) => (x.id === id ? { ...x, revokedAt: now.toISOString() } : x)) }, actor.id);
   await writeAudit(db, { actorId: actor.id, action: "server.dev_key_revoke", entityType: "app_config", entityId: KEY, before: { id, label: k.label } });
+}
+
+// ── 개발자 메일 ──
+/** 화면용: 비밀번호는 넣었는지만 */
+export async function devMailView(db: Db) {
+  const m = (await load(db)).mail;
+  if (!m) return null;
+  const { passEnc, ...rest } = m;
+  return { ...rest, hasPass: !!passEnc };
+}
+
+/** 대표만. 보내는 Gmail·받는 주소·앱 비밀번호(비우면 예전 것 그대로) */
+export async function saveDevMail(db: Db, actor: Actor, input: { from: string; to: string; pass: string }, now = new Date()) {
+  ownerOnly(actor);
+  const from = String(input.from ?? "").trim().toLowerCase();
+  const to = String(input.to ?? "").trim().toLowerCase() || from;
+  const pass = String(input.pass ?? "").replace(/\s+/g, "");
+  if (!validMailAddr(from)) throw new UserError("보내는 Gmail 주소를 바르게 넣어 주세요(예: 이름@gmail.com)");
+  if (!validMailAddr(to)) throw new UserError("받는 주소를 바르게 넣어 주세요");
+  const d = await load(db);
+  if (pass && !/^[a-z]{16}$/i.test(pass)) throw new UserError("앱 비밀번호는 Google 이 준 영문 16자리입니다(띄어쓰기는 빼도 됩니다)");
+  const passEnc = pass ? encrypt(pass, "sensitive") : (d.mail?.passEnc ?? "");
+  if (!passEnc) throw new UserError("앱 비밀번호를 넣어 주세요");
+  const mail: DevMail = { from, to, passEnc, at: now.toISOString(), by: actor.id, lastAt: d.mail?.lastAt ?? null, lastOk: d.mail?.lastOk ?? null, lastErr: d.mail?.lastErr ?? null };
+  await save(db, { ...d, mail }, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { from, to, pass: pass ? "바꿈" : "그대로" } });
+}
+
+/** 대표만. 개발자 메일 끄기(설정 지움) */
+export async function clearDevMail(db: Db, actor: Actor) {
+  ownerOnly(actor);
+  const { mail: _m, ...d } = await load(db);
+  await save(db, d, actor.id);
+  await writeAudit(db, { actorId: actor.id, action: "server.dev_mail", entityType: "app_config", entityId: KEY, after: { off: true } });
+}
+
+/** 보낼 때 쓰는 로그인 정보. 설정이 없으면 null */
+export async function devMailLogin(db: Db): Promise<{ login: SmtpLogin; from: string; to: string } | null> {
+  const m = (await load(db)).mail;
+  if (!m?.passEnc) return null;
+  return { login: { ...GMAIL, user: m.from, pass: decrypt(m.passEnc) }, from: m.from, to: m.to };
+}
+
+/** 마지막으로 보낸 결과(설정 › 서버에 보임) */
+export async function noteDevMail(db: Db, ok: boolean, err: string | null, now = new Date()) {
+  const d = await load(db);
+  if (!d.mail) return;
+  await save(db, { ...d, mail: { ...d.mail, lastAt: now.toISOString(), lastOk: ok, lastErr: ok ? null : (err ?? "").slice(0, 300) } }, null);
 }
 
 /** 열쇠 확인. 맞고 쓸 수 있으면 그 열쇠, 아니면 null */
