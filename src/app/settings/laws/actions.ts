@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { checkLaws, saveLawKey } from "@/modules/money/law-watch";
 import { ackLaw } from "@/modules/law/store";
-import { lawViewHref } from "@/modules/law/cite";
+import { lawKeyOf, lawViewHref } from "@/modules/law/cite";
+import { saveArtAreas } from "@/modules/law/areas";
+import { UserError } from "@/modules/platform/errors";
+import { LAW_REFS } from "@/modules/law/store";
 import { errorUrl, noticeUrl, requireOwner, userMessage } from "../../_lib/session";
 
 const PATH = "/settings/laws";
@@ -37,4 +40,20 @@ export async function ackLawVersionAction(form: FormData) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, "개정을 확인했습니다"));
+}
+
+/** 조문 업무 분야 고치기(대표) */
+export async function saveArtAreasAction(form: FormData) {
+  const user = await requireOwner();
+  const law = s(form, "law");
+  const jo = s(form, "jo");
+  const back = `${lawViewHref(law)}#jo-${jo}`;
+  try {
+    const ref = LAW_REFS.find((r) => lawKeyOf(r.law) === lawKeyOf(law) && r.jo === jo);
+    if (!ref) throw new UserError("앱 근거 조문이 아닙니다");
+    await saveArtAreas(await getDb(), user, ref, form.getAll("area").map(String));
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "분야를 고쳤습니다"));
 }

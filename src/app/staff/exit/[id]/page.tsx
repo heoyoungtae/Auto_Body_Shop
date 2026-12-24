@@ -10,7 +10,7 @@ import {
   type ExitKey,
 } from "@/modules/staff/exit";
 import { AssistForm } from "../../../_assist";
-import { TextField } from "../../../_input";
+import { InlineChecks, TextField } from "../../../_input";
 import { requireUser, userMessage } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
 import {
@@ -22,6 +22,9 @@ import {
   PageTitle,
 } from "../../../_ui";
 import { exitAction } from "../actions";
+import { HelpButton } from "../../../_help-drawer";
+import { AutoSubmit } from "../../../money/accounts/ledger/auto-submit";
+import { retireTaxLines } from "@/modules/staff/retire-tax";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 
@@ -42,7 +45,7 @@ export default async function ExitPage({
   } catch (e) {
     return <ErrorBox message={userMessage(e)} />;
   }
-  const { x, name, hiredOn, status, sev, names } = data;
+  const { x, name, hiredOn, status, sev, tax, names } = data;
   const exNames = (await loadPeopleBasis(await getDb())).exit;
   const open = x.status === "open";
   const roster = can(user, "staff.roster");
@@ -95,10 +98,37 @@ export default async function ExitPage({
     settle: sev ? (
       sev.eligible ? (
         sev.amount != null ? (
-          <>
-            퇴직금 어림 {won(sev.amount)} — {sev.basis} [확인 필요:
-            상여·연차수당 가산]
-          </>
+          <span className="grid gap-1">
+            <span className="flex flex-wrap items-center gap-1">
+              퇴직금 어림 {won(sev.amount)} — {sev.basis} [확인 필요:
+              상여·연차수당 가산]
+              <HelpButton topic={{ kind: "panel", id: "exit.severance" }} name="퇴직금 어림" />
+            </span>
+            {tax && (
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[var(--text)]">
+                <span className="tabular-nums">
+                  퇴직금 {won(tax.amount)} → 퇴직소득세 {won(tax.withheld)} → 지방소득세{" "}
+                  {won(tax.withheldLocal)} → <b>실지급액 {won(tax.net)}</b>
+                  {tax.irp && ` (IRP로 옮김, 이연퇴직소득세 ${won(tax.tax)})`}
+                </span>
+                <HelpButton
+                  topic={{ kind: "calc", id: `retire-${x.id}`, title: `${name} 퇴직소득세`, lines: retireTaxLines(tax), panel: "exit.retireTax" }}
+                  name="퇴직소득세 계산"
+                />
+                {roster && open && (
+                  <AssistForm id={`exit-irp-${id}`} action={exitAction} guard={false} className="inline-flex items-center gap-1">
+                    {hidden("irp")}
+                    <AutoSubmit>
+                      <InlineChecks help="exit.irp" name="irp" options={[{ value: "1", label: "IRP로 옮김" }]} defaultChecked={tax.irp ? ["1"] : []} />
+                    </AutoSubmit>
+                  </AssistForm>
+                )}
+                <Link href={`/staff/exit/${x.id}/receipt`} className="text-[var(--accent)]">
+                  원천징수영수증 인쇄
+                </Link>
+              </span>
+            )}
+          </span>
         ) : (
           sev.basis
         )

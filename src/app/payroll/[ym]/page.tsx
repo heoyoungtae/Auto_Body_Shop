@@ -7,6 +7,7 @@ import { BANKS, maskAccount } from "@/modules/purchase/rules";
 import { loadPolicy } from "@/modules/platform/policy";
 import { payLimits } from "@/modules/help/pay-items";
 import { getRun, withholdingSummary } from "@/modules/staff/payroll";
+import { retireIncomes } from "@/modules/staff/exit";
 import { ALLOWANCE_TF, allowanceTf, EXTRA_TF, RUN_STATUS, type AllowanceTf, type RunStatus } from "@/modules/staff/payroll-rules";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, DateField, SelectField, TextField } from "../../_input";
@@ -53,6 +54,8 @@ export default async function PayrollRunPage({
   const warn = slips.reduce((n, x) => n + x.d.warnings.length, 0);
   const employerSum = slips.reduce((n, x) => n + (x.d.employerTotal ?? 0), 0);
   const wh = withholdingSummary(slips.map((x) => x.d));
+  // 그 달 퇴직금을 준(줄) 사람: 원천징수이행상황신고서 퇴직소득 줄(연금계좌 A21·그 외 A22)
+  const retire = await retireIncomes(db, ym);
   const [yy, mm] = ym.split("-").map(Number);
   const whDue = mm === 12 ? `${yy + 1}-01-10` : `${yy}-${String(mm + 1).padStart(2, "0")}-10`;
   // 두루누리: 10명 미만 사업장, 월 보수 기준 미만(새 가입자만 해당, 자격은 공단이 판단)
@@ -347,6 +350,36 @@ export default async function PayrollRunPage({
           등 일부는 신고서 총지급액에서 빠지므로 세무 대리인과 한 번 맞춰 보세요
           [확인 필요].
         </p>
+        {retire.length > 0 && (
+          <div className="mt-3 border-t border-[var(--line)] pt-2 text-sm">
+            <p className="mb-1 text-xs text-[var(--muted)]">퇴직소득(퇴직금 어림으로 계산)</p>
+            <ul className="space-y-1">
+              {(["A21", "A22"] as const).map((code) => {
+                const rows = retire.filter((p) => (code === "A21") === p.t.irp);
+                if (!rows.length) return null;
+                const sum = (f: (p: (typeof rows)[number]) => number) => won(rows.reduce((n, p) => n + f(p), 0));
+                return (
+                  <li key={code} className="tabular-nums">
+                    <b>{code === "A21" ? "연금계좌(A21)" : "그 외(A22)"}</b> {rows.length}명 · 총지급액 {sum((p) => p.t.amount)} · 소득세 {sum((p) => p.t.withheld)} · 지방소득세 {sum((p) => p.t.withheldLocal)}
+                    <span className="text-xs text-[var(--muted)]">
+                      {" "}
+                      ·{" "}
+                      {rows.map((p, i) => (
+                        <span key={p.id}>
+                          {i > 0 && ", "}
+                          <Link href={`/staff/exit/${p.id}`} className="text-[var(--accent)]">
+                            {p.name}
+                          </Link>
+                          {p.done ? ` ${p.paidOn} 지급` : " 정산 전"}
+                        </span>
+                      ))}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         {durunuri.length > 0 && (
           <p className="mt-2 rounded-md bg-[var(--warn-soft,#fff7e6)] px-2 py-1 text-xs">
             두루누리 지원 대상일 수 있습니다: {durunuri.join(", ")}(월 보수{" "}

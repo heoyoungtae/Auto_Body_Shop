@@ -29,6 +29,7 @@ import { addDays, seoulDate } from "@/modules/platform/time";
 import type { SlipData } from "./payroll-rules";
 import { loadPeopleBasis } from "./people-basis-store";
 import { josa } from "@/modules/platform/josa";
+import { retirementTax } from "./retire-tax";
 
 export class ExitError extends UserError {}
 type Actor = { id: string; roles: Role[] };
@@ -147,7 +148,8 @@ export async function exitStatus(db: Db, userId: string) {
 }
 
 /**
- * 퇴직금 어림(퇴직급여법 제8조): 1년 이상·주 15시간 이상. 평균임금 = 직전 3개월 임금 ÷ 그 기간 일수, × 30일 × 근속일 ÷ 365.
+ * 퇴직금 어림: 1년 이상·주 15시간 이상. 평균임금 = 직전 3개월 임금 ÷ 그 기간 일수, × 30일 × 근속일 ÷ 365.
+ * 근거 조항은 화면 ? 도움말(help/panels.ts exit.severance)에 적어 법령 근거 목록에 잡히게 한다.
  * 상여·연차수당 가산은 빠짐 [확인 필요]. 지급된 임금명세서로 계산한다.
  */
 export async function severanceEstimate(
@@ -416,6 +418,10 @@ export async function getExit(db: Db, actor: Actor, id: string) {
   const sev = can(actor, "staff.roster")
     ? await severanceEstimate(db, x.userId, u?.hiredOn ?? null, x.leftOn)
     : null;
+  const tax =
+    sev?.eligible && sev.amount != null && u?.hiredOn
+      ? retirementTax({ amount: sev.amount, hiredOn: u.hiredOn, leftOn: x.leftOn, irp: !!x.retire?.irp })
+      : null;
   const ids = Object.values(x.items)
     .map((i) => i.by)
     .filter((v): v is string => !!v);
@@ -435,8 +441,57 @@ export async function getExit(db: Db, actor: Actor, id: string) {
     hiredOn: u?.hiredOn ?? null,
     status,
     sev,
+    tax,
     names,
   };
+}
+
+/** 퇴직금을 연금계좌(IRP)로 옮기는지(소득세법 제146조②: 옮기면 원천징수하지 않음) */
+export async function setExitIrp(db: Db, actor: Actor, id: string, irp: boolean, now = new Date()) {
+  if (!can(actor, "staff.roster")) throw new ExitError("퇴직금 정산은 회계 담당·대표가 합니다");
+  const x = await row(db, id);
+  if (x.status !== "open") throw new ExitError("닫은 점검표입니다");
+  await db.update(exitCheck).set({ retire: { ...x.retire, irp }, updatedAt: now }).where(eq(exitCheck.id, id));
+  await writeAudit(db, { actorId: actor.id, action: "exit.irp", entityType: "exit_check", entityId: x.docNo, after: { irp } });
+}
+
+/** 퇴직금을 준 달(정산 확인한 날, 아직이면 퇴직일의 달) */
+export function retirePaidOn(x: { leftOn: string; items: Record<string, ExitItem> }) {
+  const at = x.items.settle?.done ? x.items.settle.at : undefined;
+  return at ? seoulDate(new Date(at)) : x.leftOn;
+}
+
+/** 그 달 퇴직소득(급여 › 원천세 신고 자료 A21·A22). 금액은 퇴직금 어림 */
+export async function retireIncomes(db: Db, ym: string) {
+  const rows = await db
+    .select({ x: exitCheck, name: appUser.name, hiredOn: staffProfile.hiredOn })
+    .from(exitCheck)
+    .innerJoin(appUser, eq(appUser.id, exitCheck.userId))
+    .leftJoin(staffProfile, eq(staffProfile.userId, exitCheck.userId));
+  const out: { id: string; name: string; paidOn: string; done: boolean; t: ReturnType<typeof retirementTax> }[] = [];
+  for (const r of rows) {
+    const paidOn = retirePaidOn(r.x);
+    if (!paidOn.startsWith(ym) || !r.hiredOn) continue;
+    const sev = await severanceEstimate(db, r.x.userId, r.hiredOn, r.x.leftOn);
+    if (!sev?.eligible || sev.amount == null) continue;
+    out.push({ id: r.x.id, name: r.name, paidOn, done: !!r.x.items.settle?.done, t: retirementTax({ amount: sev.amount, hiredOn: r.hiredOn, leftOn: r.x.leftOn, irp: !!r.x.retire?.irp }) });
+  }
+  return out;
+}
+
+/** 퇴직금을 준(줄) 해들: 다음 해 3월 10일 퇴직소득 지급명세서 제출(소득세법 제164조) */
+export async function retireYears(db: Db) {
+  const rows = await db
+    .select({ leftOn: exitCheck.leftOn, items: exitCheck.items, hiredOn: staffProfile.hiredOn })
+    .from(exitCheck)
+    .leftJoin(staffProfile, eq(staffProfile.userId, exitCheck.userId));
+  const ys = new Set<number>();
+  for (const r of rows) {
+    // 1년 미만 근속은 퇴직금이 없다
+    if (!r.hiredOn || Date.parse(r.leftOn) - Date.parse(r.hiredOn) < 364 * 864e5) continue;
+    ys.add(Number(retirePaidOn(r).slice(0, 4)));
+  }
+  return [...ys];
 }
 
 export async function listExits(db: Db) {

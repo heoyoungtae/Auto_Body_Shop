@@ -12,6 +12,8 @@ import { PAGE_SIZE } from "@/modules/listq/core";
 import { VAT } from "@/modules/purchase/rules";
 import { MAX_QUOTE_BYTES } from "@/modules/purchase/quote-import";
 import { SETTLE_DAYS } from "@/modules/staff/exit";
+import { CONVERTED_DEDUCTION, LOCAL_RATE, SERVICE_DEDUCTION } from "@/modules/staff/retire-tax";
+import { BASIC_RATES } from "@/modules/staff/income-tax";
 import { KEEP_YEARS_AFTER_EXIT } from "@/modules/staff/files";
 import { WEEKLY_OVERTIME_MAX } from "@/modules/staff/leave-rules";
 import { MAX_VIDEO_BYTES } from "@/modules/staff/training-rules";
@@ -35,6 +37,36 @@ const LEGAL: Row[] = [
   { name: "퇴직 임금·퇴직금 지급 기한", value: `${SETTLE_DAYS}일 안`, basis: "근로기준법 제36조·퇴직급여법 제9조", law: "근로기준법", use: "퇴직 점검 정산 기한" },
   { name: "취업규칙 작성·신고 의무", value: `상시 ${RULES_DUTY_HEADCOUNT}명 이상`, basis: "근로기준법 제93조", law: "근로기준법", use: "취업규칙 메뉴 켜기 안내" },
   { name: "퇴직자 서류 보존", value: `퇴직 뒤 ${KEEP_YEARS_AFTER_EXIT}년`, basis: "근로기준법 제42조", law: "근로기준법", use: "직원 서류함 지우기 때" },
+];
+
+const man = (n: number) => (n >= 1e8 ? `${n / 1e8}억` : `${(n / 1e4).toLocaleString("ko-KR")}만`);
+const tiers = <T extends [number, number, number]>(t: T[], f: (cap: number, base: number, x: number, prev: number) => string) =>
+  t.map(([cap, base, x], i) => f(cap, base, x, i ? t[i - 1][0] : 0)).join(" · ");
+
+/** 퇴직소득세 공제표·세율(인사 › 퇴직 점검표·원천징수영수증·급여 원천세 자료가 이 값으로 계산) */
+const RETIRE: Row[] = [
+  {
+    name: "근속연수공제",
+    value: "근속연수 구간별",
+    basis: `소득세법 제48조 ① 1호 · ${tiers(SERVICE_DEDUCTION, (cap, base, per, prev) => `${cap === Infinity ? `${prev}년 초과` : `${cap}년 이하`} ${base ? `${man(base)}원 + ` : ""}${man(per)}원×(근속연수${prev ? `−${prev}` : ""})`)}`,
+    law: "소득세법",
+    use: "퇴직금이 공제보다 적으면 퇴직금만큼(제48조 ②)",
+  },
+  {
+    name: "환산급여공제",
+    value: "환산급여 구간별",
+    basis: `소득세법 제48조 ① 2호 · ${tiers(CONVERTED_DEDUCTION, (cap, base, r, prev) => `${cap === Infinity ? `${man(prev)}원 초과` : `${man(cap)}원 이하`} ${base ? `${man(base)}원 + 넘는 금액의 ` : ""}${r * 100}%`)}`,
+    law: "소득세법",
+    use: "환산급여 = (퇴직금 − 근속연수공제) × 12 ÷ 근속연수",
+  },
+  {
+    name: "퇴직소득 세율",
+    value: `기본세율 ${BASIC_RATES[0][1] * 100}~${BASIC_RATES[BASIC_RATES.length - 1][1] * 100}%`,
+    basis: `소득세법 제55조 ①·② · ${tiers(BASIC_RATES.map(([c, r]) => [c, 0, r] as [number, number, number]), (cap, _b, r, prev) => `${cap === Infinity ? `${man(prev)}원 초과` : `${man(cap)}원 이하`} ${Math.round(r * 100)}%`)}`,
+    law: "소득세법",
+    use: "과세표준 × 세율 ÷ 12 × 근속연수",
+  },
+  { name: "퇴직소득 지방소득세", value: `소득세의 ${LOCAL_RATE * 100}%`, basis: "지방세법 제103조의13", law: "지방세법", use: "원천징수영수증·실지급액" },
 ];
 
 const LIMITS: Row[] = [
@@ -80,6 +112,9 @@ export default async function FixedValuesPage() {
           <p className="mt-2 text-xs text-[var(--muted)]">
             최저임금·4대 보험 요율·연차처럼 해마다 바뀌는 법정 값은 <Link href="/settings/policies" className="underline">정책값</Link>에 &lsquo;법정&rsquo; 표시로 있습니다. 기록 보존 연수는 <Link href="/records/purge" className="underline">기록 보존·파기</Link>에서 봅니다.
           </p>
+        </Card>
+        <Card title="퇴직소득세 공제표·세율" help={{ kind: "panel", id: "set.fixedRetire" }}>
+          <Table rows={RETIRE} />
         </Card>
         <Card title="시스템 한도" help={{ kind: "panel", id: "set.fixedLimits" }}>
           <Table rows={LIMITS} />

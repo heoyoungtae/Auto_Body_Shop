@@ -19,7 +19,7 @@ export type TaxTablePolicy = {
 };
 
 /** 기본세율(소득세법 제55조) — 과세표준 상한, 세율 */
-const RATES: [number, number][] = [
+export const BASIC_RATES: [number, number][] = [
   [14_000_000, 0.06],
   [50_000_000, 0.15],
   [88_000_000, 0.24],
@@ -33,7 +33,7 @@ const RATES: [number, number][] = [
 export function basicTax(base: number) {
   let tax = 0;
   let prev = 0;
-  for (const [cap, r] of RATES) {
+  for (const [cap, r] of BASIC_RATES) {
     if (base > prev) tax += (Math.min(base, cap) - prev) * r;
     prev = cap;
   }

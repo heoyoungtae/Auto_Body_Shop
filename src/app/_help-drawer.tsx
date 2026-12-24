@@ -25,7 +25,9 @@ export type HelpTopic =
   | { kind: "delegation"; id: DelegationTask; title: string }
   | { kind: "term"; id: string }
   /** 임금명세서 줄: 과세/비과세·한도·근거. limit 은 정책값을 채운 한도 글 */
-  | { kind: "pay"; id: PayItemKey; limit?: string };
+  | { kind: "pay"; id: PayItemKey; limit?: string }
+  /** 이 사람·이 건의 계산 과정(숫자 줄) + 그 계산의 패널 도움말(방법·근거 조항) */
+  | { kind: "calc"; id: string; title: string; lines: { label: string; value: string }[]; panel: PanelHelpKey };
 
 type Ctx = { show: (t: HelpTopic) => void; current: HelpTopic | null };
 const HelpCtx = createContext<Ctx>({ show: () => {}, current: null });
@@ -340,6 +342,24 @@ function Body({ topic, onTerm }: { topic: HelpTopic; onTerm: (id: string) => voi
           <h2 className="mb-2 text-base font-bold">{topic.title}</h2>
           <Para text={DELEGATION_HELP[topic.id]} />
           <Terms ids={["전결", "결재선"]} onTerm={onTerm} />
+        </>
+      );
+    case "calc":
+      return (
+        <>
+          <p className="text-xs text-[var(--muted)]">계산 과정</p>
+          <h2 className="mb-2 text-base font-bold">{topic.title}</h2>
+          <dl className="divide-y divide-[var(--line)] text-sm">
+            {topic.lines.map((l) => (
+              <div key={l.label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1">
+                <dt>{l.label}</dt>
+                <dd className="text-right tabular-nums">{l.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-4 border-t border-[var(--line)] pt-2">
+            <Body topic={{ kind: "panel", id: topic.panel }} onTerm={onTerm} />
+          </div>
         </>
       );
     case "pay": {

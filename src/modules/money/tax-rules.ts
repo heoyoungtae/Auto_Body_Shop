@@ -154,7 +154,7 @@ export function shiftDue(date: string, isHoliday: (iso: string) => boolean) {
  */
 export function taxDeadlines(
   year: number,
-  o: { form: BizForm; fiscalStartMonth: number; withholding: boolean; halfYear: boolean; diligent: boolean; /** 개인의 부가세 과세 유형(사업자등록증). 없으면 일반과세자 */ vat?: "general" | "simple" | "exempt" },
+  o: { form: BizForm; fiscalStartMonth: number; withholding: boolean; halfYear: boolean; diligent: boolean; /** 퇴직금을 준 해들(그다음 해 3월 10일 퇴직소득 지급명세서) */ retireYears?: number[]; /** 개인의 부가세 과세 유형(사업자등록증). 없으면 일반과세자 */ vat?: "general" | "simple" | "exempt" },
 ): TaxDeadline[] {
   const out: TaxDeadline[] = [];
   if (o.withholding) {
@@ -168,6 +168,8 @@ export function taxDeadlines(
       });
     out.push({ key: `wh-annual-${year}`, due: iso(year, 3, 10), what: "근로소득 지급명세서 제출(연말정산)", detail: "지난해 직원별 연간 급여·소득세. 세무사에게 맡기면 자료만 넘깁니다" });
   }
+  if (o.retireYears?.includes(year - 1))
+    out.push({ key: `retire-annual-${year}`, due: iso(year, 3, 10), what: "퇴직소득 지급명세서 제출", detail: "지난해 퇴직금을 준 사람의 퇴직소득·원천징수 세액을 홈택스로 냅니다(소득세법 제164조). 퇴직 점검표의 원천징수영수증 숫자를 씁니다" });
   if (o.form === "individual") {
     if (o.vat === "simple") {
       out.push({ key: `vat-${year}-01`, due: iso(year, 1, 25), what: "부가가치세 신고(간이과세자, 지난해 1~12월)", detail: "간이과세자는 1년에 한 번 신고합니다. 매출·매입 세금계산서·카드·현금영수증 자료" });

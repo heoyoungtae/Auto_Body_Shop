@@ -9,6 +9,9 @@ import {
   exitTodos,
   getExit,
   lockExitAccount,
+  retireIncomes,
+  retireYears,
+  setExitIrp,
   severanceEstimate,
   startExit,
 } from "@/modules/staff/exit";
@@ -136,5 +139,18 @@ describe("퇴직 처리", () => {
         (e) => e.message,
       ),
     ).toMatch(/찾을 수 없/);
+  });
+
+  it("IRP 표시·그 달 퇴직소득·퇴직한 해", async () => {
+    await db.insert(staffProfile).values({ userId: ids.tech1, hiredOn: "2024-03-02" });
+    const id = await startExit(db, acct(), { userId: ids.tech1, leftOn: "2026-12-31", reason: "resign", noticeOn: "" }, now);
+    await expect(setExitIrp(db, pm(), id, true)).rejects.toThrow(/회계/);
+    await setExitIrp(db, acct(), id, true);
+    const g = await getExit(db, acct(), id);
+    expect(g.x.retire.irp).toBe(true);
+    // 임금명세서가 없어 퇴직금 어림이 없으면 퇴직소득 줄도 없다
+    expect(g.tax).toBeNull();
+    expect(await retireIncomes(db, "2026-12")).toEqual([]);
+    expect(await retireYears(db)).toEqual([2026]);
   });
 });

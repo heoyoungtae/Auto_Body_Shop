@@ -7,10 +7,13 @@ import { decodeEnt, LAW_REFS, lawDetail, lawFormHref, matchByl, type Byl, type O
 import { lawLink } from "@/modules/platform/policy-meta";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../../_assist";
+import { InlineChecks } from "../../../_input";
 import { requireUser } from "../../../_lib/session";
 import { SubmitButton } from "../../../_submit";
 import { Badge, Card, Empty, ErrorBox, fmtTime, Notice, PageTitle, Panels } from "../../../_ui";
-import { ackLawVersionAction } from "../actions";
+import { ackLawVersionAction, saveArtAreasAction } from "../actions";
+import { ArtFind } from "./art-find";
+import { artAreas, LAW_AREAS, loadLawAreaEdits } from "@/modules/law/areas";
 import { LawBody } from "./law-body";
 
 const joNum = (j: string) => j.split("의").map(Number);
@@ -39,10 +42,12 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
       const k = `${c.kind}-${c.no}-${c.branch}`;
       if (!forms.has(k)) forms.set(k, { ...c, b: byl ? matchByl(byl, c.kind, c.no, c.branch) : null });
     }
+  const areaMap = artAreas(refs, await loadLawAreaEdits(db));
+  const areasOf = (jo: string) => Object.entries(areaMap).find(([l]) => lawKeyOf(l) === lawKeyOf(law))?.[1][jo] ?? [];
   const joLabel = (jo: string) => `제${jo.replace("의", "조의")}${jo.includes("의") ? "" : "조"}`;
   return (
     <>
-      <PageTitle help="settings.lawView" crumbs={[{ label: "법령 근거", href: "/settings/laws" }]} sub={cur ? `${cur.promulgated} 공포 · ${cur.effective} 시행${cur.kind ? ` · ${cur.kind}` : ""}` : "아직 받은 조문이 없습니다"}>
+      <PageTitle help="settings.lawView" crumbs={[{ label: "법령 근거", href: "/settings/laws" }]} sub={cur ? `${cur.promulgated} 공포 · ${cur.effective} 시행${cur.kind ? ` · ${cur.kind}` : ""}` : "아직 받은 조문이 없습니다"} actions={arts.length > 0 ? <ArtFind /> : undefined}>
         {law || "법령"}
       </PageTitle>
       {q.notice && <Notice>{q.notice}</Notice>}
@@ -66,6 +71,9 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
           )}
         </div>
       )}
+      <p data-art-none hidden className="mb-2 text-sm text-[var(--muted)]">
+        맞는 조문·서식이 없습니다.
+      </p>
       <Panels>
         <Card wide title={`앱 근거 조문 ${refs.length}개`} help={{ kind: "panel", id: "set.lawArticles" }}>
           {refs.length === 0 ? (
@@ -76,11 +84,25 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
                 const a = arts.find((x) => x.jo === r.jo);
                 const before = changed.has(r.jo) ? prevArts.find((x) => x.jo === r.jo) : undefined;
                 return (
-                  <li key={r.jo} id={`jo-${r.jo}`} className="scroll-mt-20 rounded-md border border-[var(--line)] p-2">
-                    <p className="font-medium">
-                      {joLabel(r.jo)}
-                      {a?.title ? `(${a.title})` : ""} {changed.has(r.jo) && <Badge tone="warn">개정</Badge>}
-                    </p>
+                  <li key={r.jo} id={`jo-${r.jo}`} data-art className="scroll-mt-20 rounded-md border border-[var(--line)] p-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="font-medium">
+                        {joLabel(r.jo)}
+                        {a?.title ? `(${a.title})` : ""} {changed.has(r.jo) && <Badge tone="warn">개정</Badge>}
+                      </p>
+                      <span className="text-xs text-[var(--muted)]">{areasOf(r.jo).map((k) => LAW_AREAS[k]).join(" · ") || "분야 없음"}</span>
+                      {owner && (
+                        <details className="text-xs">
+                          <summary className="cursor-pointer text-[var(--accent)]">분야 고치기</summary>
+                          <AssistForm id={`law-area-${r.jo}`} action={saveArtAreasAction} guard={false} className="mt-1 flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="law" value={law} />
+                            <input type="hidden" name="jo" value={r.jo} />
+                            <InlineChecks help="law.areas" name="area" options={Object.entries(LAW_AREAS).map(([value, label]) => ({ value, label }))} defaultChecked={areasOf(r.jo)} />
+                            <SubmitButton variant="secondary">저장</SubmitButton>
+                          </AssistForm>
+                        </details>
+                      )}
+                    </div>
                     {a ? <LawBody law={law} jo={r.jo} body={a.body} byl={byl} className="mt-1 text-sm" /> : <p className="mt-1 text-xs text-[var(--muted)]">조문을 아직 받지 못했습니다(다음 확인 때 받음).</p>}
                     {before && (
                       <details className="mt-1 text-xs">
@@ -108,7 +130,7 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
           <Card wide title={`본문에서 이어진 조문 ${linked.length}개`} help={{ kind: "panel", id: "set.lawLinked" }}>
             <ul className="space-y-2">
               {linked.map((a) => (
-                <li key={a.jo} id={`jo-${a.jo}`} className="scroll-mt-20 rounded-md border border-[var(--line)] p-2">
+                <li key={a.jo} id={`jo-${a.jo}`} data-art className="scroll-mt-20 rounded-md border border-[var(--line)] p-2">
                   <p className="font-medium">
                     {joLabel(a.jo)}
                     {a.title ? `(${a.title})` : ""}
@@ -126,7 +148,7 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
             ) : (
               <ul className="divide-y divide-[var(--line)] text-sm">
                 {[...forms.values()].map((f) => (
-                  <li key={`${f.kind}-${f.no}-${f.branch}`} className="py-1">
+                  <li key={`${f.kind}-${f.no}-${f.branch}`} data-art className="py-1">
                     <span className="font-medium">
                       {f.kind} {f.no}
                       {f.branch ? `의${f.branch}` : ""}
