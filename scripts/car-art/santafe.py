@@ -150,7 +150,9 @@ def load(view):
         edge2[dy:, dx:] |= diff
         edge2[:band2.shape[0] - dy, :band2.shape[1] - dx] |= diff
     edge2 &= fill
-    rim = car & ~ndi.binary_erosion(car, iterations=1)
+    # 차 둘레는 혹 없이(원본 3px 가우스로 모양을 고른 뒤 테두리)
+    carS = ndi.gaussian_filter(car.astype(np.float32), 3) > 0.5
+    rim = carS & ~ndi.binary_erosion(carS, iterations=1)
     up = lambda m: cv2.resize(m.astype(np.uint8), (m.shape[1] * K, m.shape[0] * K), interpolation=cv2.INTER_NEAREST).astype(bool)
     near = up(ndi.binary_dilation(line | car, iterations=2) & ndi.binary_dilation(car, iterations=3))
     # 원본은 작은 그림을 늘린 JPEG 라 네모 무늬가 능선으로 잡힌다: 먼저 흐리고, 문턱을 높이고, 짧은 조각은 버린다
@@ -189,9 +191,14 @@ def silhouette(im, thr):
     return filled[4:-4, 4:-4]
 
 
+ALPHA, OPTT = 1.0, 0.6
+
+
 def trace_hi(hi, out, k):
     """smooth_lines.clean 이 K배로 다시 그린 선(uint8) → potrace"""
     w, h = hi.shape[1] // k, hi.shape[0] // k
+    global ALPHA, OPTT
+    ALPHA, OPTT = 1.2, 1.0  # 매끈한 선은 potrace 도 곡선을 더 넓게(그랜저와 같은 값)
     trace_svg(Image.fromarray(hi), out, 128, 1)
 
 
@@ -201,7 +208,7 @@ def trace_svg(im, out, thr, k):
     bw = big.point(lambda v: 0 if v < thr else 255).convert('1')
     pbm = out + '.pbm'
     bw.save(pbm)
-    subprocess.run(['potrace', '-s', '-o', out + '.svg', '--turdsize', str(2 * k), '--alphamax', '1.0', '--opttolerance', '0.6', '-u', '1', pbm], check=True)
+    subprocess.run(['potrace', '-s', '-o', out + '.svg', '--turdsize', str(2 * k), '--alphamax', str(ALPHA), '--opttolerance', str(OPTT), '-u', '1', pbm], check=True)
     os.remove(pbm)
     s = open(out + '.svg').read()
     s = re.sub(r'<\?xml.*?\?>\s*', '', s)
@@ -275,7 +282,9 @@ for v, im in ims.items():
         for cx, cy, r in json.load(open(os.path.join(BP, f'{NAME}-zones.json')))['side']['wheels']:
             c = (int(round((cx - x) / sc * K * 16)), int(round((cy - y) / sc * K * 16)))
             R = r / sc * K
-            cv2.circle(hi, c, int(R * 0.93 * 16), 255, -1, cv2.LINE_AA, shift=4)
+            cv2.circle(hi, c, int(R * 1.08 * 16), 255, -1, cv2.LINE_AA, shift=4)
+            # 바퀴 아래쪽은 차 둘레 선이 타이어와 겹쳐 두 줄이 된다: 가운데 아래 반원(1.2R)을 지우고 타이어 원만
+            cv2.ellipse(hi, c, (int(R * 1.2 * 16), int(R * 1.2 * 16)), 0, 0, 180, 255, -1, cv2.LINE_AA, shift=4)
             for f in (1.0, 0.66, 0.12):
                 cv2.circle(hi, c, int(R * f * 16), 0, lw, cv2.LINE_AA, shift=4)
     trace_hi(hi, f'{OUT}/{NAME}-{v}', K)
