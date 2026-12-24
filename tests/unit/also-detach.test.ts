@@ -182,12 +182,14 @@ describe("업체 단가표 탈부착 금액 기준(대표 2026-12-21)", () => {
   const dom = { customerId: "c", name: "테크베이", onDate: "2026-12-21", origin: "dom" as const, values, spotPct: 50 };
   const impP = { ...dom, origin: "imp" as const, values: imp };
   const det = (ds: ReturnType<typeof dm>[], p: PartnerRates) => buildLines(ds, t, "solid", "general", null, p).filter((l) => /^(RI|RR|SET)-/.test(l.laborCode ?? "")).map((l) => `${l.damageId}:${l.laborCode}:${l.laborWon}`);
-  it("뒷범퍼 도장: 뒷범퍼 탈부착 국산·수입 모두 5만, 리어램프는 포함(0원)", () => {
-    expect(det([dm("1", "r_bumper")], dom)).toEqual(["1:RI-taillamp:rear:0", "1:RI-bumper:rear:50000"]);
-    expect(det([dm("1", "r_bumper")], impP)).toEqual(["1:RI-taillamp:rear:0", "1:RI-bumper:rear:50000"]);
+  it("뒷범퍼 도장: 뒷범퍼 탈부착 국산·수입 모두 5만, 리어램프는 포함 → 세트 한 줄 '뒷범퍼/리어램프(양쪽) 탈부착'(대표 2026-12-24)", () => {
+    expect(det([dm("1", "r_bumper")], dom)).toEqual(["1:RI-bumper:rear:50000"]);
+    expect(det([dm("1", "r_bumper")], impP)).toEqual(["1:RI-bumper:rear:50000"]);
+    const ls = buildLines([dm("1", "r_bumper")], t, "solid", "general", null, dom);
+    expect(ls.find((l) => l.laborCode === "RI-bumper:rear")!.name).toBe("뒷범퍼/리어램프(양쪽) 탈부착");
   });
-  it("뒤펜더와 뒷범퍼가 따로 번호여도 리어램프는 포함", () => {
-    expect(det([dm("1", "l_quarter"), dm("2", "r_bumper")], dom)).toEqual(["1:RI-taillamp:rear:0", "2:RI-bumper:rear:50000"]);
+  it("뒤펜더와 뒷범퍼가 따로 번호여도 리어램프는 뒷범퍼 세트 줄로(55가7729)", () => {
+    expect(det([dm("1", "l_quarter"), dm("2", "r_bumper")], dom)).toEqual(["2:RI-bumper:rear:50000"]);
   });
   it("앞범퍼는 그대로 국산 3만·수입 5만", () => {
     expect(det([dm("1", "f_bumper", "paint", { withDetach: true })], dom)).toEqual(["1:RI-bumper:30000"]);
