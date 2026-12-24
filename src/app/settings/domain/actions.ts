@@ -1,6 +1,7 @@
 "use server";
 // 설정 › 도메인(대표 2026-11-21)
 import { redirect } from "next/navigation";
+import { connBack } from "../connections/back";
 import { getDb } from "@/db/runtime";
 import { ACCOUNT_KINDS, revealPassword, saveAccount, setManualExpiry, submitCfToken, type AccountKind } from "@/modules/platform/domain";
 import { noteLoginFail } from "@/modules/platform/security";
@@ -40,9 +41,9 @@ export async function submitTokenAction(form: FormData) {
   try {
     await submitCfToken(await getDb(), user, String(form.get("token") ?? ""));
   } catch (e) {
-    redirect(errorUrl(P, userMessage(e)));
+    redirect(errorUrl(connBack(form, P), userMessage(e)));
   }
-  redirect(noticeUrl(P, "새 토큰을 넣었습니다. 서버가 1분 안에 확인해 저장하고 결과를 알려 드립니다"));
+  redirect(noticeUrl(connBack(form, P), "새 토큰을 넣었습니다. 서버가 1분 안에 확인해 저장하고 결과를 알려 드립니다"));
 }
 
 /** 금고 열기: 앱 비밀번호를 다시 넣으면 비밀번호를 돌려준다(화면이 30초 뒤 가림) */

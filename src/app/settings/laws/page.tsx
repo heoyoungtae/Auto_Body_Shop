@@ -4,14 +4,13 @@ import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { baseLawOf, LAW_ALIAS, lawKeyOf, lawViewHref } from "@/modules/law/cite";
 import { innerTargets, LAW_REFS, lawSummaries, refLaws } from "@/modules/law/store";
-import { LAW_API_GUIDE, lawWatchStatus, WATCHED_LAWS, legalLawNames } from "@/modules/money/law-watch";
+import { lawWatchStatus, WATCHED_LAWS, legalLawNames } from "@/modules/money/law-watch";
 import { serverOpsView } from "@/modules/platform/server-ops";
 import { AssistForm } from "../../_assist";
-import { TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, Card, ErrorBox, fmtTime, Notice, PageTitle, Panels } from "../../_ui";
-import { checkLawsAction, saveLawKeyAction } from "./actions";
+import { checkLawsAction } from "./actions";
 import { LawFind } from "./law-find";
 import { artAreas, lawAreaOf, loadLawAreaEdits } from "@/modules/law/areas";
 
@@ -50,8 +49,8 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
       {q.notice && <Notice>{q.notice}</Notice>}
       <ErrorBox message={q.error} />
       <Panels>
-        {/* 화면 정리정돈(대표 2026-12-23): 설명·신청 순서는 패널 제목 ?로, 상태·등록 값·입력은 한 줄씩 폭 끝까지 */}
-        <Card wide title="법제처 Open API 연결" help={{ kind: "panel", id: "set.lawApi" }}>
+        {/* 키 넣기는 설정 › 외부 연결로 모음(대표 2026-12-24 "여기선 상태와 지금확인 버튼 정도만") */}
+        <Card wide title="법제처 연결" help={{ kind: "panel", id: "set.lawApi" }}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {st.hasKey ? <Badge tone="ok">연결됨</Badge> : <Badge tone="danger">OC 값 없음</Badge>}
             <span>{st.hasKey ? "매일 새벽 4시 30분에 확인합니다." : "OC 값이 없어 법령을 확인하지 못합니다."}</span>
@@ -60,45 +59,23 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                 마지막 확인 {fmtTime(new Date(st.lastAt))}: {st.lastMessage}
               </span>
             )}
+            {owner && st.hasKey && (
+              <AssistForm id="law-check" action={checkLawsAction} guard={false}>
+                <SubmitButton variant="secondary">지금 확인</SubmitButton>
+              </AssistForm>
+            )}
+            <Link href="/settings/connections?tab=public" className="text-xs text-[var(--accent)]">
+              OC 값은 설정 › 외부 연결 →
+            </Link>
           </div>
-          <p className="mt-1 text-sm">
-            <span className="text-[var(--muted)]">신청 때 등록 ·</span> 도메인 <b>app.jmotors.co.kr</b> · 서버 IP <b>{ip || "(설정 › 서버 › 서버 정보의 공인 IP)"}</b>
-            {" · "}
-            <a href={LAW_API_GUIDE} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
-              open.law.go.kr
-            </a>
-          </p>
           {st.hasKey && st.lastStatus === "failed" && (st.lastMessage ?? "").includes("법제처 거절") && (
-            <p className="mt-1 text-xs text-[var(--danger)]">서버 IP가 바뀌었으면 open.law.go.kr 마이페이지에서 위 서버 IP로 고칩니다.</p>
+            <p className="mt-1 text-xs text-[var(--danger)]">서버 IP가 바뀌었으면 open.law.go.kr 마이페이지에서 서버 IP{ip ? ` ${ip}` : ""}로 고칩니다.</p>
           )}
           {(st.notFound.length > 0 || st.syncFail.length > 0) && (
             <div className="mt-1 text-xs text-[var(--warn)]">
               {st.notFound.length > 0 && <p>법제처에서 못 찾은 이름: {st.notFound.join(", ")}</p>}
               {st.syncFail.length > 0 && <p>조문을 못 받은 법령: {st.syncFail.join(", ")}</p>}
             </div>
-          )}
-          {owner ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <AssistForm id="law-key" action={saveLawKeyAction} className="flex flex-wrap items-center gap-2">
-                <div className="w-80 max-w-full">
-                  <TextField help="tax.lawKey" label="OC 값" noHelp name="lawKey" type="password" autoComplete="off" required={!st.hasKey} />
-                </div>
-                <SubmitButton variant="secondary">{st.hasKey ? "바꾸기" : "저장"}</SubmitButton>
-              </AssistForm>
-              {st.hasKey && (
-                <>
-                  <AssistForm id="law-check" action={checkLawsAction} guard={false}>
-                    <SubmitButton variant="secondary">지금 확인</SubmitButton>
-                  </AssistForm>
-                  <AssistForm id="law-clear" action={saveLawKeyAction} guard={false}>
-                    <input type="hidden" name="intent" value="clear" />
-                    <SubmitButton variant="danger">OC 값 지우기</SubmitButton>
-                  </AssistForm>
-                </>
-              )}
-            </div>
-          ) : (
-            <p className="mt-1 text-xs text-[var(--muted)]">OC 값은 대표가 넣습니다.</p>
           )}
         </Card>
         {open.length > 0 && (
@@ -118,7 +95,10 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
             </ul>
           </Card>
         )}
-        <Card wide title={`법령 ${rows.length}개 · 근거 ${LAW_REFS.length}개 조 · 앱 글 ${places}곳`} help={{ kind: "panel", id: "set.lawList" }} afterHelp={<LawFind areaArts={areaArts} />}>
+        <Card wide title={`법령 ${rows.length}개`} help={{ kind: "panel", id: "set.lawList" }} afterHelp={<LawFind areaArts={areaArts} />}>
+          <p className="mb-1 text-xs text-[var(--muted)]">
+            앱이 근거로 쓰는 조 {LAW_REFS.length}개 · 그 조를 쓰는 앱 글 {places}곳
+          </p>
           <p data-law-none hidden className="mb-2 text-sm text-[var(--muted)]">
             맞는 법령·조문이 없습니다.
           </p>

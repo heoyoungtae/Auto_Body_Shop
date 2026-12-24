@@ -1,4 +1,5 @@
 // 설정 › 테크베이 › 관제시스템(대표 2026-12-04): 도색/판금 관제 로그인 정보(대표만, 암호화)와 입고 차량 현황표에 싣는 기준.
+import Link from "@/app/_link";
 import type { rscInfo } from "@/modules/partner/rsc-service";
 import { seoulDateTime } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
@@ -15,7 +16,8 @@ const ONOFF = [
   { value: "0", label: "끔" },
 ];
 
-export function RscCard({ info, canEdit }: { info: Info; canEdit: boolean }) {
+/** back: 설정 › 외부 연결 탭에서 쓸 때 저장 뒤 돌아갈 곳 */
+export function RscCard({ info, canEdit, back, test }: { info: Info; canEdit: boolean; back?: string; /** 고치지 않는 화면에서도 연결 시험 단추(대표) */ test?: boolean }) {
   const saved = !!info.username && info.hasPassword;
   const err =
     info.lastError &&
@@ -60,6 +62,7 @@ export function RscCard({ info, canEdit }: { info: Info; canEdit: boolean }) {
               className="space-y-2"
             >
               <input type="hidden" name="intent" value="save" />
+              {back && <input type="hidden" name="back" value={back} />}
               <TextField
                 help="rsc.username"
                 name="username"
@@ -98,10 +101,12 @@ export function RscCard({ info, canEdit }: { info: Info; canEdit: boolean }) {
               <div className="flex flex-wrap gap-2">
                 <form action={rscAction}>
                   <input type="hidden" name="intent" value="test" />
+                  {back && <input type="hidden" name="back" value={back} />}
                   <SubmitButton variant="secondary">연결 시험</SubmitButton>
                 </form>
                 <form action={rscAction}>
                   <input type="hidden" name="intent" value="clear" />
+                  {back && <input type="hidden" name="back" value={back} />}
                   <SubmitButton variant="secondary">
                     로그인 정보 지우기
                   </SubmitButton>
@@ -110,9 +115,17 @@ export function RscCard({ info, canEdit }: { info: Info; canEdit: boolean }) {
             )}
           </>
         ) : (
-          <p className="text-xs text-[var(--muted)]">
-            관제 아이디·비밀번호는 대표가 넣습니다.
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {saved && test && (
+              <form action={rscAction}>
+                <input type="hidden" name="intent" value="test" />
+                <SubmitButton variant="secondary">연결 시험</SubmitButton>
+              </form>
+            )}
+            <Link href="/settings/connections?tab=partner" className="text-[var(--accent)]">
+              관제 아이디·비밀번호는 설정 › 외부 연결 →
+            </Link>
+          </div>
         )}
       </div>
     </Card>

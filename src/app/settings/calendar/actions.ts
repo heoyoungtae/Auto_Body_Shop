@@ -6,6 +6,7 @@ import { addShopDay, removeShopDay, saveCalendarRules } from "@/modules/platform
 import { saveHolidayKey, syncHolidays } from "@/modules/platform/holidays";
 import { errorUrl, noticeUrl, requireOwner, userMessage } from "../../_lib/session";
 import { josa } from "@/modules/platform/josa";
+import { connBack } from "../connections/back";
 
 const PATH = "/settings/calendar";
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -43,12 +44,13 @@ export async function removeShopDayAction(form: FormData) {
 export async function saveHolidayKeyAction(form: FormData) {
   const user = await requireOwner();
   const clear = s(form, "intent") === "clear";
+  const back = connBack(form, PATH);
   try {
     await saveHolidayKey(await getDb(), user.id, clear ? "" : s(form, "apiKey"));
   } catch (e) {
-    redirect(errorUrl(PATH, userMessage(e)));
+    redirect(errorUrl(back, userMessage(e)));
   }
-  redirect(noticeUrl(PATH, clear ? "인증키를 지웠습니다. 자동 가져오기가 멈춥니다" : "인증키를 저장했습니다. '지금 가져오기'로 바로 확인해 보세요"));
+  redirect(noticeUrl(back, clear ? "인증키를 지웠습니다. 공휴일·사업자 상태·날씨 자동 확인이 멈춥니다" : "인증키를 저장했습니다. '지금 가져오기'로 바로 확인해 보세요"));
 }
 
 export async function syncHolidaysAction() {

@@ -93,7 +93,7 @@ export default async function TechbaySettingsPage({ searchParams }: { searchPara
         {tab === "watch" && portal && <MissedCard missed={await techbayMissedInfo(db)} back={back} />}
         {tab === "words" && <WordsCard words={await loadWords(db)} canEdit={can(user, "diag.confirm")} back={back} />}
         {tab === "words" && (await rulesCard(db, user, q))}
-        {tab === "rsc" && <RscCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
+        {tab === "rsc" && <RscCard info={await rscInfo(db)} canEdit={false} test={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscSheetCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscFollowCard info={await rscFollowInfo(db)} canEdit={can(user, "settings.edit")} />}
         {tab === "rsc" && <RscFillCard info={await rscInfo(db)} canEdit={can(user, "settings.edit")} />}
