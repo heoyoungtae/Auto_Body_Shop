@@ -1,15 +1,16 @@
 -- 견적 자동 규칙·단가 고침(대표 2026-12-24, 12월 예비견적↔최종견적 대조 뒤 '1~6 진행').
--- 1) 테크베이 단가표: 사이드미러 도장 국산 5만(2026-12-24 입고부터, 소급 없음, 수입은 그대로). 그날 값이 이미 있으면 건드리지 않는다
+-- 1) 테크베이 단가표: 사이드미러 도장 국산 5만·수입 6만(대표 2026-12-24, 2026-12-24 입고부터, 소급 없음). 그날 값이 이미 있으면 건드리지 않는다
 INSERT INTO "partner_rate" ("customer_id", "code", "origin", "value_won", "effective_from", "reason")
-SELECT t."customer_id", 'PNT-mirror', 'dom', 50000, '2026-12-24', '사이드미러 도장 5만(대표 2026-12-24, 앱이 채움)'
+SELECT t."customer_id", 'PNT-mirror', o.origin, o.won, '2026-12-24', '사이드미러 도장 국산 5만·수입 6만(대표 2026-12-24, 앱이 채움)'
 FROM (
   SELECT DISTINCT pr."customer_id"
   FROM "partner_rate" pr
   JOIN "customer" c ON c."id" = pr."customer_id"
   WHERE pr."reason" LIKE '테크베이가 준 단가%' OR c."name" LIKE '%테크베이%'
 ) t
+CROSS JOIN (VALUES ('dom', 50000), ('imp', 60000)) AS o(origin, won)
 WHERE NOT EXISTS (
-  SELECT 1 FROM "partner_rate" x WHERE x."customer_id" = t."customer_id" AND x."code" = 'PNT-mirror' AND x."origin" = 'dom' AND x."effective_from" >= '2026-12-24'
+  SELECT 1 FROM "partner_rate" x WHERE x."customer_id" = t."customer_id" AND x."code" = 'PNT-mirror' AND x."origin" = o.origin AND x."effective_from" >= '2026-12-24'
 );
 --> statement-breakpoint
 -- 2) 탈부착 세트 '사이드미러/트림' 5만(국산·수입 같은 값, 0133과 같은 방식: 그 코드가 없을 때만, 단가표 첫 날부터)

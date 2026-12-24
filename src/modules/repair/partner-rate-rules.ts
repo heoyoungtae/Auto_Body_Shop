@@ -150,8 +150,8 @@ export function techbaySeed(): Record<string, RatePair> {
   // 내캐치(차 안 문 손잡이): 트림과 묶어 탈부착 5만, 도장 5만, 국산·수입 같음(대표 2026-12-24)
   set("SET-innercatch-trim", 50_000, 50_000);
   set("PNT-innercatch", 50_000, 50_000);
-  // 사이드미러: 도장 국산 5만(수입은 그대로), 떼려면 도어 트림까지 떼어 사이드미러/트림 세트 5만(대표 2026-12-24)
-  set("PNT-mirror", 50_000, 120_000);
+  // 사이드미러: 도장 국산 5만·수입 6만, 떼려면 도어 트림까지 떼어 사이드미러/트림 세트 5만(대표 2026-12-24)
+  set("PNT-mirror", 50_000, 60_000);
   set("SET-mirror-trim", 50_000, 50_000);
   // 판금: 부위·손상별로 대표가 정한다(3만~15만). 처음 값은 최저 3만
   for (const g of ["bumper", "hood", "roof", "trunk", "door", "fender", "quarter", "mirror", "wheel", "sill", "pillar"]) for (const k of Object.keys(SHEET_KINDS) as SheetKind[]) set(sheetCode(`SHT-${g}`, k), 30_000, 30_000);
