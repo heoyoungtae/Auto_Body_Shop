@@ -140,7 +140,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                     <td className="py-1 pr-2 tabular-nums">{r.promulgated || "-"}</td>
                     <td className="py-1 pr-2 tabular-nums">{r.effective || "-"}</td>
                     <td className="py-1">
-                      {r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
+                      {r.repealed ? <Badge tone="danger">폐지됨</Badge> : r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
                     </td>
                   </tr>
                 ))}
@@ -159,7 +159,7 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                     </Link>{" "}
                     <span className="text-xs text-[var(--muted)]">{inner.get(r.law)?.size ?? 0}개 조</span>
                   </span>
-                  {r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
+                  {r.repealed ? <Badge tone="danger">폐지됨</Badge> : r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
                 </li>
               ))}
             </ul>

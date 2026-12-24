@@ -291,7 +291,8 @@ export async function checkLaws(
         later++;
         continue;
       }
-      if (fresh.saved && !fresh.first) {
+      // 본문에서 이어 받기만 하는 법령(앱 근거·세법·보험 아님)은 판만 바꾸고 알리지 않는다
+      if (fresh.saved && !fresh.first && (josFor(name).length || watched.has(name))) {
         newVersions.push(name);
         await notifyLawVersion(db, name, st, { changed: fresh.changed, hasOldNew: fresh.hasOldNew }, watched.has(name) ? ["accounting"] : []);
         await writeAudit(db, { actorId: opts.actorId ?? null, action: "law.version", entityType: "law", entityId: name, after: { mst: st.mst, effective: st.effective, changedJos: fresh.changed } });

@@ -99,7 +99,9 @@ export function parseLawBody(body: unknown) {
   }
   const kind = flat(findKey(body, "제개정구분")[0] ?? findKey(body, "제개정구분명")[0]);
   const reason = flat(findKey(body, "제개정이유내용")[0] ?? findKey(body, "개정문내용")[0]).slice(0, 4000);
-  return { kind, reason, articles, byl: parseByl(body) };
+  // 폐지된 법령은 조문이 '…법은 이를 폐지한다' 한 줄(조문여부 '전문')뿐이다(2026-12-24 교통ㆍ에너지ㆍ환경세법 실제 응답)
+  const repealed = !articles.length && findArticles(body).some((a) => /이를\s*폐지한다/.test(flat(a["조문내용"])));
+  return { kind: repealed ? "폐지" : kind, reason, articles, byl: parseByl(body), repealed };
 }
 
 /** 저장할 조: 앱 근거 조 + 그 조 본문이 가리키는 같은 법령의 조(한 단계) */
@@ -196,7 +198,7 @@ export async function syncLawVersion(db: Db, law: string, st: LawStampIn, oc: st
   if (have) return { saved: false as const };
   const body = await getJson(f, new URLSearchParams({ OC: oc, target: "law", type: "JSON", MST: st.mst }));
   const parsed = parseLawBody(body);
-  if (!parsed.articles.length) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
+  if (!parsed.articles.length && !parsed.repealed) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
   const [prev] = await db.select().from(lawVersion).where(eq(lawVersion.law, law)).orderBy(desc(lawVersion.promulgated), desc(lawVersion.fetchedAt)).limit(1);
   const want = new Set(jos);
   const keep = withInner(law, parsed.articles, want);
@@ -236,7 +238,7 @@ export async function refreshCurrent(db: Db, law: string, oc: string, f: typeof 
   const missJo = [...want].some((j) => !have.has(j));
   if (!missJo && cur.byl != null) return false;
   const parsed = parseLawBody(await getJson(f, new URLSearchParams({ OC: oc, target: "law", type: "JSON", MST: cur.mst })));
-  if (!parsed.articles.length) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
+  if (!parsed.articles.length && !parsed.repealed) throw new Error(`${law} 본문에서 조문을 읽지 못함`);
   const add = withInner(law, parsed.articles, want).filter((a) => !have.has(a.jo));
   if (add.length) await db.insert(lawArticle).values(add.map((a) => ({ versionId: cur.id, jo: a.jo, title: a.title, body: a.body }))).onConflictDoNothing();
   await db.update(lawVersion).set({ byl: parsed.byl }).where(eq(lawVersion.id, cur.id));
@@ -289,6 +291,8 @@ export type LawSummary = {
   open: boolean;
   changedJos: string[];
   hasOldNew: boolean;
+  /** 폐지된 법령(받은 판이 '이를 폐지한다'뿐) */
+  repealed: boolean;
 };
 
 /** 법령마다 최근 판과 확인 여부 */
@@ -307,6 +311,7 @@ export async function lawSummaries(db: Db, names: string[]): Promise<LawSummary[
       open: !!v && !v.first && !v.ackedAt,
       changedJos: (v?.changedJos as string[] | undefined) ?? [],
       hasOldNew: !!(v?.oldNew as OldNew | null)?.exists,
+      repealed: v?.kind === "폐지",
     };
   });
 }

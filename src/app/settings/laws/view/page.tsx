@@ -47,6 +47,11 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
       </PageTitle>
       {q.notice && <Notice>{q.notice}</Notice>}
       <ErrorBox message={q.error} />
+      {cur?.kind === "폐지" && (
+        <div className="mb-3 rounded-md border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-3 py-2 text-sm">
+          <b>폐지된 법령</b> · {cur.effective} 시행으로 폐지됐습니다. 이 법령을 가리키는 조문·앱 글은 근거를 다시 확인하세요.
+        </div>
+      )}
       {open && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-[var(--warn)]/40 bg-[var(--warn-soft)] px-3 py-2 text-sm">
           <span>
