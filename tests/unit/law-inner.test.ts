@@ -44,3 +44,11 @@ describe("별표·서식 목록", () => {
     expect(lawFileUrl("https://x.kr/b")).toBe("https://x.kr/b");
   });
 });
+
+describe("법제처 글 표기", () => {
+  it("&lt; 등을 글자로, 조문 속 줄임 이름", async () => {
+    const { decodeEnt } = await import("@/modules/law/store");
+    expect(decodeEnt("삭제 &lt;2020. 6. 9.&gt;")).toBe("삭제 <2020. 6. 9.>");
+    expect(innerCites("기간제 및 단시간근로자 보호 등에 관한 법률", "「고령자고용촉진법」 제2조")[0].law).toBe("고용상 연령차별금지 및 고령자고용촉진에 관한 법률");
+  });
+});

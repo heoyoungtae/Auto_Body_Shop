@@ -1,7 +1,7 @@
 // 조문 글 속 다른 조항('법 제58조', '제132조')과 별지·별표('별지 제89호의3서식')를 눌러 볼 수 있게(대표 2026-12-24 "본문에 언급된 조항이나 별지는?" → 진행)
 import Link from "@/app/_link";
 import { formCites, innerCites, lawKeyOf, lawViewHref, tidyArticle } from "@/modules/law/cite";
-import { lawFileUrl, matchByl, type Byl } from "@/modules/law/store";
+import { decodeEnt, lawFileUrl, matchByl, type Byl } from "@/modules/law/store";
 import { lawLink } from "@/modules/platform/policy-meta";
 
 type Part = { at: number; len: number; node: (t: string, k: number) => React.ReactNode };
@@ -28,7 +28,7 @@ export function LawBody({ law, jo, body, byl, className }: { law: string; jo: st
       at: c.at,
       len: c.len,
       node: (t, k) => (
-        <a key={k} href={href || lawLink(law)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline decoration-dotted" title={b ? `${b.title}${b.pdf ? " (PDF)" : ""}` : "국가법령정보센터에서 보기"}>
+        <a key={k} href={href || lawLink(law)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline decoration-dotted" title={b ? `${decodeEnt(b.title)}${b.pdf ? " (PDF 내려받기)" : ""}` : "국가법령정보센터에서 보기"}>
           {t}
         </a>
       ),

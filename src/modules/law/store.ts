@@ -133,13 +133,17 @@ function findByl(v: unknown, out: Record<string, unknown>[] = []): Record<string
   return out;
 }
 
+/** 법제처 글 속 HTML 글자 표기(&lt; 등)를 글자로 */
+export const decodeEnt = (t: string) =>
+  t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+
 /** lawService target=law JSON → 별표·서식 목록(활용가이드 lsNwInfoGuide 칸 이름) */
 export function parseByl(body: unknown): Byl[] {
   return findByl(body).map((o) => ({
     no: Number(flat(o["별표번호"]).replace(/\D/g, "")) || 0,
     branch: Number(flat(o["별표가지번호"]).replace(/\D/g, "")) || 0,
     kind: flat(o["별표구분"]),
-    title: flat(o["별표제목"]),
+    title: decodeEnt(flat(o["별표제목"])),
     file: flat(o["별표서식파일링크"]),
     pdf: flat(o["별표서식PDF파일링크"]),
     img: flat(o["별표서식이미지파일링크"]),

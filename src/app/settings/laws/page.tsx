@@ -23,8 +23,12 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
   const legal = await legalLawNames(db);
   const inner = await innerTargets(db);
   const names = [...new Set([...refLaws(), ...WATCHED_LAWS.map((l) => l.name), ...inner.keys()])].sort((a, b) => a.localeCompare(b, "ko"));
-  const rows = await lawSummaries(db, names);
-  const open = rows.filter((r) => r.open);
+  const all = await lawSummaries(db, names);
+  const own = new Set([...refLaws(), ...WATCHED_LAWS.map((l) => l.name)]);
+  // 앱 근거·세법·보험 법령은 위 표, 근거 조문 본문이 가리켜 이어 받는 법령은 아래 따로(대표 2026-12-24 목록이 78개로 늘어 섞임)
+  const rows = all.filter((r) => own.has(r.law));
+  const linkedRows = all.filter((r) => !own.has(r.law));
+  const open = all.filter((r) => r.open);
   const places = LAW_REFS.reduce((t, r) => t + r.places.length, 0);
   return (
     <>
@@ -121,7 +125,6 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
                         {r.law}
                       </Link>
                       {legal.includes(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 법규 대장</span>}
-                      {!r.refs && inner.has(r.law) && <span className="ml-1 text-xs text-[var(--muted)]">· 본문에서 이어짐 {inner.get(r.law)!.size}개 조</span>}
                     </td>
                     <td className="py-1 pr-2 tabular-nums">{r.refs}</td>
                     <td className="py-1 pr-2 tabular-nums">{r.places}</td>
@@ -136,6 +139,23 @@ export default async function LawsPage({ searchParams }: { searchParams: Promise
             </table>
           </div>
         </Card>
+        {linkedRows.length > 0 && (
+          <Card wide title={`본문에서 이어진 법령 ${linkedRows.length}개`} help={{ kind: "panel", id: "set.lawLinkedList" }}>
+            <ul className="grid gap-x-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              {linkedRows.map((r) => (
+                <li key={r.law} className="flex items-center justify-between gap-2 border-t border-[var(--line)] py-1">
+                  <span className="min-w-0 truncate">
+                    <Link href={lawViewHref(r.law)} className="text-[var(--accent)]">
+                      {r.law}
+                    </Link>{" "}
+                    <span className="text-xs text-[var(--muted)]">{inner.get(r.law)?.size ?? 0}개 조</span>
+                  </span>
+                  {r.open ? <Badge tone="warn">개정 확인 필요</Badge> : r.versionId ? <Badge tone="ok">최신</Badge> : <Badge>아직 안 받음</Badge>}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
       </Panels>
     </>
   );

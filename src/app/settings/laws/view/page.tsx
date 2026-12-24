@@ -3,7 +3,7 @@ import Link from "@/app/_link";
 import { getDb } from "@/db/runtime";
 import { lawKeyOf } from "@/modules/law/cite";
 import { formCites, tidyArticle } from "@/modules/law/cite";
-import { LAW_REFS, lawDetail, lawFileUrl, matchByl, type Byl, type OldNew } from "@/modules/law/store";
+import { decodeEnt, LAW_REFS, lawDetail, lawFileUrl, matchByl, type Byl, type OldNew } from "@/modules/law/store";
 import { lawLink } from "@/modules/platform/policy-meta";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../../_assist";
@@ -128,7 +128,7 @@ export default async function LawViewPage({ searchParams }: { searchParams: Prom
                     </span>{" "}
                     {f.b ? (
                       <>
-                        <span className="text-[var(--muted)]">{f.b.title}</span>{" "}
+                        <span className="text-[var(--muted)]">{decodeEnt(f.b.title)}</span>{" "}
                         {f.b.pdf && (
                           <a href={lawFileUrl(f.b.pdf)} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
                             PDF
