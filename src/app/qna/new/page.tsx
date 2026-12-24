@@ -1,8 +1,9 @@
 import { getDb } from "@/db/runtime";
 import { PAGE_HELP, ROUTE_HELP } from "@/modules/help/pages";
-import { getQuestion, listQuestions, loadQnaConfig, QNA_PHOTO_MAX } from "@/modules/staff/qna";
+import { getQuestion, listQuestions, loadQnaConfig } from "@/modules/staff/qna";
+import { QNA_ACCEPT, QNA_FILE_BYTES, QNA_FILE_MAX, QNA_KINDS_TEXT } from "@/modules/staff/qna-files";
 import { QnaHints, type Hint } from "./_hints";
-import { QnaPhotos } from "./_photos";
+import { QnaAttach } from "../_attach";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, RadioRow, TextAreaField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
@@ -10,7 +11,7 @@ import { SubmitButton } from "../../_submit";
 import { Card, ErrorBox, PageTitle } from "../../_ui";
 import { askAction } from "../actions";
 
-/** 개발자 Q&A 묻기: 누구나. 분야·화면·제목·내용·사진(끌어 놓기·붙여넣기)을 한 번에 보낸다 */
+/** 개발자 Q&A 묻기: 누구나. 분야·화면·제목·내용·첨부(끌어 놓기·붙여넣기)를 한 번에 보낸다 */
 export default async function NewQuestionPage({ searchParams }: { searchParams: Promise<{ error?: string; parent?: string; from?: string; topic?: string; code?: string }> }) {
   const q = await searchParams;
   const user = await requireUser();
@@ -53,7 +54,7 @@ export default async function NewQuestionPage({ searchParams }: { searchParams: 
             <TextAreaField help="qna.body" name="body" required rows={5} />
           </div>
           <div className="md:col-span-2">
-            <QnaPhotos max={QNA_PHOTO_MAX} />
+            <QnaAttach max={QNA_FILE_MAX} accept={QNA_ACCEPT} kinds={QNA_KINDS_TEXT} maxBytes={QNA_FILE_BYTES} />
           </div>
           <div className="md:col-span-2">
             <CheckGroup help="qna.urgent" name="urgent" options={[{ value: "1", label: "급함(앱 때문에 일이 멈춰 있음)" }]} />

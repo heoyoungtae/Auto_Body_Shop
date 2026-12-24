@@ -15,6 +15,7 @@ export function closedFolder(rel: string, actor: Actor): string | null {
   if (rel.endsWith(".bin") || top === "hr" || rel.startsWith("shop/bizreg/")) return "암호화해 둔 서류는 해당 화면에서만 엽니다";
   if (top === "quarantine") return "바이러스가 발견되어 격리한 파일입니다";
   if (top === "legal" || top === "corr" || top === "docs") return "이 파일은 해당 대장 화면에서 엽니다";
+  if (top === "qa") return "개발자 Q&A 첨부는 그 질문 화면에서 엽니다";
   if (top === "quotes" && !can(actor, "stock.manage")) return "업체 견적서 원본은 공장장·대표만 봅니다";
   return null;
 }

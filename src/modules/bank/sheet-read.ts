@@ -109,7 +109,7 @@ function inflateCapped(data: Buffer, left: number): Buffer {
 }
 
 /** zip 안 파일 이름 목록(풀지 않고 목록만) */
-function zipNames(b: Buffer): string[] {
+export function zipNames(b: Buffer): string[] {
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 70000); i--)
     if (b.readUInt32LE(i) === 0x06054b50) {
