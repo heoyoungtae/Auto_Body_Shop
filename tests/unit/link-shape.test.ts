@@ -25,6 +25,27 @@ describe("짜임 비교", () => {
     ];
     expect(reqShapeMismatches([l("1", "a", "앞범퍼 부분 도장", "spot")], ds, reqs).map((x) => x.suggest?.seq)).toEqual([2]);
   });
+  it("51루1411: 클래딩 줄이 요4(범퍼 부분도색)에 붙었는데 맞는 요청이 요1·요6 둘이어도 알림", () => {
+    const ds = [d("a", 1, [1]), d("b", 2, [4]), d("c", 3, [6])];
+    const reqs = [
+      { no: 1, text: "앞 범퍼 하단 일체형 클래딩(도색) - 교체" },
+      { no: 4, text: "운전석 앞 범퍼 - 부분도색" },
+      { no: 6, text: "운전석 앞 범퍼 하단 분리형 클래딩(도색) - 교체" },
+    ];
+    const lines = [l("1", "b", "앞범퍼 클래딩 도장"), l("2", "b", "기아 디 올 뉴 니로 EV 앞범퍼 클래딩", "part"), l("3", "b", "앞범퍼 부분 도장", "spot"), l("4", "b", "앞범퍼(클래딩) 탈부착", "detach")];
+    const m = reqMismatchesAll(lines, ds, reqs);
+    expect(m.map((x) => [x.lineId, x.suggest?.seq, x.req?.no, x.alt?.map((a) => [a.d.seq, a.req.no])])).toEqual([
+      ["1", 1, 1, [[3, 6]]],
+      ["2", 1, 1, [[3, 6]]],
+    ]);
+    // 바로잡은 뒤(1번이 요1·요6 함께): 알림 없음
+    const fixed = [d("a", 1, [1, 6]), d("b", 2, [4])];
+    expect(reqMismatchesAll([l("1", "a", "앞범퍼 클래딩 도장"), l("2", "a", "기아 디 올 뉴 니로 EV 앞범퍼 클래딩", "part")], fixed, reqs)).toEqual([]);
+  });
+  it("맞는 요청 하나가 번호 없음이거나 지금 번호면 알리지 않음", () => {
+    const reqs = [{ no: 1, text: "앞 범퍼 클래딩 - 교체" }, { no: 2, text: "앞 범퍼 - 부분도색" }, { no: 3, text: "앞 범퍼 클래딩 - 도색" }];
+    expect(reqShapeMismatches([l("1", "b", "앞범퍼 클래딩 도장")], [d("a", 1, [1]), d("b", 2, [2])], reqs)).toEqual([]);
+  });
   it("142조5254: 조수석 클래딩만 요청이면 알리지 않음", () => {
     const ds = [d("a", 1, [1])];
     expect(reqShapeMismatches([l("1", "a", "조수석 클래딩 도장")], ds, [{ no: 1, text: "조수석 뒤 범퍼 클래딩 - 한판도색" }])).toEqual([]);

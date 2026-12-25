@@ -36,6 +36,8 @@ export type LineMismatch = {
   absent?: string[];
   /** 업체 요청 글로 찾은 어긋남(테크베이 차): 줄 글과 같은 요청 번호(요N). 대표 2026-12-06 08어8149 ①-3 그릴 */
   req?: { no: number; text: string };
+  /** 맞는 요청이 다른 번호 여럿에 있을 때 suggest 말고 더 맞을 수 있는 번호들(요청 글 짝). 대표 2026-12-25 51루1411 클래딩 줄이 요1·요6 둘과 맞아 경고가 안 뜸 */
+  alt?: { d: D; req: { no: number; text: string } }[];
   /** 검토 요청을 막는가: 기타가 아닌 줄에 번호가 없을 때만. 이름으로 추정한 어긋남·진단에 없는 부위는 알림만(대표 2026-12-04 "입력 도움은 어디까지나 도움") */
   block?: boolean;
 };
@@ -148,8 +150,9 @@ export function methodForLine(category: string): { method: "partial" | "paint" |
 export const damageLabel = (d: { seq: number; part: string; subPart?: string | null }) => `${d.seq}번 ${partName(d.part, d.subPart ?? null)}`;
 
 /** 검토 요청·인쇄 전 검사 문구 */
-export function mismatchMsg(m: { name: string; req?: { no: number; text: string }; missing?: boolean; absent?: string[]; now: { seq: number; part: string; subPart?: string | null } | null; suggest: { seq: number; part: string; subPart?: string | null } | null }) {
+export function mismatchMsg(m: { name: string; req?: { no: number; text: string }; alt?: { d: { seq: number; part: string; subPart?: string | null }; req: { no: number; text: string } }[]; missing?: boolean; absent?: string[]; now: { seq: number; part: string; subPart?: string | null } | null; suggest: { seq: number; part: string; subPart?: string | null } | null }) {
   if (m.absent?.length) return `'${m.name}' 줄의 부위(${m.absent.map((p) => partName(p, null)).join(", ")})가 진단 번호에 없는데 ${m.now ? damageLabel(m.now) : "다른 번호"}에 묶여 있습니다. 견적 표에서 그 줄의 '새 번호로 더하기'로 번호를 만드세요`;
+  if (m.req && m.suggest && m.alt?.length) return `'${m.name}' 줄은 ${[m.req, ...m.alt.map((a) => a.req)].map((r) => `요${r.no}(${r.text})`).join(" 또는 ")} 요청의 일인데 ${m.now ? damageLabel(m.now) : "번호 없음"}에 묶여 있습니다(맞는 곳: ${[m.suggest, ...m.alt.map((a) => a.d)].map(damageLabel).join(" 또는 ")}). 견적 표에서 그 줄의 '이 번호로 바꾸기'를 누르세요`;
   if (m.req && m.suggest) return `'${m.name}' 줄은 요${m.req.no}(${m.req.text}) 요청의 일인데 ${m.now ? damageLabel(m.now) : "번호 없음"}에 묶여 있습니다(맞는 곳: ${damageLabel(m.suggest)}). 견적 표에서 그 줄의 '이 번호로 바꾸기'를 누르세요`;
   if (m.missing) return `'${m.name}' 줄에 부위 번호가 없습니다. 어느 번호의 일인지 고르세요(번호 없이 둘 수 있는 것은 구분 '기타'뿐)`;
   const where = m.now ? damageLabel(m.now) : "번호 없음(그 밖의 작업)";
@@ -262,7 +265,7 @@ const DETACH_NAME = /탈부착|탈착|탈거|장착/;
 export const shapeLine = (l: { name: string; category?: string }) => !!l.category && SHAPE_CATS.has(l.category) && !DETACH_NAME.test(l.name.replace(/\s+/g, ""));
 
 /**
- * 줄이 묶인 번호의 요청 어느 것과도 짜임이 안 맞고, 맞는 요청이 다른 번호 하나에만 있으면 알린다(알림만).
+ * 줄이 묶인 번호의 요청 어느 것과도 짜임이 안 맞고, 맞는 요청이 다른 번호에 있으면 알린다(알림만). 맞는 요청이 여럿이면 그 번호들을 모두 보인다(alt).
  * 실제 기록(TB 189건)에서 7줄을 잡았고 모두 맞음(202로4368·157다6745·30너3763 등)
  */
 export function reqShapeMismatches<T extends D & { reqNos: number[] }>(lines: L[], damages: T[], reqs: { no: number; text: string }[], w: ShapeWords = SHAPE_WORDS): (LineMismatch & { now: T | null; suggest: T | null })[] {
@@ -276,10 +279,12 @@ export function reqShapeMismatches<T extends D & { reqNos: number[] }>(lines: L[
     const sh = shapeOf(l.name, w);
     const fit = rs.filter((x) => shapeFits(sh, x.sh));
     if (fit.some((x) => now.reqNos.includes(x.r.no))) continue;
-    if (fit.length !== 1) continue;
-    const to = damages.filter((d) => d.reqNos.includes(fit[0].r.no));
-    if (to.length !== 1 || to[0].id === now.id) continue;
-    out.push({ lineId: l.id, name: l.name, now, suggest: to[0], req: fit[0].r });
+    // 맞는 요청마다 그 요청이 묶인 번호가 하나여야 어디로 옮길지 안다. 맞는 요청이 여럿이어도(요1·요6) 모두 다른 번호면 알리고 그 번호들을 함께 보인다(대표 2026-12-25)
+    const tos = fit.map((x) => ({ req: x.r, to: damages.filter((d) => d.reqNos.includes(x.r.no)) }));
+    if (!tos.length || tos.some((x) => x.to.length !== 1 || x.to[0].id === now.id)) continue;
+    const seen = new Set<string>();
+    const opts = tos.filter((x) => !seen.has(x.to[0].id) && seen.add(x.to[0].id)).map((x) => ({ d: x.to[0], req: x.req }));
+    out.push({ lineId: l.id, name: l.name, now, suggest: opts[0].d, req: opts[0].req, ...(opts.length > 1 ? { alt: opts.slice(1) } : {}) });
   }
   return out;
 }
