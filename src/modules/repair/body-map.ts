@@ -27,6 +27,13 @@ import { TRAX_CROSSOVER_ART } from "./car-art-trax-crossover";
 import { TRAX_ART } from "./car-art-trax";
 import { SELTOS_ART } from "./car-art-seltos";
 import { K8_ART } from "./car-art-k8";
+import { SORENTO_MQ4_ART } from "./car-art-sorento-mq4";
+import { MODEL3_ART } from "./car-art-model3";
+import { SPORTAGE_NQ5_ART } from "./car-art-sportage-nq5";
+import { SONATA_DN8_ART } from "./car-art-sonata-dn8";
+import { KONA_SX2_ART } from "./car-art-kona-sx2";
+import { KONA_OS_ART } from "./car-art-kona-os";
+import { G80_DH_ART } from "./car-art-g80-dh";
 import { TUCSON_NX4_ART } from "./car-art-tucson-nx4";
 import { AVANTE_CN7_ART } from "./car-art-avante-cn7";
 import { AVANTE_CN7FL_ART } from "./car-art-avante-cn7fl";
@@ -227,7 +234,7 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단(아반떼 AD)", hatch: "해치백(i30)", hatch3: "해치백 3도어(미니 쿠퍼)", ray: "해치백(레이)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", grandeur_ig: "세단(그랜저 IG)", sonata_lf: "세단(쏘나타 LF)", k7_yg: "세단(K7 YG)", k7_premier: "세단(K7 프리미어)", k8: "세단(K8)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV(싼타페 TM 전기형)", santafe_cm: "SUV(싼타페 CM)", santafe_dm: "SUV(싼타페 DM)", santafe_tm: "SUV(싼타페 TM 부분변경)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", casper: "SUV(캐스퍼)", tivoli: "SUV(티볼리)", trax_crossover: "SUV(트랙스 크로스오버)", trax: "SUV(트랙스)", seltos: "SUV(셀토스)", tucson_nx4: "SUV(투싼 NX4)", jeep: "지프(랭글러)", minivan: "미니밴(카니발)", van: "승합(스타렉스)", pickup: "픽업(콜로라도)", truck: "화물(봉고 III)", coupe: "쿠페(제네시스 쿠페)" } as const;
+export const BODY_TYPES = { sedan: "세단(아반떼 AD)", hatch: "해치백(i30)", hatch3: "해치백 3도어(미니 쿠퍼)", ray: "해치백(레이)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", grandeur_ig: "세단(그랜저 IG)", sonata_lf: "세단(쏘나타 LF)", k7_yg: "세단(K7 YG)", k7_premier: "세단(K7 프리미어)", k8: "세단(K8)", model3: "세단(모델 3)", sonata_dn8: "세단(쏘나타 DN8)", g80_dh: "세단(G80 DH)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV(싼타페 TM 전기형)", santafe_cm: "SUV(싼타페 CM)", santafe_dm: "SUV(싼타페 DM)", santafe_tm: "SUV(싼타페 TM 부분변경)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", casper: "SUV(캐스퍼)", tivoli: "SUV(티볼리)", trax_crossover: "SUV(트랙스 크로스오버)", trax: "SUV(트랙스)", seltos: "SUV(셀토스)", tucson_nx4: "SUV(투싼 NX4)", sorento_mq4: "SUV(쏘렌토 MQ4)", sportage_nq5: "SUV(스포티지 NQ5)", kona_sx2: "SUV(코나 SX2)", kona_os: "SUV(코나 OS)", jeep: "지프(랭글러)", minivan: "미니밴(카니발)", van: "승합(스타렉스)", pickup: "픽업(콜로라도)", truck: "화물(봉고 III)", coupe: "쿠페(제네시스 쿠페)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
@@ -236,7 +243,7 @@ export const isBodyType = (s: string | null | undefined): s is BodyType => !!s &
  * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 엑센트 해치백 → 엑센트 세단 → 그랜저 HG(그랜저보다 먼저) → 그랜저 → 아반떼 CN7 부분변경(CN7보다 먼저) → 아반떼 CN7 → 쿠페 → 지프(SUV보다 먼저) → SUV → 레이(해치백보다 먼저) → 해치백 → 3도어.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_ig", "grandeur_hg", "grandeur", "sonata_lf", "k8", "k7_premier", "k7_yg", "avante_cn7fl", "avante_cn7", "coupe", "jeep", "santafe_mx5", "santafe_tm", "santafe_dm", "santafe_cm", "palisade", "casper", "tucson_nx4", "seltos", "suv", "trax_crossover", "trax", "tivoli", "ray", "hatch", "hatch3"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_ig", "grandeur_hg", "grandeur", "sonata_lf", "sonata_dn8", "k8", "g80_dh", "model3", "k7_premier", "k7_yg", "avante_cn7fl", "avante_cn7", "coupe", "jeep", "santafe_mx5", "santafe_tm", "santafe_dm", "santafe_cm", "palisade", "casper", "tucson_nx4", "sorento_mq4", "sportage_nq5", "kona_sx2", "kona_os", "seltos", "suv", "trax_crossover", "trax", "tivoli", "ray", "hatch", "hatch3"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -285,6 +292,17 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   seltos: ["셀토스"],
   k8: ["K8"],
   tucson_nx4: ["디올뉴투싼", "투싼NX4", "NX4투싼"],
+  // 세 번째 묶음(대표 2026-12-25 "차례대로 차형을 만들자"): 세대 이름이 있을 때만. 보통은 차종 표 세대 줄의 차형을 쓴다
+  // 쏘나타 DN8 그림은 부분변경(디 엣지, 2024) 모양 — 처음 모양(2019)도 판 나눔이 같아 함께 쓴다
+  sonata_dn8: ["쏘나타DN8", "소나타DN8", "DN8", "쏘나타디엣지", "소나타디엣지"],
+  // G80 DH(2016~2020)·현대 제네시스 DH(2014~2016)는 같은 차체. 세대 없는 'G80'은 RG3가 섞여 세단 그대로
+  g80_dh: ["G80DH", "G80(DH", "제네시스DH", "DH제네시스", "제네시스(DH"],
+  model3: ["모델3", "Model3"],
+  sorento_mq4: ["쏘렌토MQ4", "쏘렌토(MQ4", "MQ4"],
+  sportage_nq5: ["스포티지NQ5", "스포티지(NQ5", "NQ5", "디올뉴스포티지"],
+  // 코나 2세대(SX2, 2023~ '디 올 뉴 코나')를 먼저, 1세대(OS, 2017~2023, 부분변경 '더 뉴 코나') 다음
+  kona_sx2: ["코나SX2", "코나(SX2", "SX2", "디올뉴코나"],
+  kona_os: ["코나OS", "코나(OS", "OS코나", "더뉴코나"],
   // 쿠페(2도어, 2026-12-10): 뒷도어가 없는 차
   coupe: ["쿠페", "투스카니", "티뷰론", "제네시스쿠페", "포르테쿱", "쿱", "머스탱", "카마로", "콜벳", "BRZ", "GR86", "MX-5", "Z4", "TT"],
   // 레이(대표 2026-12-25 차형): 상자꼴 경차, 조수석 2열 슬라이딩 도어. 해치백보다 먼저 본다
@@ -422,7 +440,7 @@ export const MAP_W = 960;
 export const MAP_H = 440;
 export const MAP_H_FRAME = 684;
 /** 차형마다 없는 골격: 패키지 트레이는 세단·쿠페(엑센트 세단·그랜저·아반떼 포함)만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
-const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "grandeur_ig" || body === "sonata_lf" || body === "k7_yg" || body === "k7_premier" || body === "k8" || body === "avante_cn7" || body === "avante_cn7fl" || body === "coupe" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
+const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "grandeur_ig" || body === "sonata_lf" || body === "k7_yg" || body === "k7_premier" || body === "k8" || body === "model3" || body === "sonata_dn8" || body === "g80_dh" || body === "avante_cn7" || body === "avante_cn7fl" || body === "coupe" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
 /** 차형별 그림(픽업은 따로 만든 파일) */
 /** 쿠페 위 모습: 원본 도면에 없어 세단 위 모습을 쓰고, 뒷도어 칸을 앞도어에 합친다(도어가 하나) */
 function coupeTop(top: ArtView): ArtView {
@@ -438,7 +456,7 @@ function coupeTop(top: ArtView): ArtView {
     });
   return { ...top, shapes: merged };
 }
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART, grandeur_ig: GRANDEUR_IG_ART, sonata_lf: SONATA_LF_ART, k7_yg: K7_YG_ART, k7_premier: K7_PREMIER_ART, casper: CASPER_ART, tivoli: TIVOLI_ART, trax_crossover: TRAX_CROSSOVER_ART, trax: TRAX_ART, seltos: SELTOS_ART, k8: K8_ART, tucson_nx4: TUCSON_NX4_ART, avante_cn7: AVANTE_CN7_ART, avante_cn7fl: AVANTE_CN7FL_ART, santafe_cm: SANTAFE_CM_ART, santafe_tm: SANTAFE_TM_ART, santafe_mx5: SANTAFE_MX5_ART, santafe_dm: SANTAFE_DM_ART, palisade: PALISADE_ART, ray: RAY_ART };
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART, grandeur_ig: GRANDEUR_IG_ART, sonata_lf: SONATA_LF_ART, k7_yg: K7_YG_ART, k7_premier: K7_PREMIER_ART, casper: CASPER_ART, tivoli: TIVOLI_ART, trax_crossover: TRAX_CROSSOVER_ART, trax: TRAX_ART, seltos: SELTOS_ART, k8: K8_ART, tucson_nx4: TUCSON_NX4_ART, sorento_mq4: SORENTO_MQ4_ART, model3: MODEL3_ART, sportage_nq5: SPORTAGE_NQ5_ART, sonata_dn8: SONATA_DN8_ART, kona_sx2: KONA_SX2_ART, kona_os: KONA_OS_ART, g80_dh: G80_DH_ART, avante_cn7: AVANTE_CN7_ART, avante_cn7fl: AVANTE_CN7FL_ART, santafe_cm: SANTAFE_CM_ART, santafe_tm: SANTAFE_TM_ART, santafe_mx5: SANTAFE_MX5_ART, santafe_dm: SANTAFE_DM_ART, palisade: PALISADE_ART, ray: RAY_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
@@ -455,7 +473,7 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
     { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
     { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear, CUT_ZONES[body]?.rear), art: art(b.rear) },
     // 안쪽 골격: 겉 그림 아래 줄(전체 보기에서는 표시가 있을 때만 그린다, car-map.tsx)
-    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "grandeur_ig" || body === "sonata_lf" || body === "k7_yg" || body === "k7_premier" || body === "k8" || body === "avante_cn7" || body === "avante_cn7fl" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
+    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "grandeur_ig" || body === "sonata_lf" || body === "k7_yg" || body === "k7_premier" || body === "k8" || body === "model3" || body === "sonata_dn8" || body === "g80_dh" || body === "avante_cn7" || body === "avante_cn7fl" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
   ];
   defsCache.set(body, defs);
   return defs;

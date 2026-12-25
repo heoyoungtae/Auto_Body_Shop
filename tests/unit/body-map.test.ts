@@ -190,7 +190,7 @@ describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "k8" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "k8" || b === "model3" || b === "sonata_dn8" || b === "g80_dh" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -437,7 +437,7 @@ describe("그랜저 IG·쏘나타 LF 차형(대표 2026-12-25)", () => {
     expect(bodyOf({ maker: "현대", model: "디 올 뉴 그랜저(GN7)" })).toBe("grandeur");
     expect(bodyOf({ maker: "현대", model: "LF 쏘나타" })).toBe("sonata_lf");
     expect(bodyOf({ maker: "현대", model: "쏘나타 뉴 라이즈" })).toBe("sonata_lf");
-    expect(bodyOf({ maker: "현대", model: "쏘나타 (DN8)" })).toBe("sedan");
+    expect(bodyOf({ maker: "현대", model: "쏘나타 (DN8)" })).toBe("sonata_dn8");
     // 차종 표 줄이 옮겨진 뒤(0186): IG 줄은 IG, 이름이 HG면 HG
     expect(bodyOf({ model: "그랜저 IG", modelBody: "grandeur_ig" })).toBe("grandeur_ig");
     expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur_ig" })).toBe("grandeur_hg");
@@ -511,5 +511,24 @@ describe("투싼 NX4·K8·셀토스·트랙스·트랙스 크로스오버 차형
     expect(bodyGuess("셀토스", w)).toBe("seltos");
     expect(bodyGuess("더 뉴 트랙스", w)).toBe("trax");
     expect(bodyGuess("트랙스 크로스오버", w)).toBe("trax_crossover");
+  });
+});
+
+describe("쏘렌토 MQ4·모델 3·스포티지 NQ5·쏘나타 DN8·코나 SX2·코나 OS·G80 DH 차형(대표 2026-12-25)", () => {
+  it("세단·SUV와 같은 부위", () => {
+    for (const [b, base] of [["sorento_mq4", "suv"], ["model3", "sedan"], ["sportage_nq5", "suv"], ["sonata_dn8", "sedan"], ["kona_sx2", "suv"], ["kona_os", "suv"], ["g80_dh", "sedan"]] as [BodyType, BodyType][])
+      expect(partsOf(b).map((p) => p.id).sort(), b).toEqual(partsOf(base).map((p) => p.id).sort());
+  });
+  it("운영 차 이름(세대 이름이 있을 때)으로 그림을 고른다", () => {
+    expect(bodyOf({ maker: "기아", model: "쏘렌토 4세대 (MQ4)" })).toBe("sorento_mq4");
+    for (const m of ["디 올 뉴 스포티지 (NQ5)", "더 뉴 스포티지 5세대(NQ5)"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("sportage_nq5");
+    for (const m of ["쏘나타 (DN8)", "쏘나타 디 엣지 하이브리드(DN8)"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("sonata_dn8");
+    expect(bodyOf({ maker: "현대", model: "디 올 뉴 코나(SX2)" })).toBe("kona_sx2");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 코나" })).toBe("kona_os");
+    expect(bodyOf({ maker: "테슬라", model: "모델 3" })).toBe("model3");
+    // 세대 없는 이름은 예전 그대로(차종 표 줄을 따른다)
+    expect(bodyOf({ maker: "현대", model: "코나" })).toBe("suv");
+    expect(bodyOf({ maker: "현대", model: "쏘나타" })).toBe("sedan");
+    expect(bodyOf({ maker: "제네시스", model: "G80" })).toBe("sedan");
   });
 });

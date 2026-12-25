@@ -12,6 +12,8 @@
   모드 seltos — 기아 셀토스(2023 부분변경 참고 그림, 전 연식), SUV와 같은 부위
   모드 trax — 쉐보레 트랙스 1세대(2017 부분변경 참고 그림), SUV와 같은 부위
   모드 trc — 쉐보레 트랙스 크로스오버(2023 RS 참고 그림), SUV와 같은 부위
+  모드 mq4·nq5·sx2·kos — 기아 쏘렌토 MQ4·스포티지 NQ5·현대 코나 SX2·코나 OS, SUV와 같은 부위
+  모드 md3·dn8·dh — 테슬라 모델 3·현대 쏘나타 DN8 디 엣지·제네시스 G80 DH, 세단과 같은 부위
   모드 k7 / k7p — 기아 K7 YG(Cadenza 2017)·K7 프리미어(Cadenza 2020), 세단과 같은 부위
 면 그림(이 폴더에 둔다, 저장소에는 넣지 않는다): <이름>-side/top/front/rear.png. 선 자료 좌표 = 이 면 그림 화소.
 옆·위 모두 앞 = 왼쪽(돌리지 않음). 읽는 법은 lines_art.py(카니발과 같음). 부위 경계는 <이름>-zones.json.
@@ -54,6 +56,20 @@ CFG = {
              'wheels': [(173, 246.3, 60, 45.7), (609.5, 246.3, 60, 45.7)]},
     'trc': {'name': 'trax-crossover', 'const': 'TRAX_CROSSOVER_ART', 'title': 'SUV(트랙스 크로스오버)', 'what': '쉐보레 트랙스 크로스오버(2023 RS)', 'note': 'SUV(suv)와 같은 부위 id',
             'wheels': [(169.7, 247, 59.7, 44), (634, 247, 59.7, 44)]},
+    'mq4': {'name': 'sorento-mq4', 'const': 'SORENTO_MQ4_ART', 'title': 'SUV(쏘렌토 MQ4)', 'what': '기아 쏘렌토 MQ4(2021)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(165, 240, 57.2, 43.5), (645, 240, 57.2, 43.5)]},
+    'md3': {'name': 'model3', 'const': 'MODEL3_ART', 'title': '세단(모델 3)', 'what': '테슬라 모델 3(2018)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(137.8, 193.5, 60, 45.6), (638, 193.5, 60, 45.6)]},
+    'nq5': {'name': 'sportage-nq5', 'const': 'SPORTAGE_NQ5_ART', 'title': 'SUV(스포티지 NQ5)', 'what': '기아 스포티지 NQ5(2021, 국내형 길이)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(160.3, 229, 62, 47.1), (611.3, 229, 62, 47.1)]},
+    'dn8': {'name': 'sonata-dn8', 'const': 'SONATA_DN8_ART', 'title': '세단(쏘나타 DN8)', 'what': '현대 쏘나타 DN8 디 엣지(2024)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(167.5, 197.7, 57, 43.3), (653.5, 197.7, 57, 43.3)]},
+    'sx2': {'name': 'kona-sx2', 'const': 'KONA_SX2_ART', 'title': 'SUV(코나 SX2)', 'what': '현대 코나 SX2(2023)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(147, 216.8, 54.7, 41.6), (593, 216.8, 54.7, 41.6)]},
+    'kos': {'name': 'kona-os', 'const': 'KONA_OS_ART', 'title': 'SUV(코나 OS)', 'what': '현대 코나 OS(2018)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(153.5, 217.5, 58, 44.1), (598.5, 217.5, 58, 44.1)]},
+    'dh': {'name': 'g80-dh', 'const': 'G80_DH_ART', 'title': '세단(G80 DH)', 'what': '제네시스 G80 DH(현대 제네시스 2014)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(159, 204.5, 62, 47.1), (675, 204.5, 62, 47.1)]},
 }[MODE]
 NAME = CFG['name']
 SPEC = {'side': None, 'top': None, 'front': None, 'rear': None}
