@@ -80,7 +80,7 @@ def main():
         sliver = []
         for i in range(2, len(st)):
             a = st[i][4]
-            if a < 60 or a > H * W * 0.002 or i in dark or i in other:
+            if a < 60 or a > H * W * 0.002 or i in dark or i in other or i in s.get("bumper", []):
                 continue
             cm = (lab == i).astype(np.uint8)
             if (inwheel & (cm > 0)).sum() > a * 0.5:
