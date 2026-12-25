@@ -161,6 +161,7 @@ export function AccCar({
                 <path d={m.glass} fill="var(--car-glass)" />
                 <path d={m.lamp} fill="var(--car-lamp)" />
                 <path d={m.tail} fill="var(--car-tail)" />
+                {m.trim && <path d={m.trim} fill="var(--car-trim)" />}
               </svg>
             )}
             {color && !m && (
