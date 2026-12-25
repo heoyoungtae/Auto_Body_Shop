@@ -12,11 +12,16 @@ K = 3  # build.py 의 potrace 배율과 같게
 SIZE = {
     'sedan': {'side': (543, 174), 'top': (542, 246), 'front': (248, 174), 'rear': (248, 173)},
     'hatch': {'side': (1046, 376), 'front': (521, 377), 'rear': (492, 390)},  # 위 모습은 세단 것을 늘여 씀
+    'van': {'side': (917, 349), 'top': (918, 406), 'front': (402, 347), 'rear': (402, 349)},
+    'truck': {'side': (318, 126), 'front': (127, 118), 'rear': (127, 122)},  # 원본이 작아 ×6, 위 모습은 따로 그린 것
     'suv': {'side': (636, 227), 'top': (637, 293), 'front': (296, 227), 'rear': (297, 228)},
 }
+# 배율이 다른 차형: 화물은 원본이 작아 build.py 가 ×6 으로 그림 — 선 굵기는 화면에서 같게(배율×굵기 = 3)
+SCALE = {'truck': (6, 0.5)}
 os.makedirs(OUT, exist_ok=True)
 for body in sys.argv[2:] or [b for b in SIZE if os.path.exists(os.path.join(BP, f'{b}-lines.txt'))]:
     L = lines_art.parse(os.path.join(BP, f'{body}-lines.txt'))
+    k, width = SCALE.get(body, (K, 1.0))
     for v, (w, h) in SIZE[body].items():
-        lines_art.svg(L[v], (0, 0, w, h), K, 1.0, f'{OUT}/{body}-{v}.svg')
+        lines_art.svg(L[v], (0, 0, w, h), k, width, f'{OUT}/{body}-{v}.svg')
         print(body, v, len(L[v]))
