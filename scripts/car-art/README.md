@@ -12,6 +12,7 @@
   - 엑센트(해치백·세단): 대표가 올린 현대 엑센트 도면 — `accent.py` 로 따로 만듭니다(아래)
   - 그랜저(GN7·HG): 대표가 올린 현대 그랜저 도면 — `grandeur.py` 로 따로 만듭니다(아래)
   - 싼타페 CM·TM·MX5, 팰리세이드: 대표가 올린 현대 도면 — `santafe.py` 로 따로 만듭니다(아래)
+  - 아반떼(CN7·CN7 부분변경): 대표가 올린 현대 아반떼 도면 — `avante.py` 로 따로 만듭니다(아래). 아반떼 AD 도면은 위 세단(hyundai-elantra-2017)과 같아 따로 만들지 않습니다
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
 ```
@@ -175,6 +176,22 @@ python3 -I santafe.py tm  OUT ../../src/modules/repair/car-art-santafe-tm.ts    
 python3 -I santafe.py mx5 OUT ../../src/modules/repair/car-art-santafe-mx5.ts   # hyundai-santafe-2023.png
 python3 -I santafe.py pal OUT ../../src/modules/repair/car-art-palisade.ts      # hyundai-palisade-2019.png
 cp OUT/santafe-*-*.svg OUT/palisade-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
+```
+
+## 아반떼(CN7·CN7 부분변경)
+
+원본: hyundai-avante-cn7.png(2021, 빨간 차), hyundai-avante-cn7fl.png(2024 부분변경, 회색 차) — 대표가 올린 현대 아반떼 도면(2026-12-25). 저장소에는 넣지 않습니다.
+선은 카니발처럼 확대한 원본에서 경계선마다 지나는 점을 짚어 둔 자료(`avante-cn7-lines.txt`·`avante-cn7fl-lines.txt`)를 매끈한 곡선으로 그립니다
+(대표 "후드와 범퍼, 그릴 등 경계선을 제대로 그려라", "부위별 경계선들이 끊기면 안되지"). 앞·뒤·위 모습은 절반만 적고 대칭으로 뒤집습니다. 바퀴는 원본에서 잰 원과 휜 살.
+부위는 세단(sedan)과 같고, 경계는 `avante-cn7-zones.json`·`avante-cn7fl-zones.json`, 필러(A·B·C)는 `pillar-zones.json` 의 avante_cn7·avante_cn7fl.
+유리·전조등·후미등·바퀴 자리는 스크립트가 원본에서 찾아 OUT/avante-*-glass-lamp.json 으로 내고, 그 값을 glass-lamp.json 에 넣습니다.
+
+```
+python3 -I avante.py cn7 OUT ../../src/modules/repair/car-art-avante-cn7.ts
+python3 -I avante.py cn7fl OUT ../../src/modules/repair/car-art-avante-cn7fl.ts
+cp OUT/avante-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
