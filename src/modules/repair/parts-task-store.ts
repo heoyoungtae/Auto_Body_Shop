@@ -409,12 +409,12 @@ export function matchPlan<S extends PlanStep>(plan: WoPlan, steps: S[]) {
 }
 
 /**
- * 작업 지시서 칸들의 통계·평가 구분(stat·판 수)을 다시 정한다(대표 2026-12-07). 칸·작업 기록은 건드리지 않는다.
- * 칸을 만들거나 견적 줄이 바뀌거나(관제 읽기·변경 견적) 칸을 끝낼 때 부른다. 바꾼 칸 수
+ * 칸마다 저장된 통계·평가 구분(stat·판 수)과 지금 규칙으로 다시 정한 값이 다른 칸(refreshCellStats 가 고칠 칸). 바꾸지 않는다.
+ * 약속 점검(대표 2026-12-25)이 '규칙이 바뀌었는데 다시 매기지 않은 칸'을 찾을 때도 쓴다
  */
-export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg): Promise<number> {
+export async function cellStatDiffs(db: Db, woId: string, cfg?: PartsTaskCfg) {
   const steps = await db.select({ id: workStep.id, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId, statFixed: workStep.statFixed, stat: workStep.stat, panels: workStep.panels, startedAt: workStep.startedAt }).from(workStep).where(eq(workStep.workOrderId, woId));
-  if (!steps.some((s) => s.part)) return 0;
+  if (!steps.some((s) => s.part)) return [];
   const ids = [...new Set(steps.flatMap((s) => s.lineIds))];
   const lines = ids.length ? await db.select({ id: estimateLine.id, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode }).from(estimateLine).where(inArray(estimateLine.id, ids)) : [];
   const kindOf = new Map(lines.map((l) => [l.id, workKind(l)]));
@@ -427,11 +427,23 @@ export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg)
   }
   // 차체 탈거·장착 자동(대표 2026-12-22): 차체 말고 탈거·장착 칸이 있는 파츠가 있으면(파츠 2개 이상)
   const bodyAuto = full.bodyAuto.on && steps.some((s) => s.part && !isBodyPart(s.part) && (s.process === "detach" || s.process === "assemble"));
-  let n = 0;
+  const out: { id: string; part: string | null; process: string; now: { stat: string | null; panels: number | null }; want: ReturnType<typeof cellStat> }[] = [];
   for (const s of steps) {
     const want = cellStat(s, s.lineIds.map((i) => kindOf.get(i)).filter((k): k is NonNullable<typeof k> => !!k), full.stats, plan && s.rscTaskId != null ? wantOf(plan, s) : null, bodyAuto);
     if (want.stat === (s.stat ?? null) && want.panels === (s.panels ?? null)) continue;
-    await db.update(workStep).set({ stat: want.stat, panels: want.panels }).where(eq(workStep.id, s.id));
+    out.push({ id: s.id, part: s.part, process: s.process, now: { stat: s.stat ?? null, panels: s.panels ?? null }, want });
+  }
+  return out;
+}
+
+/**
+ * 작업 지시서 칸들의 통계·평가 구분(stat·판 수)을 다시 정한다(대표 2026-12-07). 칸·작업 기록은 건드리지 않는다.
+ * 칸을 만들거나 견적 줄이 바뀌거나(관제 읽기·변경 견적) 칸을 끝낼 때 부른다. 바꾼 칸 수
+ */
+export async function refreshCellStats(db: Db, woId: string, cfg?: PartsTaskCfg): Promise<number> {
+  let n = 0;
+  for (const d of await cellStatDiffs(db, woId, cfg)) {
+    await db.update(workStep).set({ stat: d.want.stat, panels: d.want.panels }).where(eq(workStep.id, d.id));
     n++;
   }
   await startPartsAtApproval(db, woId);

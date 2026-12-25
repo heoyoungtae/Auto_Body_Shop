@@ -583,9 +583,8 @@ export const staffQuestion = pgTable(
   {
     id: id(),
     docNo: text("doc_no").notNull(),
-    askerId: uuid("asker_id")
-      .notNull()
-      .references(() => appUser.id),
+    /** 묻는 직원. 비면 앱이 스스로 올린 질문(약속 점검, 2026-12-25) — 개발자만 봄 */
+    askerId: uuid("asker_id").references(() => appUser.id),
     /** 분야(이 창구 설정의 분야 목록) */
     topic: text("topic").notNull().default("앱 사용법"),
     title: text("title").notNull(),
