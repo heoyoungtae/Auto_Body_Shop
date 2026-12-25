@@ -230,6 +230,50 @@ describe("요청 항목 번호 사슬", () => {
     expect(await fillEmptyCells(db, wo.id, roId, d, m)).toHaveLength(0);
   });
 
+  it("견적 한 줄은 한 파츠: 도어캐치마다 도어 한 짝, 범퍼는 제 줄만, 끝난 차는 그대로(대표 2026-12-25)", async () => {
+    const { roId } = await techbayRo(true);
+    const r = await runTechbayFast(db, advisor(), roId, now);
+    const ds = await db.select().from(roDamage).where(eq(roDamage.repairOrderId, roId)).orderBy(asc(roDamage.seq));
+    await db.update(roDamage).set({ part: "l_f_door" }).where(eq(roDamage.id, ds[0].id));
+    await db.update(roDamage).set({ part: "l_r_door" }).where(eq(roDamage.id, ds[1].id));
+    await db.delete(estimateLine).where(eq(estimateLine.estimateId, r.estimateId!));
+    const line = (seq: number, damageId: string, name: string) => ({ estimateId: r.estimateId!, seq, category: "detach", name, damageId, approved: true });
+    const ls = await db.insert(estimateLine).values([line(1, ds[0].id, "운전석 앞도어 캐치/트림 탈부착"), line(2, ds[1].id, "운전석 뒷도어 캐치/트림 탈부착"), line(3, ds[0].id, "앞범퍼 측면 클래딩 탈부착"), line(4, ds[0].id, "앞범퍼 탈부착")]).returning();
+    const [front, rear, clad, bumper] = ls.map((l) => l.id);
+    const [wo] = await db.insert(workOrder).values({ docNo: "WO-T-9", repairOrderId: roId, estimateId: r.estimateId!, mode: "parts" }).returning();
+    const cells = await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "detach", part: "기타 부품", lineIds: [front, rear, clad], rscTaskId: 901 },
+      { workOrderId: wo.id, seq: 2, process: "detach", part: "도어캐치", lineIds: [], rscTaskId: 902 },
+      { workOrderId: wo.id, seq: 3, process: "detach", part: "도어캐치", lineIds: [], rscTaskId: 903 },
+      { workOrderId: wo.id, seq: 4, process: "detach", part: "앞범퍼", lineIds: [clad, bumper], rscTaskId: 904 },
+    ]).returning();
+    const task = (id: number, partId: number, partName: string) => ({ id, partId, partName, name: "탈거", status: "대기", startedAt: null, workStartedAt: null, completedAt: null, room: null });
+    const d = {
+      id: 1, plate: "26허7952", status: "", createdAt: null, events: [], moves: [],
+      tasks: [task(901, 1, "차체"), task(902, 2, "도어캐치"), task(903, 3, "도어캐치"), task(904, 4, "앞범퍼")],
+      orderItems: [{ id: "1", content: "조 앞 범퍼 측면 긁힘 - 부분도색" }, { id: "2", content: "운 뒤 도어 찍힘 - 판금" }], partItems: { 1: ["1", "2"] },
+    };
+    const m = await pairRscItems(db, roId, d);
+    const at = async (i: number) => (await db.select().from(workStep).where(eq(workStep.id, cells[i].id)))[0].lineIds;
+    // 끝난 차는 이미 붙은 줄을 빼지 않는다
+    await db.update(workOrder).set({ status: "done", completedAt: now }).where(eq(workOrder.id, wo.id));
+    await fillEmptyCells(db, wo.id, roId, d, m);
+    expect(await at(3)).toEqual([clad, bumper]);
+    await db.update(workOrder).set({ status: "working", completedAt: null }).where(eq(workOrder.id, wo.id));
+    // 도어 줄을 다른 파츠(기타 부품)가 맡고 있으면 도어캐치는 비워 둔다
+    await db.update(workStep).set({ lineIds: [] }).where(eq(workStep.id, cells[1].id));
+    await fillEmptyCells(db, wo.id, roId, d, m);
+    expect([await at(1), await at(2), await at(3)]).toEqual([[], [], [bumper]]);
+    // 차체가 맡고 있으면(보통) 도어캐치마다 도어 한 짝
+    await db.update(workStep).set({ part: "차체" }).where(eq(workStep.id, cells[0].id));
+    await fillEmptyCells(db, wo.id, roId, d, m);
+    expect([await at(1), await at(2)]).toEqual([[front], [rear]]);
+    // 다시 읽어도 그대로, 뒤바뀌어 있던 짝도 지킨다
+    await db.update(workStep).set({ lineIds: [rear] }).where(eq(workStep.id, cells[1].id));
+    await db.update(workStep).set({ lineIds: [front] }).where(eq(workStep.id, cells[2].id));
+    expect(await fillEmptyCells(db, wo.id, roId, d, m)).toHaveLength(0);
+  });
+
   it("지난 건 소급: 메모 글의 요청 번호와 작업항목 번호", async () => {
     const { roId } = await techbayRo(true);
     await runTechbayFast(db, advisor(), roId, now);

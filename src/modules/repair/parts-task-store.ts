@@ -1,7 +1,7 @@
 // 파츠×작업 짝 설정·학습(app_config 'work.parts_task', 대표 2026-12-05).
 // 학습: 관제 기록(rsc_log)이 있는 테크베이 수리 건마다 승인 견적 줄(열쇠·종류)과 관제 파츠별 작업을 모아 learn() 한다.
 // 매일 새벽(미니 PC 1분 보고)과 설정 화면 '지금 학습' 단추로. 대표가 고친 짝은 학습보다 먼저 쓴다.
-import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import type { Db } from "@/db/client";
 import { appConfig, auditLog, estimate, estimateLine, repairOrder, roDamage, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
@@ -203,10 +203,10 @@ export type CellCheck = {
  * 지금 규칙으로 생겨야 하는데 없는 칸, 규칙에 없는 앱만 칸(견적에 없는 파츠 등)을 찾는다. 무엇을 볼지는 설정 › 파츠×작업 '공정 칸 확인'.
  * 관제만 칸은 보지 않는다(대표 2026-12-15: 관제만은 규칙대로 나뉜 칸이라 확인할 것이 아님)
  */
-export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg, doneSince?: Date): Promise<CellCheck[]> {
+export async function cellChecks(db: Db, now = new Date(), cfg?: CellCheckCfg): Promise<CellCheck[]> {
   cfg ??= (await loadPartsTask(db)).cellCheck;
   if (!cfg.missing && !cfg.extra && !cfg.startedExtra) return [];
-  const cars = await missingRuleCells(db, now, doneSince);
+  const cars = await missingRuleCells(db, now);
   const name = (x: { part: string; process: string }) => `${x.part} ${processLabel(x.process as Process)}`;
   const byWhy = (xs: StaleCell[], text: Record<StaleCell["why"], string>) =>
     (["estimate", "rule"] as const).flatMap((w) => {
@@ -345,7 +345,7 @@ export async function woPlan(db: Db, wo: { id: string; ro: string; est?: string 
     const [v] = await db.select({ plate: vehicle.plateNo }).from(workOrder).innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId)).innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId)).where(eq(workOrder.id, wo.id));
     if (v?.plate && cfg.cellCheck.keep.includes(v.plate.replace(/\s+/g, ""))) return null;
   }
-  const lines = (await db.select().from(estimateLine).where(eq(estimateLine.estimateId, est))).filter((l) => l.approved !== false);
+  const lines = (await db.select().from(estimateLine).where(eq(estimateLine.estimateId, est)).orderBy(asc(estimateLine.seq))).filter((l) => l.approved !== false);
   if (!lines.length) return null;
   const keys = await lineKeys(db, lines, cfg.small);
   steps ??= await db.select({ rscTaskId: workStep.rscTaskId, part: workStep.part, process: workStep.process }).from(workStep).where(eq(workStep.workOrderId, wo.id));
@@ -594,15 +594,14 @@ export type MissingCar = {
 /**
  * 지난 규칙으로 지워진 우리 칸 찾기(대표 2026-12-14 빈틈 점검 "이미 지워진 칸"): 진행 중인 테크베이 차만,
  * 승인 견적에 우리 규칙을 돌려 생길 파츠 칸 가운데 지금 없는 칸. 끝난 차는 보지 않는다.
- * doneSince 를 주면 그 뒤에 끝난 차도 본다(약속 점검만: 보기만 하고 칸은 바꾸지 않음, 대표 2026-12-25)
  */
-export async function missingRuleCells(db: Db, now = new Date(), doneSince?: Date): Promise<MissingCar[]> {
+export async function missingRuleCells(db: Db, now = new Date()): Promise<MissingCar[]> {
   const wos = await db
     .select({ id: workOrder.id, docNo: workOrder.docNo, ro: workOrder.repairOrderId, est: workOrder.estimateId, plate: vehicle.plateNo })
     .from(workOrder)
     .innerJoin(repairOrder, eq(repairOrder.id, workOrder.repairOrderId))
     .innerJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
-    .where(and(eq(workOrder.mode, "parts"), or(inArray(workOrder.status, ["planned", "working"]), doneSince ? and(eq(workOrder.status, "done"), gte(workOrder.completedAt, doneSince)) : undefined)));
+    .where(and(eq(workOrder.mode, "parts"), inArray(workOrder.status, ["planned", "working"])));
   const tb = await followedRoIds(db, wos.map((w) => w.ro), now);
   const mine = wos.filter((w) => tb.has(w.ro) && w.est);
   if (!mine.length) return [];

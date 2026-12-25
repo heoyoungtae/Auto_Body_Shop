@@ -284,7 +284,10 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
     if (!s) {
       // 관제에만 있는 칸: 그 관제 파츠가 맡은 요청(요N)의 견적 줄, 짝이 없으면(딸린 파츠) 같은 파츠 이름의 견적 줄을 이어 받는다
       const byReq = u.partId != null ? await linesForRscPart(db, car.woId, car.roId, d.partItems?.[u.partId], byItem) : null;
-      const lineIds = byReq ?? [...new Set(steps.filter((x) => x.part === u.part).flatMap((x) => x.lineIds))];
+      // 도어캐치는 관제에 여러 개일 수 있어 같은 관제 파츠의 칸에서만 받는다(남의 도어 줄을 받지 않음, 대표 2026-12-25). 없으면 아래 fillEmptyCells 가 도어 한 짝을 잇는다
+      const partOfTask = (id: number | null) => (id != null ? d.tasks.find((t) => t.id === id)?.partId : undefined);
+      const alike = (x: (typeof steps)[number]) => x.part === u.part && (u.part !== "도어캐치" || u.partId == null || partOfTask(x.rscTaskId) === u.partId);
+      const lineIds = byReq ?? [...new Set(steps.filter(alike).flatMap((x) => x.lineIds))];
       // 같은 관제 작업 번호 칸이 그 사이 생겼으면(다른 읽기가 먼저 만듦) 그것을 쓴다(점검 10번)
       const [dup] = u.taskId != null ? await db.select().from(workStep).where(and(eq(workStep.workOrderId, car.woId), eq(workStep.rscTaskId, u.taskId))).limit(1) : [];
       if (dup) s = dup;
