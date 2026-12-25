@@ -170,7 +170,9 @@ export function workMapRows(
       /^[fr]_bumper$/.test(d0?.part ?? "") &&
       ls.some((l) => /^RI-bumper/.test(l.laborCode ?? "") || /^\s*(앞|뒷|뒤|프론트|리어)\s*범퍼\s*(탈부착|[,·/+])/.test(l.name));
     const ownZone = !!d0 && (bumperRow || (smallKind === "lamp" && /_(head|tail)lamp$/.test(d0.part)) || (smallKind === "grille" && d0.part === "grille") || (smallKind === "mirror" && /_mirror$/.test(d0.part)));
-    const small = !!smallKind && !ownZone;
+    // 관제 '기타 부품'은 판(펜더·도어)이 아니라 거기 붙은 작은 부품(휠하우스 커버·클래딩 등): 줄의 진단 부위로 판째 뗀 그림을 그리지 않는다(대표 2026-12-25 51루1411)
+    const otherRsc = rscRow && NAMED_BY_LINE.includes(part);
+    const small = !ownZone && (!!smallKind || otherRsc);
     const mapPart = detach && d0 && !small ? d0.part : null;
     // 관제에 있는 파츠는 관제 파츠 이름(표준명으로 읽은 값) 그대로(대표 2026-12-15 '우리 앱 기준': 관제 파츠·작업 이름은 받는다,
     // 12-25 335부1065 앞범퍼·가니시가 진단 이름 '앞범퍼(클래딩)'으로 똑같이 보임). 이름만으론 모르는 파츠(기타 부품)는 맡은 요청 글을 붙인다.

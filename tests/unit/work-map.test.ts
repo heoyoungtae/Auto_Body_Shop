@@ -219,5 +219,7 @@ describe("떼는 부품 그림(대표 2026-12-25 51루1411 휠하우스가 휠 �
     const kinds = rows.filter((r) => !r.body).map((r) => [r.rscPart, r.smallKind]);
     expect(kinds).toContainEqual(["도어캐치", "catch"]);
     expect(kinds.find((k) => k[0] === "기타 부품")?.[1]).not.toBe("wheel");
+    // 관제 기타 부품은 판(펜더)째 뗀 그림이 아니다
+    expect(rows.find((r) => r.rscPart === "기타 부품")?.mapPart).toBeNull();
   });
 });
