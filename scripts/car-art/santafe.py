@@ -64,7 +64,7 @@ CFG = {
     'pal': {'src': 'hyundai-palisade-2019.png', 'name': 'palisade', 'const': 'PALISADE_ART', 'title': 'SUV(팰리세이드)', 'what': '현대 팰리세이드 1세대(LX2, 2019)',
             'bands': [105, 190, 222], 'bh': (9, 10),
             'spec': {
-                'side': ((22, 40, 1306, 505), [((22, 30, 540, 92), 'white')], None),
+                'side': ((22, 40, 1306, 511), [((22, 30, 540, 92), 'white')], None),
                 'top': ((22, 652, 1306, 1240), [], None),
                 'front': ((1340, 46, 1930, 505), [((1600, 250, 1662, 284), 'fill')], None),
                 'rear': ((1340, 668, 1930, 1128), [((1604, 796, 1656, 822), 'fill'), ((1515, 826, 1755, 846), 'fill')], None)}},
@@ -456,7 +456,7 @@ def read_lines():
     """{NAME}-lines.txt → {면: [선(점 목록 또는 ('o', x, y, r))]}"""
     out, v = {}, None
     for ln in open(LINES_TXT, encoding='utf-8'):
-        ln = ln.strip()
+        ln = ln.split('#')[0].strip() if not ln.lstrip().startswith('#') else ''
         if not ln or ln[0] == '#':
             continue
         if ln[0] == '[':
@@ -465,8 +465,8 @@ def read_lines():
             out[v] = []
             if v == 'wheel':
                 out['_wheel_n'] = ' '.join(q[1:])
-            if len(q) > 1 and q[1][:3] in ('mx=', 'my='):
-                out['_mx_' + v] = (0 if q[1][1] == 'x' else 1, float(q[1][3:]))
+            if len(q) > 1 and q[1][:2] in ('mx', 'my'):
+                out['_mx_' + v] = (0 if q[1][1] == 'x' else 1, float(q[1][2:].lstrip('=')))
             continue
         out[v].append(ln)
     return out
@@ -682,6 +682,8 @@ if SEED:
 print('scale', round(s, 3), round(se, 3), {v: (L[v]['x'], L[v]['y'], L[v]['w'], L[v]['h']) for v in L})
 json.dump(L, open(f'{OUT}/{NAME}-layout.json', 'w'))
 json.dump({v: [int(t) for t in b] for v, b in BB.items()}, open(f'{OUT}/{NAME}-bb.json', 'w'))
+for v in LOADED:
+    Image.fromarray((LOADED[v][1] * 255).astype(np.uint8)).save(f'{OUT}/{NAME}-{v}-mask.png')
 
 
 # ── 부위 구역(zones.py 와 같은 모양 규칙) ──
