@@ -567,6 +567,8 @@ export async function agentReport(
   void import("@/modules/repair/body-auto-store").then((m) => m.bodyAutoTick(db, now)).catch(() => {});
   // 칸이 모두 끝난 열린 작업 지시서 닫기(대표 2026-12-18 "실시간 적용"): 관제 읽기와 상관없이 1분 보고마다
   void import("@/modules/repair/work").then((m) => m.closeDoneWorkTick(db, now)).catch(() => {});
+  // 약속 점검(대표 2026-12-25): 설정 › 서버 '약속 점검'에서 정한 시각에 하루 한 번
+  void import("./promise-check").then((m) => m.promiseCheckTick(db, now)).catch(() => {});
   // 상품화 완료된 테크베이 차 합격·출고 자동(대표 2026-12-16, 설정 › 간소화): 대상 차가 있을 때만
   void import("@/modules/repair/techbay-auto-out").then((m) => m.techbayAutoOutTick(db, now)).catch(() => {});
   // 공정 칸 스스로 점검(대표 2026-12-14): 10분마다, 어긋난 차를 공장장에게 한 번씩만 알림

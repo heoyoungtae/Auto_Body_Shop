@@ -1,22 +1,24 @@
 // 약속 점검(대표 2026-12-25 "빈틈과 헛점, 버그를 어떻게 찾아서 단단한 앱으로"): 지난 버그의 대부분은 규칙을 바꿨는데 옛 자리가
 // 따라오지 않았거나, 같은 일을 여러 곳에서 따로 계산해서 생겼고, 대표가 화면을 보고서야 찾았다. 그래서 '늘 지켜져야 할 약속'을 적어 두고
-// 매일 새벽(jobs 'promise_check') 운영 자료 전체를 대조한다. 고치지는 않고 어긋난 것만 모은다(promise_finding).
+// 매일 정한 시각에(promiseCheckTick → jobs 'promise_check') 진행 중 차와 최근 며칠 안에 끝난 차를 대조한다. 고치지는 않고 어긋난 것만 모은다(promise_finding).
 // 새로 어긋난 것이 생기면 개발자 Q&A 로 자동으로 묻는다(대표 "개발자에게 묻기 자동 보내기") — 직원·대표 알림은 보내지 않는다.
-// 무엇을 볼지·자동으로 물을지는 설정 › 서버 '약속 점검'(app_config server.promise_check). 새 원칙을 정하면 여기에 약속을 한 줄 더한다.
-import { and, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+// 무엇을 볼지·점검 시각·끝난 차를 며칠 전까지 볼지·자동으로 물을지는 설정 › 서버 '약속 점검'(app_config server.promise_check). 새 원칙을 정하면 여기에 약속을 한 줄 더한다.
+import { and, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, estimate, promiseFinding, repairOrder, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, estimate, jobRun, promiseFinding, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
-import { seoulDateTime } from "./time";
+import { seoulDate, seoulDateTime } from "./time";
 
 export class PromiseError extends UserError {}
 
 export const PROMISES = [
   { key: "wo_estimate", label: "작업 지시서는 수리 건의 마지막 승인 견적을 본다", why: "변경 견적 뒤 옛 견적을 읽던 버그(335부1065)" },
-  { key: "cell_plan", label: "진행 중 테크베이 차의 공정 칸은 지금 규칙의 칸 계획과 같다", why: "공정 칸 확인 띠를 차 한 대씩이 아니라 모든 차에(46라1614·88어1294 등)" },
-  { key: "cell_stat", label: "진행 중 차의 칸 구분(관제만·차체 따라감·판 수)은 지금 규칙으로 다시 매긴 값과 같다", why: "규칙을 바꾸고 칸을 다시 매기지 않던 빈틈(관제만 26칸)" },
+  { key: "rsc_cells", label: "관제의 모든 칸은 우리 보드에 있다", why: "칸 정의(대표 12-14): 관제에 있는 칸은 하지 않는 일이라도 '관제만'으로 보드에 있어야 함" },
+  { key: "rsc_name", label: "관제 파츠 이름은 모든 화면(작업 패널·보드·태블릿·인쇄)에서 같다", why: "작업 패널만 진단 이름으로 보이던 버그(335부1065)" },
+  { key: "cell_plan", label: "테크베이 차의 공정 칸은 지금 규칙의 칸 계획과 같다", why: "공정 칸 확인 띠를 차 한 대씩이 아니라 모든 차에(46라1614·88어1294 등)" },
+  { key: "cell_stat", label: "칸 구분(관제만·차체 따라감·판 수)은 지금 규칙으로 다시 매긴 값과 같다", why: "규칙을 바꾸고 칸을 다시 매기지 않던 빈틈(관제만 26칸)" },
   { key: "app_dup", label: "한 지시서에 같은 파츠·같은 작업·같은 견적 줄의 앱 칸은 하나다", why: "같은 일 칸이 둘 생기던 버그(88어1294 부품 칸)" },
   { key: "wo_open_done", label: "칸이 다 끝난 작업 지시서는 바로 닫힌다", why: "지시서가 안 닫히던 버그(30너3763)" },
 ] as const;
@@ -24,20 +26,29 @@ export type PromiseKey = (typeof PROMISES)[number]["key"];
 const KEYS = PROMISES.map((p) => p.key) as readonly string[];
 export const promiseLabel = (k: string) => PROMISES.find((p) => p.key === k)?.label ?? k;
 
-/** 끝난 지시서 가운데 '마지막 승인 견적' 약속을 볼 기간 */
-export const DONE_DAYS = 30;
-/** 칸이 다 끝나고 이만큼(분) 지나도 열려 있으면 어긋남. 닫는 일은 1분마다 한다(closeDoneWorkTick). 10분은 대표 2026-12-25 확인 */
-export const OPEN_DONE_MIN = 10;
-
 const CFG_KEY = "server.promise_check";
-export type PromiseCfg = { off: PromiseKey[]; ask: boolean };
-export const DEFAULT_PROMISE_CFG: PromiseCfg = { off: [], ask: true };
+export type PromiseCfg = {
+  off: PromiseKey[];
+  ask: boolean;
+  /** 점검 시각(서울 HH:MM) */
+  at: string;
+  /** 며칠 전에 끝난 차까지 보나(진행 중 차는 늘 봄) */
+  days: number;
+  /** 칸이 다 끝나고 이만큼(분) 지나도 지시서가 열려 있으면 어긋남. 닫는 일은 1분마다 한다(closeDoneWorkTick) */
+  openMin: number;
+};
+export const DEFAULT_PROMISE_CFG: PromiseCfg = { off: [], ask: true, at: "05:30", days: 30, openMin: 10 };
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1;
 
 export function normPromiseCfg(raw: unknown): PromiseCfg {
   const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
     off: Array.isArray(d.off) ? (d.off.filter((k) => typeof k === "string" && KEYS.includes(k)) as PromiseKey[]) : [],
     ask: d.ask !== false,
+    at: typeof d.at === "string" && HM.test(d.at) ? d.at : DEFAULT_PROMISE_CFG.at,
+    days: whole(d.days) ? d.days : DEFAULT_PROMISE_CFG.days,
+    openMin: whole(d.openMin) ? d.openMin : DEFAULT_PROMISE_CFG.openMin,
   };
 }
 export async function loadPromiseCfg(db: Db): Promise<PromiseCfg> {
@@ -50,6 +61,9 @@ const mustOwner = (a: Actor) => {
 };
 export async function savePromiseCfg(db: Db, actor: Actor, cfg: PromiseCfg, now = new Date()) {
   mustOwner(actor);
+  if (!HM.test(cfg.at)) throw new PromiseError("점검 시각을 골라 주세요");
+  if (!whole(cfg.days)) throw new PromiseError("끝난 차를 볼 기간은 1일 이상이어야 합니다");
+  if (!whole(cfg.openMin)) throw new PromiseError("지시서가 닫힐 때까지 기다릴 시간은 1분 이상이어야 합니다");
   const data = normPromiseCfg(cfg);
   await db.insert(appConfig).values({ key: CFG_KEY, data, updatedBy: actor.id, updatedAt: now }).onConflictDoUpdate({ target: appConfig.key, set: { data, updatedBy: actor.id, updatedAt: now } });
   await writeAudit(db, { actorId: actor.id, action: "promise.settings", entityType: "promise_check", entityId: null, after: data });
@@ -61,8 +75,11 @@ type Wo = { id: string; docNo: string; ro: string; est: string | null; status: s
 const labelOf = (w: Pick<Wo, "plate" | "docNo">) => (w.plate ? `${w.plate} · ${w.docNo}` : w.docNo);
 const href = (w: Pick<Wo, "id">) => `/work/${w.id}`;
 
-async function workOrders(db: Db, now: Date): Promise<Wo[]> {
-  const since = new Date(now.getTime() - DONE_DAYS * 86_400_000);
+const sinceOf = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000);
+
+/** 점검할 지시서: 진행 중 모두 + 최근 days 일 안에 끝난 것 */
+async function workOrders(db: Db, now: Date, days: number): Promise<Wo[]> {
+  const since = sinceOf(now, days);
   return db
     .select({ id: workOrder.id, docNo: workOrder.docNo, ro: workOrder.repairOrderId, est: workOrder.estimateId, status: workOrder.status, plate: vehicle.plateNo, completedAt: workOrder.completedAt })
     .from(workOrder)
@@ -91,15 +108,67 @@ export async function checkWoEstimate(db: Db, wos: Wo[]): Promise<Finding[]> {
   return out;
 }
 
-/** 공정 칸 확인(설정 › 파츠×작업)과 같은 셈을 진행 중인 모든 테크베이 차에. 띠·알림 켬/끔과 상관없이 셋 다 본다 */
-export async function checkCellPlan(db: Db, now: Date): Promise<Finding[]> {
+/**
+ * 관제 기록(rsc_log)에 나온 관제 칸마다 우리 보드에 같은 관제 번호의 칸이 있나. 관제 번호를 적기 전에 만든 지시서(관제 번호가 붙은 칸이
+ * 하나도 없음, 12월 초)는 파츠 이름과 작업으로 하나씩 짝짓는다. 관제에서 한 번도 배정·시작되지 않은 칸은 기록이 없어 알 수 없다
+ */
+export async function checkRscCells(db: Db, wos: Wo[]): Promise<Finding[]> {
+  const ros = [...new Set(wos.map((w) => w.ro))];
+  if (!ros.length) return [];
+  const { cellKey, rscProc } = await import("@/modules/repair/parts-task");
+  const { followOpts } = await import("@/modules/partner/rsc-follow-state");
+  const map = (await followOpts(db)).map;
+  const logs = await db
+    .selectDistinct({ ro: rscLog.repairOrderId, id: rscLog.rscTaskId, part: rscLog.partName, task: rscLog.task })
+    .from(rscLog)
+    .where(and(eq(rscLog.kind, "task"), isNotNull(rscLog.rscTaskId), inArray(rscLog.repairOrderId, ros)));
+  const steps = await db
+    .select({ id: workStep.id, ro: workOrder.repairOrderId, part: workStep.part, process: workStep.process, task: workStep.rscTaskId })
+    .from(workStep)
+    .innerJoin(workOrder, eq(workOrder.id, workStep.workOrderId))
+    .where(and(inArray(workOrder.repairOrderId, ros), ne(workOrder.status, "cancelled")));
+  const out: Finding[] = [];
+  for (const ro of ros) {
+    const tasks = new Map(logs.filter((l) => l.ro === ro).map((l) => [l.id!, l]));
+    if (!tasks.size) continue;
+    const mine = steps.filter((s) => s.ro === ro);
+    const linked = new Set(mine.map((s) => s.task).filter((x) => x != null));
+    const free = linked.size ? [] : [...mine];
+    const gone = [...tasks.values()].filter((t) => {
+      if (linked.has(t.id!)) return false;
+      const p = rscProc(t.task ?? "", map);
+      const i = p ? free.findIndex((s) => cellKey(s.part, s.process) === cellKey(t.part, p)) : -1;
+      if (i < 0) return true;
+      free.splice(i, 1);
+      return false;
+    });
+    if (!gone.length) continue;
+    const w = wos.find((x) => x.ro === ro)!;
+    out.push({ check: "rsc_cells", target: w.id, label: labelOf(w), detail: `우리 보드에 없는 관제 칸: ${gone.map((t) => `${t.part ?? "파츠 모름"} ${t.task ?? "작업 모름"}`).sort().join(", ")}`, href: href(w) });
+  }
+  return out;
+}
+
+/** 관제 파츠 이름이 화면마다 같나: 화면들이 쓰는 이름 계산을 그대로 돌려 관제 기록의 이름과 견준다 */
+export async function checkRscName(db: Db, wos: Wo[]): Promise<Finding[]> {
+  const { rscNameDiffs } = await import("@/modules/repair/work-map-store");
+  const out: Finding[] = [];
+  for (const w of wos) {
+    const diffs = await rscNameDiffs(db, { id: w.id, ro: w.ro });
+    if (diffs.length) out.push({ check: "rsc_name", target: w.id, label: labelOf(w), detail: diffs.map((d) => `관제 '${d.rsc}' → ${d.screen} '${d.shown}'`).join(", "), href: href(w) });
+  }
+  return out;
+}
+
+/** 공정 칸 확인(설정 › 파츠×작업)과 같은 셈을 진행 중 차와 최근 days 일 안에 끝난 테크베이 차에. 띠·알림 켬/끔과 상관없이 셋 다 본다 */
+export async function checkCellPlan(db: Db, now: Date, days: number): Promise<Finding[]> {
   const { cellChecks, loadPartsTask } = await import("@/modules/repair/parts-task-store");
   const cfg = (await loadPartsTask(db)).cellCheck;
-  const list = await cellChecks(db, now, { ...cfg, missing: true, extra: true, startedExtra: true });
+  const list = await cellChecks(db, now, { ...cfg, missing: true, extra: true, startedExtra: true }, sinceOf(now, days));
   return list.map((c) => ({ check: "cell_plan" as const, target: c.woId, label: c.plate ? `${c.plate} · ${c.docNo}` : c.docNo, detail: c.issues.join(" / "), href: `/work/${c.woId}` }));
 }
 
-/** 저장된 칸 구분(stat·판 수)이 지금 규칙으로 다시 매긴 값과 다른 칸. 진행 중 지시서만(끝난 차는 대표가 '소급 말고 이후부터'로 정한 규칙이 있어 보지 않음) */
+/** 저장된 칸 구분(stat·판 수)이 지금 규칙으로 다시 매긴 값과 다른 칸. 끝난 차도 본다(대표 2026-12-25: 범위를 제안서대로) */
 export async function checkCellStat(db: Db, wos: Wo[]): Promise<Finding[]> {
   const { cellStatDiffs, loadPartsTask } = await import("@/modules/repair/parts-task-store");
   const { processLabel } = await import("@/modules/repair/work-rules");
@@ -108,7 +177,7 @@ export async function checkCellStat(db: Db, wos: Wo[]): Promise<Finding[]> {
   const STAT: Record<string, string> = { rsc_only: "관제만", follow: "차체 따라감", common: "공통" };
   const st = (x: { stat: string | null; panels: number | null }) => `${x.stat ? (STAT[x.stat] ?? x.stat) : "보통"}${x.panels ? ` ${x.panels}판` : ""}`;
   const out: Finding[] = [];
-  for (const w of wos.filter(open)) {
+  for (const w of wos) {
     // 지금 칸 그대로 둘 차(설정 › 파츠×작업 › 공정 칸 확인)는 규칙을 적용하지 않기로 한 차
     if (w.plate && keep.has(w.plate.replace(/\s+/g, ""))) continue;
     const diffs = await cellStatDiffs(db, w.id, cfg);
@@ -119,9 +188,9 @@ export async function checkCellStat(db: Db, wos: Wo[]): Promise<Finding[]> {
   return out;
 }
 
-/** 같은 지시서에 파츠·작업·견적 줄이 모두 같은 앱 칸(관제 칸 아님)이 둘 이상. 진행 중 지시서만 */
+/** 같은 지시서에 파츠·작업·견적 줄이 모두 같은 앱 칸(관제 칸 아님)이 둘 이상 */
 export async function checkAppDup(db: Db, wos: Wo[]): Promise<Finding[]> {
-  const ids = wos.filter(open).map((w) => w.id);
+  const ids = wos.map((w) => w.id);
   if (!ids.length) return [];
   const steps = await db
     .select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds })
@@ -143,8 +212,8 @@ export async function checkAppDup(db: Db, wos: Wo[]): Promise<Finding[]> {
   return out;
 }
 
-/** 칸이 모두 끝났는데 10분 넘게 열린 지시서(1분마다 닫는 장치가 있으니 남아 있으면 빈틈) */
-export async function checkOpenDone(db: Db, wos: Wo[], now: Date): Promise<Finding[]> {
+/** 칸이 모두 끝났는데 정한 시간(분) 넘게 열린 지시서(1분마다 닫는 장치가 있으니 남아 있으면 빈틈) */
+export async function checkOpenDone(db: Db, wos: Wo[], now: Date, openMin: number): Promise<Finding[]> {
   const ids = wos.filter(open).map((w) => w.id);
   if (!ids.length) return [];
   const rows = await db
@@ -156,7 +225,7 @@ export async function checkOpenDone(db: Db, wos: Wo[], now: Date): Promise<Findi
   for (const r of rows) {
     if (!r.n || r.left) continue;
     const last = new Date(r.last);
-    if (now.getTime() - last.getTime() < OPEN_DONE_MIN * 60_000) continue;
+    if (now.getTime() - last.getTime() < openMin * 60_000) continue;
     const w = wos.find((x) => x.id === r.wo)!;
     out.push({ check: "wo_open_done", target: w.id, label: labelOf(w), detail: `칸 ${r.n}개 모두 끝(마지막 ${seoulDateTime(last)})인데 지시서가 열려 있음`, href: href(w) });
   }
@@ -165,14 +234,16 @@ export async function checkOpenDone(db: Db, wos: Wo[], now: Date): Promise<Findi
 
 /** 켜 둔 약속을 모두 대조한다(바꾸지 않음). 한 약속이 실패해도 나머지는 본다 */
 export async function findBroken(db: Db, cfg: PromiseCfg, now = new Date()): Promise<{ found: Finding[]; failed: string[] }> {
-  const wos = await workOrders(db, now);
+  const wos = await workOrders(db, now, cfg.days);
   const on = (k: PromiseKey) => !cfg.off.includes(k);
   const runs: [PromiseKey, () => Promise<Finding[]>][] = [
     ["wo_estimate", () => checkWoEstimate(db, wos)],
-    ["cell_plan", () => checkCellPlan(db, now)],
+    ["rsc_cells", () => checkRscCells(db, wos)],
+    ["rsc_name", () => checkRscName(db, wos)],
+    ["cell_plan", () => checkCellPlan(db, now, cfg.days)],
     ["cell_stat", () => checkCellStat(db, wos)],
     ["app_dup", () => checkAppDup(db, wos)],
-    ["wo_open_done", () => checkOpenDone(db, wos, now)],
+    ["wo_open_done", () => checkOpenDone(db, wos, now, cfg.openMin)],
   ];
   const found: Finding[] = [];
   const failed: string[] = [];
@@ -246,13 +317,22 @@ export async function runPromiseCheck(db: Db, now = new Date(), opts: { ask?: bo
   return `약속 점검: 어긋남 ${found.length}건(새로 ${fresh.length}·닫힘 ${gone.length})${failed.length ? ` · 멈춘 약속 ${failed.length}` : ""}${qNo ? ` · 개발자 Q&A ${qNo}` : ""}`;
 }
 
+/** 미니 PC 1분 보고마다: 정한 시각이 되면 하루 한 번 점검한다. 그 시각에 서버가 꺼져 있었으면 켜진 뒤 그날 한 번 */
+export async function promiseCheckTick(db: Db, now = new Date()) {
+  const { at } = await loadPromiseCfg(db);
+  if (seoulDateTime(now).slice(11) < at) return null;
+  const [ran] = await db.select({ id: jobRun.id }).from(jobRun).where(and(eq(jobRun.job, "promise_check"), eq(jobRun.runDate, seoulDate(now)))).limit(1);
+  if (ran) return null;
+  const { runJob } = await import("./jobs");
+  return runJob(db, "promise_check", now);
+}
+
 /** 설정 › 서버 '약속 점검' 화면 */
 export async function promiseView(db: Db) {
   const cfg = await loadPromiseCfg(db);
   const rows = await db.select().from(promiseFinding).where(isNull(promiseFinding.resolvedAt));
   rows.sort((a, b) => b.firstSeen.getTime() - a.firstSeen.getTime());
   const [closed] = await db.select({ n: sql<number>`count(*)::int` }).from(promiseFinding).where(sql`${promiseFinding.resolvedAt} is not null`);
-  const { jobRun } = await import("@/db/schema");
   const { desc } = await import("drizzle-orm");
   const [last] = await db.select().from(jobRun).where(eq(jobRun.job, "promise_check")).orderBy(desc(jobRun.startedAt)).limit(1);
   return {
