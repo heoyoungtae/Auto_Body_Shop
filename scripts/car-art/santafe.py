@@ -10,18 +10,23 @@
   hyundai-santafe-2023.png — 5세대 MX5 '디 올 뉴 싼타페'(회색 차), 부위 경계 santafe-mx5-zones.json
   hyundai-palisade-2019.png — 팰리세이드 1세대 LX2(푸른 회색 차), 부위 경계 palisade-zones.json(모드 pal)
   hyundai-santafe-2018.png(TM 처음 모양)은 SUV 기본 그림과 같은 도면이라 따로 만들지 않는다. DM(3세대)은 도면이 없어 SUV 기본 그림.
-accent.py 와 같은 방식. 옆모습은 앞이 왼쪽, 위 모습도 앞이 왼쪽·위쪽이 조수석이라 돌리지 않는다.
+선화는 그랜저(grandeur.py)와 같은 '원본대로' 방법(능선 필터·비최대 억제·두 문턱 + 칠한 면 테두리, 잡티만 버림, 줄마다 고르게 펴서 다시 그림). 바퀴는 원본 휠 살 수대로 새로 그림.
+부위 구역은 accent.py 와 같은 방식. 옆모습은 앞이 왼쪽, 위 모습도 앞이 왼쪽·위쪽이 조수석이라 돌리지 않는다.
 부위는 SUV(suv)와 같다(예전 SUV 그림 기록 호환). 맨 뒤 세로 뒷문 = trunk.
 색 그림(차체 회색·유리 밝은 회색·램프 빨강·타이어 진한 회색)이라 밝기 띠 경계와, 둘레보다 어두운 가는 선(black-hat, 이음선)을 뽑는다.
 제목 글·치수선은 잘라 내거나 지우고, 제조사 엠블럼·차 이름 글자는 둘레 색으로 메운다.
-추가로 필요: pip install scikit-image(가운데 줄 뽑기).
+추가로 필요: pip install scikit-image skan opencv-python-headless.
 """
 import sys, json, subprocess, re, os
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
-from skimage.morphology import skeletonize
+from skimage.morphology import skeletonize, remove_small_objects, closing, disk
+from skimage.filters import sato, apply_hysteresis_threshold
+from skimage.draw import line as draw_line, circle_perimeter
+from scipy.spatial import cKDTree
+from scipy.interpolate import Akima1DInterpolator, splprep, splev
 from shapely.geometry import Polygon, box as rect, Point
 from shapely.ops import unary_union
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -68,10 +73,15 @@ NAME = CFG['name']
 SRC = CFG['src']
 SPEC = CFG['spec']
 THR = 200
+LINES_TXT = os.path.join(BP, f'{NAME}-lines.txt')  # 선화 자료(원본과 견주어 손으로 고침). 없으면 원본에서 뽑아 처음 자료를 만든다
 FILL = 238
 BH, BH_MIN = CFG['bh']
+CFG.setdefault('clip', CFG['bands'][0])  # 능선 볼 때 밝기 아래 끝(타이어 같은 진한 면이 옅은 선을 묻지 않게)
+CFG.setdefault('ridge', (2.0, 5.0))
+# 휠 살(원본 도면에서 셈): (살 수, 살 하나를 두 줄로 그림?, 살 반폭(도)) — CM 넓은 살 6, TM 갈래 살 5×2, MX5 가는 살 18, 팰리세이드 살 10
 HOLLOW = 2
 K = 3
+U = K  # 원본대로 선화는 K배 크기에서(유리·바퀴 자리 좌표 = 그림 px × K 그대로)
 
 
 def gray(rgb):
@@ -80,6 +90,9 @@ def gray(rgb):
     L = (a[..., 0] * 299 + a[..., 1] * 587 + a[..., 2] * 114) // 1000
     red = (a.max(-1) - a.min(-1)) > 60
     return L.clip(0, 255).astype(np.uint8), red
+
+
+BB = {}  # 면마다 그림 네모 안에서 차가 차지한 네모(선화 자료 좌표는 그림 네모 기준이라 그릴 때 이만큼 옮긴다)
 
 
 def load(view):
@@ -139,44 +152,407 @@ def load(view):
     # 유리(밝은 띠)·후미등(빨강) 자리: 차 색 칠하기에서 빼는 곳(glass-lamp.json 에 넣는다)
     glass = ndi.binary_opening((band == 3) & car, iterations=2)[sl2]
     tail = ndi.binary_opening(redm & car, iterations=1)[sl2]
-    # 매끈한 선(smooth_lines.py, 엑센트와 같은 방법): 능선 필터로 찾은 가는 선 + 칠한 면 경계 + 차 둘레 → 줄로 바꿔 다듬어 다시 그림.
-    # 구역·실루엣·유리 자리는 위 그림(같은 테두리 bb)으로 만들어 부위 경계 값이 바뀌지 않는다
-    # 휠 살(회색 무늬)은 크게 흐린 밝기로 띠 두 단계만 봐 벌집 모양 선이 생기지 않게
-    band2 = np.where(redm, 5, np.digitize(ndi.median_filter(blur, 11), CFG['bands'][::2]))
-    band2 = np.where(fill, band2, 9)
-    edge2 = np.zeros_like(fill)
+    # 원본대로 선화(그랜저와 같은 방법): K배로 키운 원본에서 그려진 가는 선(능선·비최대 억제·두 문턱)을 모두 따고,
+    # 진한 면(타이어·몰딩·필러)·빨간 램프·유리(밝은 띠) 테두리를 더해 가운데 줄로 만든 뒤 줄마다 고르게 펴서 다시 그린다.
+    # 짧은 조각은 점·잡티만 버린다(대표 2026-12-25 "원본으로 다시 선화하라. 생략된 선이 많네")
+    up = lambda m: cv2.resize(m.astype(np.uint8), (m.shape[1] * U, m.shape[0] * U), interpolation=cv2.INTER_NEAREST).astype(bool)
+    rgbU = cv2.resize(np.array(full)[sl], (orig.shape[1] * U, orig.shape[0] * U), interpolation=cv2.INTER_LANCZOS4)
+    aU = rgbU.astype(np.float32)
+    LU = aU @ np.array([0.299, 0.587, 0.114], np.float32)
+    ridge = ridge_lines(ndi.gaussian_filter(LU, 0.7 * U))  # 늘린 JPEG 의 가로 줄무늬가 선으로 잡히지 않게 조금 흐림
+    Lm = ndi.median_filter(LU, 7)
+    cls = np.zeros(LU.shape, np.uint8)
+    dark = remove_small_objects(ndi.binary_opening(Lm < CFG['bands'][0], iterations=2), max_size=150)
+    glassU = remove_small_objects(ndi.binary_opening(Lm >= CFG['bands'][1], iterations=4), max_size=3000)
+    redU = remove_small_objects(ndi.median_filter(aU[..., 0] - aU[..., 1], 5) > 30, max_size=40)
+    # 무늬 있는 진한 면(그릴 그물·범퍼 아래 검은 부분): 크게 뭉갠 밝기로 면을 잡아 테두리만(그랜저와 같은 생각)
+    mesh = remove_small_objects(ndi.binary_opening(ndi.median_filter(LU, 15) < CFG['bands'][0] - 15, iterations=3), max_size=2500)
+    cls[mesh] = 4
+    cls[glassU] = 1
+    cls[dark] = 2
+    cls[redU] = 3
+    edgeU = np.zeros(cls.shape, bool)
     for dy, dx in ((0, 1), (1, 0)):
-        diff = band2[dy:, dx:] != band2[:band2.shape[0] - dy, :band2.shape[1] - dx]
-        edge2[dy:, dx:] |= diff
-        edge2[:band2.shape[0] - dy, :band2.shape[1] - dx] |= diff
-    edge2 &= fill
-    # 차 둘레는 혹 없이(원본 3px 가우스로 모양을 고른 뒤 테두리)
-    carS = ndi.gaussian_filter(car.astype(np.float32), 3) > 0.5
-    rim = carS & ~ndi.binary_erosion(carS, iterations=1)
-    up = lambda m: cv2.resize(m.astype(np.uint8), (m.shape[1] * K, m.shape[0] * K), interpolation=cv2.INTER_NEAREST).astype(bool)
-    near = up(ndi.binary_dilation(line | car, iterations=2) & ndi.binary_dilation(car, iterations=3))
-    # 원본은 작은 그림을 늘린 JPEG 라 네모 무늬가 능선으로 잡힌다: 먼저 흐리고, 문턱을 높이고, 짧은 조각은 버린다
-    rid = smooth_lines.ridge(ndi.gaussian_filter(orig.astype(np.float32), 1.2), K, body & car, lo=0.15, hi=0.35)
-    lab, n = ndi.label(rid, structure=np.ones((3, 3)))
-    if n:
-        ext = ndi.find_objects(lab)
-        rid = np.isin(lab, [i + 1 for i, e in enumerate(ext) if max(e[0].stop - e[0].start, e[1].stop - e[1].start) >= 15 * K])
-    # 넓게 잡힌 덩어리(어두운 면·휠 무늬가 능선으로 잡힌 곳)는 빼고 가는 선만: 뼈대가 벌집 모양이 되지 않게
-    thick = cv2.morphologyEx(rid.astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7 * K + 1, 7 * K + 1))).astype(bool)
-    rid &= ~cv2.dilate(thick.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=K).astype(bool)
-    # 휠·타이어 안(진한 띠 0)은 능선을 쓰지 않는다
-    dark = ndi.binary_opening(band == 0, iterations=3)
-    rid &= ~up(ndi.binary_dilation(dark, iterations=2))
-    # 차 둘레는 칠한 면 경계(rim) 한 줄로만: 둘레 가까이 잡힌 능선은 빼 두 줄이 되지 않게
-    nearrim = ndi.binary_dilation(rim, iterations=6)
-    rid &= ~up(nearrim)
-    edge2 &= ~nearrim
-    hi = (rid | smooth_lines.ridge_edges(edge2 | rim, K)) & near
-    if os.environ.get('DBG'):
-        dbg = np.full(hi.shape + (3,), 255, np.uint8); dbg[rid] = (255, 0, 0); dbg[smooth_lines.ridge_edges(edge2, K)] = (0, 160, 0); dbg[smooth_lines.ridge_edges(rim, K)] = (0, 0, 255)
-        Image.fromarray(dbg).save(f'/tmp/sf/dbg-{view}.png')
+        d = cls[dy:, dx:] != cls[:cls.shape[0] - dy, :cls.shape[1] - dx]
+        edgeU[dy:, dx:] |= d
+    # 넓게 칠한 진한 면(타이어 등) 속 무늬는 버림
+    bigd = remove_small_objects(ndi.binary_opening(dark, iterations=4), max_size=400)
+    ridge &= ~ndi.binary_erosion(bigd, iterations=3)
+    sk = skeletonize(ndi.binary_dilation(ridge) | closing(edgeU, disk(1)))
+    sk = remove_small_objects(sk, max_size=12 * U, connectivity=2)
+    for _ in range(2):
+        sk = link_ends(sk, D=12 * U, ang=35)
+    lab, n = ndi.label(sk, structure=np.ones((3, 3)))
+    for i, o in enumerate(ndi.find_objects(lab)):
+        if max(o[0].stop - o[0].start, o[1].stop - o[1].start) < 18 * U:
+            sk[o][lab[o] == i + 1] = False
+    # 차 둘레: 칠한 면을 고르게(원본 3px 가우스) 한 모양의 테두리 한 줄, 그 가까이 잡힌 선은 뺌
+    carS = ndi.gaussian_filter(up(car).astype(np.float32), 3 * U) > 0.5
+    rim = carS & ~ndi.binary_erosion(carS)
+    sk = (sk & ~ndi.binary_dilation(rim, iterations=4 * U) & carS) | rim
+    hi = sk
     hsl = (slice(bb[1] * K, bb[3] * K), slice(bb[0] * K, bb[2] * K))
+    BB[view] = bb
     return Image.fromarray(a).crop(bb), car[sl2], glass, tail, hi[hsl]
+
+
+# ── 원본대로 선화(그랜저 grandeur.py 4102c12d 와 같은 방법, 대표 2026-12-25 "원본으로 다시 선화하라") ──
+def link_ends(sk, D=30, ang=40):
+    """끊긴 선 잇기: 선 끝점끼리 거리 D 안이고 두 끝의 방향이 서로 마주 보면(각 ang 안) 곧은 선으로 잇는다"""
+    nb = ndi.convolve(sk.astype(np.uint8), np.ones((3, 3), np.uint8), mode='constant') - 1
+    ey, ex = np.where(sk & (nb == 1))
+    if len(ey) < 2:
+        return sk
+    lab, _ = ndi.label(sk, structure=np.ones((3, 3)))
+    pts = np.stack([ey, ex], 1)
+    dirs = []
+    for y, x in pts:
+        y0, x0 = max(0, y - 8), max(0, x - 8)
+        yy, xx = np.where(sk[y0:y + 9, x0:x + 9] & (lab[y0:y + 9, x0:x + 9] == lab[y, x]))
+        v = np.array([y - (yy.mean() + y0), x - (xx.mean() + x0)])
+        n = np.hypot(*v)
+        dirs.append(v / n if n > 0.5 else np.zeros(2))
+    dirs = np.array(dirs)
+    c = np.cos(np.radians(ang))
+    pairs = []
+    for i, j in cKDTree(pts).query_pairs(D):
+        v = pts[j] - pts[i]
+        d = np.hypot(*v)
+        if d >= 1 and dirs[i] @ (v / d) > c and dirs[j] @ (-v / d) > c:
+            pairs.append((d, i, j))
+    out, used = sk.copy(), set()
+    for d, i, j in sorted(pairs):
+        if i in used or j in used:
+            continue
+        used |= {i, j}
+        rr, cc = draw_line(*pts[i], *pts[j])
+        out[rr, cc] = True
+    return out
+
+
+def ridge_lines(L):
+    """밝기(U배) → 원본에 그려진 가는 선의 가운데 줄(참/거짓). 빠지는 선이 없게(대표 "원본으로 다시 선화하라. 생략된 선이 많네"):
+    1) 밝기 아래 끝을 자름(CFG['clip']) → 타이어·필러 같은 진한 면이 옅은 선을 묻지 않게
+    2) 능선 필터(sato, 어두운 줄) 3) 선 가로 방향으로 양옆보다 센 곳만(가는 비최대 억제) → 나란한 두 줄이 붙어 사다리가 되지 않음
+    4) 두 문턱(높은 곳에 이어진 낮은 곳까지 살림)"""
+    from skimage.feature import hessian_matrix
+    Ln = np.clip(L, CFG['clip'], 255).astype(np.float32)
+    r = sato(Ln, sigmas=[0.8 * U, 1.2 * U], black_ridges=True).astype(np.float32)
+    Hrr, Hrc, Hcc = hessian_matrix(r, sigma=0.75 * U, order='rc', use_gaussian_derivatives=False)
+    l2 = (Hrr + Hcc - np.sqrt((Hrr - Hcc) ** 2 + 4 * Hrc ** 2)) / 2
+    vy, vx = Hrc, l2 - Hrr
+    n = np.hypot(vy, vx) + 1e-9
+    vy, vx = (vy / n).astype(np.float32), (vx / n).astype(np.float32)
+    H, W = r.shape
+    yy, xx = np.mgrid[:H, :W].astype(np.float32)
+    a1 = cv2.remap(r, xx + vx, yy + vy, cv2.INTER_LINEAR)
+    a2 = cv2.remap(r, xx - vx, yy - vy, cv2.INTER_LINEAR)
+    return apply_hysteresis_threshold(np.where((r >= a1) & (r >= a2), r, 0), *CFG['ridge'])
+
+
+def smooth_draw(sk, sigma=5 * U, width=2):
+    """가운데 줄(1px) → 줄 조각마다 좌표를 가우스로 고르게 편 뒤 같은 굵기로 다시 그림(안티앨리어싱).
+    픽셀 계단·울퉁불퉁한 떨림이 없어진다(대표 2026-12-25 "아직도 선이 울퉁불퉁하네"). 조각 끝(갈림·끝점)은 그대로 둬 이음매가 벌어지지 않게.
+    pip install skan"""
+    from skan import Skeleton
+    out = np.full(sk.shape, 255, np.uint8)
+    if not sk.any():
+        return out
+    # 짧은 외톨이 조각(점·짧은 대시)과 짧은 잔가지를 버린다(두 번: 가지를 떼면 새 가지가 드러남)
+    for _ in range(2):
+        g = Skeleton(sk)
+        nb = ndi.convolve(sk.astype(np.uint8), np.ones((3, 3), np.uint8), mode='constant') - 1
+        keep = np.zeros_like(sk)
+        for i in range(g.n_paths):
+            p = g.path_coordinates(i)
+            ln = np.hypot(*np.diff(p, axis=0).T).sum()
+            ea, eb = nb[p[0][0], p[0][1]] <= 1, nb[p[-1][0], p[-1][1]] <= 1
+            ring = np.hypot(*(p[0] - p[-1])) < 1.5 and len(p) > 2   # 작은 고리(잡티 점)
+            if (ea and eb and ln < 12 * U) or ((ea != eb) and ln < 3 * U) or (ring and ln < 3 * 12 * U):
+                continue
+            keep[p[:, 0], p[:, 1]] = True
+        sk = skeletonize(keep)
+    g = Skeleton(sk)
+    for i in range(g.n_paths):
+        p = g.path_coordinates(i).astype(np.float32)
+        q = p
+        if len(p) > 4:
+            closed = len(p) > 8 and np.hypot(*(p[0] - p[-1])) < 1.5
+            mode = 'wrap' if closed else 'nearest'
+            q = np.stack([ndi.gaussian_filter1d(p[:, 0], sigma, mode=mode), ndi.gaussian_filter1d(p[:, 1], sigma, mode=mode)], 1)
+            if not closed:
+                # 끝 가까이는 원래 끝으로 서서히 되돌림(이음매 맞춤)
+                n = min(len(p) // 2, int(sigma * 2))
+                if n > 0:
+                    w = np.linspace(1, 0, n)[:, None]
+                    q[:n] = w * p[:n] + (1 - w) * q[:n]
+                    q[-n:] = w[::-1] * p[-n:] + (1 - w[::-1]) * q[-n:]
+        pts = np.round(q[:, ::-1] * 16).astype(np.int32).reshape(-1, 1, 2)
+        cv2.polylines(out, [pts], False, 60, width, cv2.LINE_AA, shift=4)
+    return out
+
+
+def wheel_art(sk, cx, cy, R):
+    """바퀴 자리(타이어 반지름 R)를 지우고 원본 휠 모양으로 다시 그림(그랜저 wheel_art 와 같은 생각)"""
+    H, W = sk.shape
+    yy, xx = np.ogrid[:H, :W]
+    sk[(yy - cy) ** 2 + (xx - cx) ** 2 <= (R * 1.12) ** 2] = False
+    r = R * 0.64
+    for rad in (R, r, r * 0.93, r * 0.24, r * 0.1):
+        rr, cc = circle_perimeter(int(round(cy)), int(round(cx)), int(round(rad)), shape=sk.shape)
+        sk[rr, cc] = True
+    n, pair, hw = WHEEL
+    for k in range(n):
+        t0 = np.radians(90 + k * 360 / n)
+        for t in ((t0 - np.radians(hw), t0 + np.radians(hw)) if pair else (t0,)):
+            p0 = (cy - r * 0.24 * np.sin(t), cx + r * 0.24 * np.cos(t))
+            p1 = (cy - r * 0.93 * np.sin(t), cx + r * 0.93 * np.cos(t))
+            rr, cc = draw_line(int(p0[0]), int(p0[1]), int(p1[0]), int(p1[1]))
+            ok = (rr >= 0) & (rr < H) & (cc >= 0) & (cc < W)
+            sk[rr[ok], cc[ok]] = True
+    return sk
+
+
+# ── 선화 자료(카니발 minivan.py 와 같은 방식: 선마다 지나는 점을 적고 매끈한 곡선으로 그림) ──
+SLACK = 0.8  # 짚은 점에서 벗어나도 되는 폭(원본 px): 원본이 흐려 점이 조금씩 흔들리므로 카니발(0.22)보다 넓게
+
+
+def hermite(pts, ax=None, soft=False):
+    """점들을 지나는 곡선→ 점·기울기·간격.
+    완만하게만 휘는 줄(바퀴 아치·차 둘레)은 고르게 편 3차 스플라인, 곧은 줄과 꺾임이 섞인 줄은 makima(곧은 곳은 곧게, 굽은 곳만 둥글게).
+    ax=(축, 합)이면 대칭축에 닿는 끝에 거울 점을 덧대 가운데서 꺾이지 않게 한다"""
+    p = np.array(pts, float)
+    # 긴 직선 바로 옆에 짧은 굽이가 있으면 직선이 불룩해진다 → 직선 양 끝 가까이에 점을 하나씩 더 둔다
+    q = [p[0]]
+    ln = np.hypot(*np.diff(p, axis=0).T)
+    for i, n in enumerate(ln):
+        a, b = p[i], p[i + 1]
+        if i > 0 and n > 1.8 * ln[i - 1]:
+            q.append(a + (b - a) * min(ln[i - 1] / n, 1 / 3))
+        if i < len(ln) - 1 and n > 1.8 * ln[i + 1]:
+            q.append(b - (b - a) * min(ln[i + 1] / n, 1 / 3))
+        q.append(b)
+    p = np.array(q)
+    if len(p) == 2:
+        return p, np.array([p[1] - p[0]] * 2), np.array([1.0])
+    a = b = 0
+    k = min(3, len(p) - 1)
+    if (p[0] == p[-1]).all():
+        p = np.concatenate([p[-1 - k:-1], p, p[1:1 + k]])
+        a = b = k
+    elif ax:
+        i, m = ax
+
+        def mir(z):
+            z = z.copy()
+            z[:, i] = m - z[:, i]
+            return z[::-1]
+        head, tail = p[1:1 + k], p[-1 - k:-1]
+        if abs(p[-1][i] - m / 2) < 0.1:
+            p, b = np.concatenate([p, mir(tail)]), k
+        if abs(p[0][i] - m / 2) < 0.1:
+            p, a = np.concatenate([mir(head), p]), k
+    t = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    dp = np.diff(p, axis=0)
+    g = np.unwrap(np.arctan2(dp[:, 1], dp[:, 0]))
+    ln = np.diff(t)
+    if not soft and (len(p) < 6 or np.abs(np.diff(g)).max() > np.radians(28) or (np.maximum(ln[1:], ln[:-1]) / np.minimum(ln[1:], ln[:-1])).max() > 3.2):
+        v = Akima1DInterpolator(t, p, method='makima')(t, 1)
+        e = len(p) - b
+        return p[a:e], v[a:e], np.diff(t[a:e])
+    w = np.ones(len(p))
+    if not a:
+        w[0] = 50
+    if not b:
+        w[-1] = 50
+    n = len(p)
+    tck, _ = splprep(p.T, u=t, w=w, k=min(3, n - 1), s=n * SLACK ** 2)
+    p, v = np.stack(splev(t, tck), 1), np.stack(splev(t, tck, der=1), 1)
+    e = len(p) - b
+    return p[a:e], v[a:e], np.diff(t[a:e])
+
+
+def beziers(pts, ax=None, soft=False):
+    p, v, h = hermite(pts, ax, soft)
+    return [(p[i], p[i] + v[i] * h[i] / 3, p[i + 1] - v[i + 1] * h[i] / 3, p[i + 1]) for i in range(len(h))]
+
+
+def circle(x, y, r):
+    c = r * 0.5522847
+    q = [(x + r, y), (x, y + r), (x - r, y), (x, y - r), (x + r, y)]
+    t = [(0, c), (-c, 0), (0, -c), (c, 0), (0, c)]
+    return [tuple(np.array(z, float) for z in (q[i], np.add(q[i], t[i]), np.subtract(q[i + 1], t[i + 1]), q[i + 1])) for i in range(4)]
+
+
+def seed_lines(sk):
+    """처음 선화 자료: 원본에서 뽑은 가운데 줄(K배) → 줄마다 점 목록(원본 px). 끊긴 끝은 가는 방향으로 가까운 선까지 늘여 붙인다
+    (대표 2026-12-25 "부위별 경계선들이 끊기면 안되지"). 이 자료를 원본과 견주어 손으로 고친다"""
+    from skan import Skeleton
+    g = Skeleton(sk)
+    nb = ndi.convolve(sk.astype(np.uint8), np.ones((3, 3), np.uint8), mode='constant') - 1
+    ys, xs = np.where(sk)
+    tree = cKDTree(np.stack([ys, xs], 1))
+    out = []
+    for i in range(g.n_paths):
+        p = g.path_coordinates(i).astype(float)
+        if len(p) < 2:
+            continue
+        pts = [tuple(z) for z in p]
+        for end in (0, 1):
+            q = p if end else p[::-1]
+            a = q[-1]
+            if nb[int(a[0]), int(a[1])] > 1:
+                continue
+            k = min(8, len(q) - 1)
+            v = q[-1] - q[-1 - k]
+            n = np.hypot(*v)
+            if n < 1:
+                continue
+            v /= n
+            best = None
+            for j in tree.query_ball_point(a, 12 * U):
+                b = np.array([ys[j], xs[j]], float)
+                w = b - a
+                d = np.hypot(*w)
+                if d < 2 or w @ v < d * np.cos(np.radians(40)):
+                    continue
+                if min(np.hypot(*(p - b).T)) < 3:   # 제 줄
+                    continue
+                if best is None or d < best[0]:
+                    best = (d, tuple(b))
+            if best:
+                pts = pts + [best[1]] if end else [best[1]] + pts
+        pts = [(x / U, y / U) for y, x in pts]
+        if np.hypot(*np.subtract(pts[0], pts[-1])) < 0.6 and len(pts) > 4:
+            pts[-1] = pts[0]
+        ln = np.hypot(*np.diff(np.array(pts), axis=0).T).sum()
+        if ln < 6:
+            continue
+        out.append(simplify_open(pts, 1.2))
+    return out
+
+
+def simplify_open(pts, tol):
+    closed = pts[0] == pts[-1]
+    def rdp(p):
+        if len(p) < 3:
+            return p
+        a, b = np.array(p[0]), np.array(p[-1])
+        ab = b - a
+        L = np.hypot(*ab) or 1e-9
+        d = [abs(ab[0] * (q[1] - a[1]) - ab[1] * (q[0] - a[0])) / L for q in p[1:-1]]
+        i = int(np.argmax(d))
+        if d[i] > tol:
+            return rdp(p[:i + 2])[:-1] + rdp(p[i + 1:])
+        return [p[0], p[-1]]
+    if closed:
+        m = len(pts) // 2
+        r = rdp(pts[:m + 1])[:-1] + rdp(pts[m:])
+        return r
+    return rdp(pts)
+
+
+def read_lines():
+    """{NAME}-lines.txt → {면: [선(점 목록 또는 ('o', x, y, r))]}"""
+    out, v = {}, None
+    for ln in open(LINES_TXT, encoding='utf-8'):
+        ln = ln.strip()
+        if not ln or ln[0] == '#':
+            continue
+        if ln[0] == '[':
+            q = ln[1:-1].split()
+            v = q[0]
+            out[v] = []
+            if v == 'wheel':
+                out['_wheel_n'] = ' '.join(q[1:])
+            if len(q) > 1 and q[1][:3] in ('mx=', 'my='):
+                out['_mx_' + v] = (0 if q[1][1] == 'x' else 1, float(q[1][3:]))
+            continue
+        out[v].append(ln)
+    return out
+
+
+def paths_of(lines, mx=None, axm=None):
+    """선 목록 → 베지어 조각. mx = (축, 합): 축 0 = 좌우(x + x' = 합), 1 = 위아래. 'one ' 줄 말고는 거울로 한 번 더 그린다"""
+    res = []
+    for ln in lines:
+        if mx and not ln.startswith(('one ', 'W ')):
+            q = ln[2:] if ln.startswith('~ ') else ln
+            ai, am = mx
+            if q.startswith('o '):
+                c = list(map(float, q[2:].split(',')))
+                if abs(c[ai] - am / 2) > 0.1:
+                    c[ai] = am - c[ai]
+                    res.append(circle(*c))
+            else:
+                def flip(t):
+                    c = list(map(float, t.rstrip('!').split(',')))
+                    c[ai] = am - c[ai]
+                    return f'{c[0]:g},{c[1]:g}' + ('!' if t.endswith('!') else '')
+                toks = q.split()
+                if not all(abs(float(t.rstrip('!').split(',')[ai]) - am / 2) < 0.1 for t in toks):
+                    res += paths_of([(ln[:2] if ln.startswith('~ ') else '') + ' '.join(flip(t) for t in toks)], None, mx)
+        axm = mx or axm
+        if ln.startswith('one '):
+            ln = ln[4:]
+        if ln.startswith('W '):
+            res += wheel_paths(*map(float, ln[2:].split(',')))
+            continue
+        soft = ln.startswith('~ ')
+        ln = ln[2:] if soft else ln
+        if ln.startswith('o '):
+            res.append(circle(*map(float, ln[2:].split(','))))
+            continue
+        path, cur = [], []
+        for t in ln.split():
+            cur.append(tuple(map(float, t.rstrip('!').split(','))))
+            if t.endswith('!') and len(cur) > 1:
+                path += beziers(cur, axm, soft)
+                cur = cur[-1:]
+        if len(cur) > 1:
+            path += beziers(cur, axm, soft)
+        if path:
+            res.append(path)
+    return res
+
+
+def wheel_paths(cx, cy, R):
+    """바퀴: 타이어 원(R) + [wheel n b] 자료(휠 중심 기준 원본 px, 위가 +y).
+    맨 위 살 하나만 적으면 n번 돌려 그린다. 'p ' 줄(볼트)은 b번, 'm ' 줄은 좌우 거울도 그린다"""
+    out = [circle(cx, cy, R)]
+    n, nb, rows = WHEEL_DEF
+    for row in rows:
+        bolt = row.startswith('p ')
+        ln = row[2:] if bolt else row
+        cnt = nb if bolt else n
+        soft = ln.startswith('~ ')
+        ln = ln[2:] if soft else ln
+        for k in range(cnt):
+            a = np.radians(360 * k / cnt)
+            Rm = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+            if ln.startswith('o '):
+                x, y, r = map(float, ln[2:].split(','))
+                if k == 0 or (x, y) != (0, 0):
+                    z = np.array([x, y]) @ Rm
+                    out.append(circle(cx + z[0], cy - z[1], r))
+                continue
+            mirror = ln.startswith('m ')
+            q = ln[2:] if mirror else ln
+            for half in ((1, -1) if mirror else (1,)):
+                pts = np.array([tuple(map(float, t.split(','))) for t in q.split()]) * [half, 1]
+                z = pts @ Rm
+                out.append(beziers(np.stack([cx + z[:, 0], cy - z[:, 1]], 1), None, soft))
+    return out
+
+
+def svg_lines(paths, w, h, out):
+    def f(p):
+        return ' '.join(f'{z * K:.1f}'.removesuffix('.0') for z in p)
+    d = []
+    for path in paths:
+        d.append('M' + f(path[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in path) + ('Z' if np.allclose(path[0][0], path[-1][3]) else ''))
+    open(out, 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w * K} {h * K}" preserveAspectRatio="none">\n'
+                         f'<path fill="none" stroke="#000" stroke-width="{1.0 * K:g}" stroke-linecap="round" stroke-linejoin="round" d="' + '\n'.join(d) + '"/>\n</svg>\n')
 
 
 def silhouette(im, thr):
@@ -257,6 +633,10 @@ def mask_path(mask, s, ox, oy):
 FRAME = {'side': (470, 170), 'top': (470, 200), 'front': (200, 170), 'rear': (200, 170)}
 GROUND = 166
 LOADED = {v: load(v) for v in SPEC}
+SEED = not os.path.exists(LINES_TXT) or os.environ.get('SEED') == '1'
+SEEDED = {}
+LINES = {} if SEED else read_lines()
+WHEEL_DEF = (int(LINES.get('_wheel_n', '1').split()[0]), int((LINES.get('_wheel_n', '1').split() + ['1'])[1]), LINES.get('wheel', []))
 ims = {v: t[0] for v, t in LOADED.items()}
 sw, sh = ims['side'].size
 tw, th = ims['top'].size
@@ -275,23 +655,33 @@ for v, im in ims.items():
     x = (fw - W) / 2
     y = (fh - Hh) / 2 if v == 'top' else GROUND - Hh
     # 선 굵기는 화면에서 옆모습과 같게(원본 배율이 면마다 달라서)
-    hi = smooth_lines.clean(LOADED[v][4], K, close=2.0, hole=80, width=1.1 * s / sc)
     if v == 'side':
-        # 휠 살 무늬는 흐린 원본에서 벌집처럼 잡힌다: 바퀴 안은 지우고 휠 테(0.66R)·가운데(0.12R)를 원으로 그린다
-        lw = max(1, int(round(1.1 * K)))
-        for cx, cy, r in json.load(open(os.path.join(BP, f'{NAME}-zones.json')))['side']['wheels']:
-            c = (int(round((cx - x) / sc * K * 16)), int(round((cy - y) / sc * K * 16)))
-            R = r / sc * K
-            cv2.circle(hi, c, int(R * 1.08 * 16), 255, -1, cv2.LINE_AA, shift=4)
-            # 바퀴 아래쪽은 차 둘레 선이 타이어와 겹쳐 두 줄이 된다: 가운데 아래 반원(1.2R)을 지우고 타이어 원만
-            cv2.ellipse(hi, c, (int(R * 1.2 * 16), int(R * 1.2 * 16)), 0, 0, 180, 255, -1, cv2.LINE_AA, shift=4)
-            for f in (1.0, 0.66, 0.12):
-                cv2.circle(hi, c, int(R * f * 16), 0, lw, cv2.LINE_AA, shift=4)
-    trace_hi(hi, f'{OUT}/{NAME}-{v}', K)
+        WH = [((cx - x) / sc, (cy - y) / sc, r / sc) for cx, cy, r in json.load(open(os.path.join(BP, f'{NAME}-zones.json')))['side']['wheels']]
+    if SEED:
+        sk = LOADED[v][4].copy()
+        if v == 'side':
+            H_, W_ = sk.shape
+            yy, xx = np.ogrid[:H_, :W_]
+            for cx, cy, r in WH:
+                sk[(yy - cy * K) ** 2 + (xx - cx * K) ** 2 <= (r * K * 1.12) ** 2] = False
+        SEEDED[v] = seed_lines(sk)
+    else:
+        paths = [[tuple(z - np.array(BB[v][:2], float) + 0.5 for z in seg) for seg in p] for p in paths_of(LINES[v], LINES.get('_mx_' + v))]
+        svg_lines(paths, w, h, f'{OUT}/{NAME}-{v}.svg')
     im.save(f'{OUT}/{NAME}-{v}.png')
     L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(LOADED[v][1], sc, x, y), 'px': [w, h], 'sc': sc}
+if SEED:
+    with open(LINES_TXT, 'w', encoding='utf-8') as fo:
+        fo.write(f'# {CFG["what"]} 선화 자료. santafe.py 가 읽는다. 한 줄 = 선 하나(지나는 점 x,y, 매끈한 곡선으로 잇고 ! 붙은 점은 꺾는다), o x,y,r = 동그라미.\n')
+        fo.write('# 좌표는 면마다 그림 네모 안 원본 픽셀(왼쪽 위 0,0). 바퀴는 여기 없다(zones.json 바퀴 자리에 santafe.py 가 그린다).\n')
+        for v in SEEDED:
+            fo.write(f'[{v}]\n')
+            for p in SEEDED[v]:
+                fo.write(' '.join(f'{x:.1f},{y:.1f}'.replace('.0,', ',').removesuffix('.0') for x, y in p) + '\n')
+    sys.exit(f'처음 선화 자료를 만들었습니다: {LINES_TXT} — 다시 돌리면 그립니다')
 print('scale', round(s, 3), round(se, 3), {v: (L[v]['x'], L[v]['y'], L[v]['w'], L[v]['h']) for v in L})
 json.dump(L, open(f'{OUT}/{NAME}-layout.json', 'w'))
+json.dump({v: [int(t) for t in b] for v, b in BB.items()}, open(f'{OUT}/{NAME}-bb.json', 'w'))
 
 
 # ── 부위 구역(zones.py 와 같은 모양 규칙) ──
