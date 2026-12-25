@@ -17,6 +17,7 @@ PR 을 올리기 전에 아래를 점검하고, `npm run typecheck && npx vitest
 - [ ] **기록 보관함 목록**: 조회줄 목록(`src/modules/listq/registry.ts` 의 `LISTS`)을 새로 만들면 `src/modules/listq/archive.ts` 의 `ARCHIVE` 에도 넣는다. 검사: `tests/unit/archive-lists.test.ts`
 - [ ] **실시간 반영**: 새 업무 표를 만들면 화면 실시간 반영 알림 트리거를 붙인다(`CREATE TRIGGER <표>_live AFTER INSERT OR UPDATE OR DELETE ON <표> FOR EACH ROW EXECUTE FUNCTION live_notify_any()`, 마이그레이션 0127). 앱이 저절로 계속 쓰는 시스템 표(기록·상태 저장)는 붙이지 않는다. 화면을 열기만 해도(GET) 업무 표에 쓰는 화면은 만들지 않는다(열린 화면들이 서로 계속 새로 읽음).
 - [ ] **법령 근거 글**: 앱 글에 '○○법 제N조' 근거를 넣거나 고치면 `LAW_REFS_WRITE=1 npx vitest run tests/unit/law-refs.test.ts` 로 `src/modules/law/refs.json` 을 다시 만든다(설정 › 법령 근거가 이 목록으로 조문을 받는다). 검사: `tests/unit/law-refs.test.ts`
+- [ ] **약속 점검**: 대표가 새 원칙(늘 지켜져야 할 규칙)을 정하면, 그 원칙에 닿는 화면·계산 자리를 찾아 PR 글에 적고, 운영 자료로 대조할 수 있으면 `src/modules/platform/promise-check.ts` 의 `PROMISES` 에 약속을 한 줄 더한다(매일 새벽 운영 전체를 대조, 새 어긋남은 개발자 Q&A 로 자동). 검사: `tests/integration/promise-check.test.ts`
 - [ ] 메뉴·주소를 더했으면 메뉴 찾기·주소 도움말 시험(`tests/unit/menu*.test.ts`, `route-help.test.ts`)도 통과하는지 본다.
 
 CI 는 `빠른 검사`(타입+단위 시험, 1~2분) · `통합 시험 1~4/4`(DB 시험을 4대에 나눔) · `빌드` 를 동시에 돌리고, 마지막 `check` 가 셋을 묶는다.

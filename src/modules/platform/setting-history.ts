@@ -36,6 +36,7 @@ const CFG_LABEL: [string, string, string?][] = [
   ["estimate.builtin_rules", "같이 넣는 작업(앱 기본)", "/settings/estimate-rules"],
   ["work.basis", "작업·검사 기준", "/settings/work-basis"],
   ["work.parts_task", "파츠×작업 설정", "/settings/work-basis"],
+  ["server.promise_check", "약속 점검", "/settings/server#promise"],
   ["money.basis", "돈·구매 기준", "/settings/money-basis"],
   ["ledger.basis", "거래처 원장 기준", "/settings/money-basis"],
   ["people.basis", "인사 기준", "/settings/people-basis"],

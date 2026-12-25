@@ -14,6 +14,8 @@ while true; do
   [ "$hm" = "0300" ] && call virus_scan
   # 법령 개정 확인·근거 조문 받기(법제처). 못 돌았으면 07:00 daily 가 한 번 더 한다
   [ "$hm" = "0430" ] && call law_watch
+  # 약속 점검: 늘 지켜져야 할 약속에 어긋난 것 모으기(새로 생기면 개발자 Q&A 로 자동으로 묻기)
+  [ "$hm" = "0530" ] && call promise_check
   s=$(date +%S | sed 's/^0//')
   sleep $((60 - s))
 done
