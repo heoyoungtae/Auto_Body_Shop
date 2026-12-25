@@ -1,5 +1,5 @@
 // 자동 생성 파일(scripts/car-art/jeep.py) — 직접 고치지 말 것.
-// 지프(박스형 SUV) 그림: GetOutlines(getoutlines.com) 무료 도면 Jeep Wrangler Unlimited 2019(옆)·Jeep Wrangler 2018(위·앞·뒤), CC BY 4.0 을 선화로 바꾼 것.
+// 지프(박스형 SUV) 그림(선화).
 // 면 좌표와 "s_" 규칙은 car-art-data.ts 와 같다. SUV 와 같은 부위 id(위 모습엔 뒷유리·뒷범퍼 없음).
 import type { ArtBody } from "./car-art-data";
 

@@ -1,5 +1,5 @@
 // 자동 생성 파일(scripts/car-art/pickup.py) — 직접 고치지 말 것.
-// 픽업트럭 그림: GetOutlines(getoutlines.com) 무료 도면 2019 Chevrolet Colorado ZR2(CC BY 4.0)를 선화로 바꾼 것.
+// 픽업트럭 그림(선화).
 // 안테나·스노클·그릴 글자·엠블럼은 지웠다. 면 좌표와 "s_" 규칙은 car-art-data.ts 와 같다.
 import type { ArtBody } from "./car-art-data";
 
