@@ -1,10 +1,18 @@
 // 읽기 전용 개발자 창구(대표 2026-12-19): 대표만 발급, 조회만, 비밀 칸·로그인 표 못 봄, 회수·기간 끝이면 못 씀
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { appConfig, auditLog } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { checkDevSql, devKeysView, findDevKey, issueDevKey, resetDevRoleCache, revokeDevKey, runDevQuery } from "@/modules/platform/dev-access";
+import { checkDevPhoto, checkDevSql, devKeysView, findDevKey, issueDevKey, readDevPhoto, resetDevRoleCache, revokeDevKey, runDevQuery } from "@/modules/platform/dev-access";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { resolveStored } from "@/modules/platform/storage";
+import { repairOrder } from "@/db/schema";
 import { seedShop, testDb } from "./db";
+import { estimating } from "./flow";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 let db: Db;
 let ids: Awaited<ReturnType<typeof seedShop>>;
@@ -72,6 +80,34 @@ describe("개발자 창구", () => {
     const { token } = await issueDevKey(db, owner(), { label: "Claude", days: 1, password: ids.password }, new Date("2026-12-01T00:00:00Z"));
     expect(await findDevKey(db, token, Date.parse("2026-12-01T12:00:00Z"))).not.toBeNull();
     expect(await findDevKey(db, token, Date.parse("2026-12-02T00:00:01Z"))).toBeNull();
+  });
+});
+
+describe("차 사진 보기", () => {
+  beforeAll(() => {
+    process.env.STORAGE_DIR = mkdtempSync(join(tmpdir(), "abs-files-"));
+  });
+  it("차 사진 폴더의 사진·동영상만 열고, 서명·다른 폴더는 열지 않으며 감사 기록이 남는다", async () => {
+    const { token } = await issueDevKey(db, owner(), { label: "Claude", days: 7, password: ids.password });
+    const key = (await findDevKey(db, token))!;
+    const photo = "wo/wo-2612-9999/aaaa.webp";
+    await mkdir(dirname(resolveStored(photo)), { recursive: true });
+    await writeFile(resolveStored(photo), Buffer.from("RIFF0000WEBP"));
+    const r = await readDevPhoto(db, key, "/" + photo.toUpperCase(), "1.2.3.4");
+    expect(r.rel).toBe(photo);
+    expect(r.bytes.length).toBe(12);
+    await expect(readDevPhoto(db, key, "wo/wo-2612-9999/none.jpg", null)).rejects.toThrow(/없는 파일/);
+    for (const bad of ["hr/u1/x.bin", "exp/1/a.jpg", "quotes/q/a.pdf", "estimate/e/a.png", "sign/u/a.png", "qa/qa-1/a.jpg", "ro/../hr/x.jpg", "ro/ro-1/a.pdf", "quarantine/a.jpg"])
+      expect((await checkDevPhoto(db, bad)).ok, bad).toBe(false);
+    expect((await checkDevPhoto(db, "ro/ro-2612-0001/b.jpg")).ok).toBe(true);
+    expect((await checkDevPhoto(db, "report/x/c.mp4")).ok).toBe(true);
+    expect((await checkDevPhoto(db, "tb-req/abc/d.jpg")).ok).toBe(true);
+    const roId = await estimating(db, ids, new Date("2026-12-01T09:00:00+09:00"));
+    await db.update(repairOrder).set({ signaturePath: "ro/ro-x/sig.png" }).where(eq(repairOrder.id, roId));
+    expect(await checkDevPhoto(db, "ro/ro-x/sig.png")).toEqual({ ok: false, why: "서명 그림은 받을 수 없습니다" });
+    expect((await checkDevPhoto(db, "ro/ro-x/photo.png")).ok).toBe(true);
+    const logs = await db.select().from(auditLog).where(eq(auditLog.action, "server.dev_photo"));
+    expect(logs.length).toBe(2);
   });
 });
 
