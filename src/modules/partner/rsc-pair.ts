@@ -48,17 +48,18 @@ export async function pairRscItems(db: Db, roId: string, d: RscDetail): Promise<
 }
 
 /** 관제 파츠가 맡은 요청 항목 → 우리 작업 지시서의 견적 줄(그 요청에서 온 진단 부위의 줄). 짝이 없으면 null */
-export async function linesForRscPart(db: Db, woId: string, roId: string, itemIds: string[] | undefined, byItem: Map<string, number>): Promise<string[] | null> {
+/** estimateId = 이 견적의 줄로(변경 견적 잇기는 지시서 견적이 아직 바뀌기 전이라 새 견적을 준다, 대표 2026-12-25 335부1065). 없으면 지시서 견적 */
+export async function linesForRscPart(db: Db, woId: string, roId: string, itemIds: string[] | undefined, byItem: Map<string, number>, estimateId?: string | null): Promise<string[] | null> {
   const reqs = [...new Set((itemIds ?? []).map((i) => byItem.get(i)).filter((n): n is number => n != null))];
   if (!reqs.length) return null;
   const ds = (await db.select({ id: roDamage.id, reqNos: roDamage.reqNos }).from(roDamage).where(eq(roDamage.repairOrderId, roId))).filter((x) => x.reqNos.some((n) => reqs.includes(n)));
   if (!ds.length) return null;
-  const [wo] = await db.select({ estimateId: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId));
-  if (!wo?.estimateId) return null;
+  const est = estimateId ?? (await db.select({ estimateId: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId)))[0]?.estimateId;
+  if (!est) return null;
   const ls = await db
     .select({ id: estimateLine.id, approved: estimateLine.approved })
     .from(estimateLine)
-    .where(and(eq(estimateLine.estimateId, wo.estimateId), inArray(estimateLine.damageId, ds.map((x) => x.id))));
+    .where(and(eq(estimateLine.estimateId, est), inArray(estimateLine.damageId, ds.map((x) => x.id))));
   const ids = ls.filter((l) => l.approved !== false).map((l) => l.id);
   return ids.length ? ids : null;
 }

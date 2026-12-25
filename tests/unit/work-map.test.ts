@@ -174,3 +174,29 @@ describe("뒷범퍼,리어램프 탈부착 줄은 범퍼째 떼는 것", () => {
     expect(r.name).toBe("뒷범퍼");
   });
 });
+
+describe("관제 파츠 이름(대표 2026-12-15 우리 앱 기준, 12-25 335부1065)", () => {
+  const dm: WmDamage[] = [{ id: "c1", seq: 1, part: "f_bumper", subPart: "클래딩" }];
+  const ls: WmLine[] = [
+    { id: "a", damageId: "c1", name: "앞범퍼 탈부착", category: "bumper", laborCode: null },
+    { id: "c", damageId: "c1", name: "앞범퍼(클래딩) 탈부착", category: "detach", laborCode: null },
+    { id: "p", damageId: "c1", name: "앞범퍼(클래딩) 도장", category: "spot", laborCode: null },
+  ];
+  it("관제에 있는 파츠는 진단 이름이 아니라 관제 이름, 앱에만 파츠는 진단 이름", () => {
+    const rows = workMapRows(
+      [
+        cell("1", "앞범퍼", "detach", ["a"], "done", { rsc: true }),
+        cell("2", "앞범퍼", "assemble", ["a"], "wait", { rsc: true }),
+        cell("3", "가니시", "detach", ["c"], "done", { rsc: true }),
+        cell("4", "가니시", "paint", ["p"], "wait", { rsc: true }),
+        cell("5", "가니시", "assemble", ["c"], "wait", { rsc: true }),
+      ],
+      ls,
+      dm,
+      { detachKinds: DEFAULT_DETACH_KINDS },
+    );
+    expect(rows.filter((r) => !r.body).map((r) => r.name).sort()).toEqual(["가니시", "앞범퍼"]);
+    const app = workMapRows([cell("1", "앞범퍼", "detach", ["c"], "done"), cell("2", "앞범퍼", "assemble", ["c"], "wait")], ls, dm, { detachKinds: DEFAULT_DETACH_KINDS });
+    expect(app[0].name).toBe("앞범퍼(클래딩)");
+  });
+});

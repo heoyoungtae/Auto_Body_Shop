@@ -391,8 +391,15 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
   const car: PlanCell[] = [];
   // 한 줄이 관제 파츠 여럿에 들어 있으면(진단 하나에 요청 둘: 앞범퍼 교체 + 하단 그릴 교체) 줄 이름이 가리키는 파츠 먼저,
   // 없으면 차체 아닌 첫 파츠(대표 2026-12-24 823다8890 그릴 줄이 관제 기타 부품이 아니라 앞범퍼로 셈)
+  // 맡은 요청이 없는 관제 파츠(차체 말고)를 이름으로 딱 가리키는 줄은 그 파츠로(대표 2026-12-25 335부1065 '진행'):
+  // 가니시(클래딩)를 떼려고 관제가 앞범퍼를 따로 두면 요청은 가니시에만 붙는다. 그래도 '앞범퍼 탈부착' 줄은 앞범퍼 일이다.
+  // 이름이 딱 같을 때만(작업 낱말·운전석/조수석·빈칸 뺌). '앞범퍼(클래딩) 탈부착'·'… 앞범퍼 클래딩' 교환 줄은 요청 파츠에 그대로
+  const bare = (n: string) => lineTag(fixWords(n, DEFAULT_ALIASES.words)).replace(/운전석|조수석|양쪽/g, "").replace(/\s+/g, "");
+  const noReq = rscParts.filter((p) => !p.lineIds.length && !sameName(p.name, BODY_PART));
   const byRsc = (l: CellLine) => {
     const mine = rscParts.filter((p) => p.lineIds.includes(l.id));
+    const named = mine.length && noReq.length ? noReq.find((p) => bare(p.name) === bare(l.name)) : undefined;
+    if (named) return named;
     const want = mine.length > 1 ? partOf(l.key, cfg).part : null;
     return (want ? mine.find((p) => !sameName(p.name, BODY_PART) && sameName(p.name, want)) : undefined) ?? mine.find((p) => !sameName(p.name, BODY_PART)) ?? mine[0];
   };
