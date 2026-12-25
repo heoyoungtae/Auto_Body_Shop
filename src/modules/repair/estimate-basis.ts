@@ -192,6 +192,8 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   // 레이 차형이 생기기 전(2026-12-25)에 저장한 낱말: 해치백의 '레이'는 레이로 옮긴다(레이를 먼저 보므로 설정 화면에서 헷갈리지 않게)
   if (d && !("ray" in d)) w.hatch = w.hatch.filter((x) => !DEFAULT_BODY_WORDS.ray.includes(x));
   // 그랜저 IG 차형이 생기기 전(2026-12-25)에 저장한 낱말: 그랜저 HG 의 IG 낱말은 그랜저 IG 로 옮긴다(IG 를 먼저 보므로 설정 화면에서 헷갈리지 않게)
+  // 캐스퍼 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '캐스퍼'는 캐스퍼로 옮긴다
+  if (d && !("casper" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.casper.includes(x));
   if (d && !("grandeur_ig" in d)) w.grandeur_hg = w.grandeur_hg.filter((x) => !DEFAULT_BODY_WORDS.grandeur_ig.includes(x));
   return w;
 };

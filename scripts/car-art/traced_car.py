@@ -5,6 +5,8 @@
   모드 ray — 기아 레이(2023 참고 그림), 해치백과 같은 부위(맨 뒤 해치 = trunk, 조수석 2열 슬라이딩 도어 = r_door)
   모드 ig  — 현대 그랜저 IG(수출명 Azera 2018 참고 그림), 세단과 같은 부위
   모드 lf  — 현대 쏘나타 LF(2015 참고 그림), 세단과 같은 부위
+  모드 casper — 현대 캐스퍼(2024 참고 그림), SUV와 같은 부위
+  모드 k7 / k7p — 기아 K7 YG(Cadenza 2017)·K7 프리미어(Cadenza 2020), 세단과 같은 부위
 면 그림(이 폴더에 둔다, 저장소에는 넣지 않는다): <이름>-side/top/front/rear.png. 선 자료 좌표 = 이 면 그림 화소.
 옆·위 모두 앞 = 왼쪽(돌리지 않음). 읽는 법은 lines_art.py(카니발과 같음). 부위 경계는 <이름>-zones.json.
 accent.py 와 같은 배치·부위 규칙. 면 그림은 자동 선 뽑기 없이 손으로 짚은 선만 쓴다.
@@ -28,6 +30,12 @@ CFG = {
            'wheels': [(172, 200, 56.3, 42.2), (658.8, 200, 56.3, 42.2)]},
     'lf': {'name': 'sonata-lf', 'const': 'SONATA_LF_ART', 'title': '세단(쏘나타 LF)', 'what': '현대 쏘나타 LF(2015)', 'note': '세단(sedan)과 같은 부위 id',
            'wheels': [(170.5, 206.5, 60, 45.8), (654, 206.5, 60, 45.8)]},
+    'casper': {'name': 'casper', 'const': 'CASPER_ART', 'title': 'SUV(캐스퍼)', 'what': '현대 캐스퍼(2024)', 'note': 'SUV(suv)와 같은 부위 id',
+               'wheels': [(122.5, 225.3, 53.3, 40.3), (529.3, 225.3, 53.3, 40.3)]},
+    'k7': {'name': 'k7-yg', 'const': 'K7_YG_ART', 'title': '세단(K7 YG)', 'what': '기아 K7 YG(수출명 Cadenza 2017)', 'note': '세단(sedan)과 같은 부위 id',
+           'wheels': [(172, 195.7, 57.2, 43), (643, 195.7, 57.2, 43)]},
+    'k7p': {'name': 'k7-premier', 'const': 'K7_PREMIER_ART', 'title': '세단(K7 프리미어)', 'what': '기아 K7 프리미어(수출명 Cadenza 2020)', 'note': '세단(sedan)과 같은 부위 id',
+            'wheels': [(165.7, 193.5, 56.5, 44), (643, 193.5, 56.5, 44)]},
 }[MODE]
 NAME = CFG['name']
 SPEC = {'side': None, 'top': None, 'front': None, 'rear': None}

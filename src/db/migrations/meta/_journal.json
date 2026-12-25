@@ -1303,6 +1303,13 @@
       "when": 1796911680000,
       "tag": "0185_grandeur_ig_sonata_lf_body",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1796911740000,
+      "tag": "0186_k7_casper_body",
+      "breakpoints": true
     }
   ]
 }
