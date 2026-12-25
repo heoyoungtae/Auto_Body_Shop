@@ -232,3 +232,14 @@ python3 -I traced_car.py trc OUT ../../src/modules/repair/car-art-trax-crossover
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
+
+## 타이어·빈틈 정리(tire-zones.py, 2026-12-25)
+차형 TS 를 어느 스크립트로든 다시 만들면 맨 끝에 한 번 돌린다(모든 차형 공통):
+```
+node rast.cjs /tmp/car-png
+cd ../../src/modules/repair
+python3 -I ../../../scripts/car-art/tire-zones.py --png /tmp/car-png $(ls car-art-*.ts | grep -v -e mask -e frame -e pillars -e cut)
+```
+- 앞·뒷모습 타이어(car-art-mask.ts)를 범퍼 칸에서 빼 바퀴 칸으로.
+- 차 모양(sil)을 선화 바깥선까지 넓히고, 앞·뒤·위 모습에서 어느 부위에도 안 든 빈틈을 가장 많이 맞닿은 부위에 붙인다(바퀴는 맨 나중, 앞·뒤는 범퍼 먼저).
+- 예전 차형(세단·해치백·SUV·승합·화물·픽업)은 화면 범퍼가 CUT_ZONES 모양이다: CUT_ZONES 비움 → 위 명령 → `npx tsx scripts/car-art/dump-views.ts > /tmp/views.json` → `python3 -I cut-zones.py /tmp/views.json ../../src/modules/repair/car-art-cut-zones.ts` → car-art-data.ts·car-art-pickup.ts 에 위 명령 한 번 더 → pillars.py.

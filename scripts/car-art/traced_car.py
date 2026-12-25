@@ -275,7 +275,8 @@ def top_shapes(p, sil, H=200, W=470):
     for part, x1, x2, look in (('hood', a, b, None), ('windshield', b, c, 'glass'), ('roof', c, d, None), ('rear_glass', d, e, 'glass'), ('trunk', e, f, None)):
         out.append(shape(part, rect(x1, dy, x2, H - dy), sil, look))
     out.append(shape('r_bumper', rect(f, 0, W, H), sil))
-    k = p['ks']
+    # 앞펜더는 앞범퍼 끝부터, 뒤펜더는 뒷범퍼 앞까지(대표 2026-12-25 "위에서 보는 것에서 색이 칠해지지 않고 비어있게"): 옆 띠 앞뒤 끝이 어느 칸에도 안 들던 것
+    k = [a] + list(p['ks'][1:4]) + [f]
     for side, y1, y2 in (('r', 0, dy), ('l', H - dy, H)):
         for i, n in enumerate(['f_fender', 'f_door', 'r_door', 'quarter']):
             out.append(shape(f'{side}_{n}', rect(k[i], y1, k[i + 1], y2), sil))
@@ -283,6 +284,16 @@ def top_shapes(p, sil, H=200, W=470):
     out.append(shape('r_mirror', mirror_g(mx, my, mw, mh), sil, free=True))
     out.append(shape('l_mirror', mirror_g(mx, H - my - mh, mw, mh), sil, free=True))
     return out
+
+
+def tires_of(sil, W=200, H=170):
+    """앞·뒷모습 타이어 자리: 차 모양이 가운데에서 끊겨 두 기둥으로 갈라지는 높이 아래(범퍼 칸에서 뺀다 — 대표 2026-12-25 "앞뒤에서도 타이어가 포함된 이유는?")"""
+    ys = [y for y in np.arange(H, 0, -0.5) if sil.contains(Point(W / 2, y))]
+    if not ys:
+        return Polygon()
+    t = sil.intersection(rect(0, ys[0] + 0.5, W, H + 2))
+    # 범퍼 네모 아래 끝까지 잘라 낸다(타이어가 구멍이 되면 d 에 바깥 둘레만 남아 빠지지 않는다)
+    return unary_union([rect(*g.bounds[:3], H + 2) for g in getattr(t, 'geoms', [t]) if g.area > 1])
 
 
 def front_shapes(p, sil, W=200, H=170):
@@ -294,13 +305,21 @@ def front_shapes(p, sil, W=200, H=170):
     fenR, fenL = rect(fx1, fy1, fx2, fy2), rect(*flipx((fx1, fy1, fx2, fy2)))
     out = [shape('windshield', rect(0, 0, W, p['belt']), sil),
            shape('hood', rect(0, p['belt'], W, p['hoodB']).difference(gr).difference(fenR).difference(fenL), sil),
-           shape('f_bumper', rect(0, p['bumper'], W, H).difference(gr).difference(lampR).difference(lampL), sil),
+           shape('f_bumper', rect(0, p['bumper'], W, H).difference(gr).difference(lampR).difference(lampL).difference(tires_of(sil)), sil),
            shape('r_f_fender', fenR, sil), shape('l_f_fender', fenL, sil),
            shape('r_headlamp', lampR, sil, 'lamp'), shape('grille', gr, sil, 'grille'), shape('l_headlamp', lampL, sil, 'lamp')]
     mx, my, mw, mh = p['mirror']
     out.append(shape('r_mirror', mirror_g(mx, my, mw, mh), sil, free=True))
     out.append(shape('l_mirror', mirror_g(W - mx - mw, my, mw, mh), sil, free=True))
+    out += tire_shapes(sil, 'r_f_wheel', 'l_f_wheel', W, H)
     return out
+
+
+def tire_shapes(sil, left, right, W=200, H=170):
+    # 범퍼 칸에서 뺀 타이어는 그 쪽 바퀴 부위(앞모습 = 앞바퀴, 왼쪽에 보이는 것이 조수석)
+    t = tires_of(sil, W, H)
+    t = t.intersection(sil)
+    return [shape(n, t.intersection(r), sil) for n, r in ((left, rect(0, 0, W / 2, H + 2)), (right, rect(W / 2, 0, W, H + 2))) if not t.intersection(r).is_empty]
 
 
 def rear_shapes(p, sil, W=200, H=170):
@@ -310,11 +329,12 @@ def rear_shapes(p, sil, W=200, H=170):
     out = [shape('roof', rect(0, 0, W, p['belt']).difference(rect(gx1, gy1, gx2, gy2)), sil),
            shape('rear_glass', rect(gx1, gy1, gx2, gy2), sil),
            shape('trunk', rect(0, p['belt'], W, p['bumper']).difference(lampL).difference(lampR), sil),
-           shape('r_bumper', rect(0, p['bumper'], W, H).difference(lampL).difference(lampR), sil),
+           shape('r_bumper', rect(0, p['bumper'], W, H).difference(lampL).difference(lampR).difference(tires_of(sil)), sil),
            shape('l_taillamp', lampL, sil, 'tail'), shape('r_taillamp', lampR, sil, 'tail')]
     mx, my, mw, mh = p['mirror']
     out.append(shape('l_mirror', mirror_g(mx, my, mw, mh), sil, free=True))
     out.append(shape('r_mirror', mirror_g(W - mx - mw, my, mw, mh), sil, free=True))
+    out += tire_shapes(sil, 'l_r_wheel', 'r_r_wheel', W, H)
     return out
 
 
