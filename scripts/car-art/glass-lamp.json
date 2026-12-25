@@ -36,10 +36,10 @@
   "accent-sedan-side":  {"wheels": [[661,959,317,199],[2802,968,317,199]], "glass": [36, 37, 82], "lamp": [300], "tail": [205]},
   "accent-sedan-front": {"glass": [40], "mirror": true, "lamp": [[[150,515],[470,600],[470,705],[150,705]]]},
   "accent-sedan-rear":  {"glass": [28], "tail": [117, 129, 133, 118, 135, 130]},
-  "grandeur-side": {"wheels": [[954, 1096, 369, 264], [3933, 1096, 369, 264]], "glass": [6, 5, 7], "lamp": [24, 25], "tail": [13]},
-  "grandeur-front": {"glass": [3, 4], "lamp": [13, 14, 16, 17]},
+  "grandeur-side": {"wheels": [[954, 1096, 369, 264], [3933, 1096, 369, 264]], "glass": [6, 5, 7], "lamp": [25, 26], "tail": [{"raw": [[4617, 645], [4857, 609], [5130, 577], [5130, 625], [4857, 641], [4617, 661]]}]},
+  "grandeur-front": {"glass": [4], "lamp": [13, 14, 16, 17]},
   "grandeur-rear": {"glass": [6], "tail": [13]},
-  "grandeur-hg-side": {"wheels": [[1003, 1120, 384, 248], [3952, 1120, 384, 248]], "glass": [4, 5, 6], "lamp": [17], "tail": [13]},
-  "grandeur-hg-front": {"glass": [3], "lamp": [12, 13]},
-  "grandeur-hg-rear": {"glass": [3], "tail": [8, 9]}
+  "grandeur-hg-side": {"wheels": [[1003, 1120, 384, 248], [3952, 1120, 384, 248]], "glass": [4, 5, 6], "lamp": [19], "tail": [14]},
+  "grandeur-hg-front": {"glass": [4], "lamp": [13, 14]},
+  "grandeur-hg-rear": {"glass": [4], "tail": [9, 10]}
 }
