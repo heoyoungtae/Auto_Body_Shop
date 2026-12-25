@@ -1359,6 +1359,13 @@
       "when": 1796915640000,
       "tag": "0193_shared_body_class",
       "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1796915700000,
+      "tag": "0194_batch3_body",
+      "breakpoints": true
     }
   ]
 }

@@ -251,7 +251,15 @@ def main():
         well = np.zeros_like(tire)
         if name.endswith("-side"):
             for cx, cy, R, r in s.get("wheels", []):
-                wi = well_of(g, cx, cy, R)
+                if "well" in s:
+                    # 바퀴집 칸을 그림 구역 번호로 정함(대표 2026-12-25 '바퀴 윗쪽…가니시와 차체가 뒤범벅'):
+                    # 아치 선이 두 겹인 차는 자동으로 훑으면 칸이 들쭉날쭉 섞였다. 칸 하나는 통째로 바퀴집이거나 차체다.
+                    ring = np.zeros_like(tire)
+                    cv2.circle(ring, (cx, cy), int(R * 1.7), 1, -1)
+                    wi = cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & ring
+                    wi = cv2.morphologyEx(wi, cv2.MORPH_CLOSE, K) | (fill(wi) & cv2.dilate(tire, K))
+                else:
+                    wi = well_of(g, cx, cy, R)
                 # 아치 아래 양옆(타이어와 범퍼·문턱 끝 사이가 그림 바깥으로 열린 곳): 차체 아래선 위쪽까지 메움
                 yy, xx = np.mgrid[:H, :W]
                 ring = ((xx - cx) ** 2 + (yy - cy) ** 2 <= (R * 1.4) ** 2) & (np.abs(xx - cx) <= R * 1.4)
@@ -264,6 +272,8 @@ def main():
                 for i in set(np.unique(lab2[near & (cand > 0)])) - {0}:
                     wi[lab2 == i] = 1  # 타이어에 맞닿은 조각만(범퍼 앞 허공은 빼고)
                 well |= wi & lo  # 차체 아래선 아래(땅)는 빼고
+                if "well" in s:
+                    well |= cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body  # 정한 칸은 아래 끝까지 통째로
             well &= 1 - tire
         body = body | tire | well
         if not name.endswith("-side"):
