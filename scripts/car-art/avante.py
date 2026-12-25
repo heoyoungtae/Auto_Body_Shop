@@ -33,20 +33,20 @@ os.makedirs(OUT, exist_ok=True)
 CFG = {
     # 7세대 CN7 처음 모양 '올 뉴 아반떼'(2021 도면, 빨간 차)
     'cn7': {'src': 'hyundai-avante-cn7.png', 'name': 'avante-cn7', 'const': 'AVANTE_CN7_ART', 'title': '세단(아반떼 CN7)', 'what': '현대 아반떼 7세대(CN7, 2021 올 뉴 아반떼)',
-            'red': True, 'bands': [130, 185, 215], 'hyst': (6, 15), 'dark': 150, 'mesh': 170, 'spoke': (14, 40, False),
+            'red': True, 'bands': [130, 185, 215], 'hyst': (6, 15), 'dark': 150, 'mesh': 170, 'spoke': (14, 40, False), 'wheels': [(258.3, 308.5, 86.5), (988.2, 308.5, 86.5)],
             'spec': {
-                'side': ((36, 120, 1322, 540), [((20, 20, 520, 95), 'white')], None),
-                'top': ((36, 720, 1325, 1300), [((52, 980, 88, 1030), 'fill')], None),
-                'front': ((1396, 140, 1962, 540), [((1662, 333, 1700, 357), 'fill')], None),
-                'rear': ((1396, 805, 1962, 1205), [((1655, 930, 1700, 960), 'fill'), ((1610, 976, 1752, 996), 'fill')], None)}},
+                'side': ((38, 141, 1326, 545), [((20, 20, 520, 95), 'white')], None),
+                'top': ((38, 723, 1326, 1298), [((52, 980, 88, 1030), 'fill')], None),
+                'front': ((1394, 143, 1968, 545), [((1662, 333, 1700, 357), 'fill')], None),
+                'rear': ((1394, 805, 1968, 1209), [((1655, 930, 1700, 960), 'fill'), ((1610, 976, 1752, 996), 'fill')], None)}},
     # 7세대 CN7 부분변경 '더 뉴 아반떼'(2024 도면, 회색 차): 앞·뒤 범퍼·램프 모양이 달라 따로 둔다
     'cn7fl': {'src': 'hyundai-avante-cn7fl.png', 'name': 'avante-cn7fl', 'const': 'AVANTE_CN7FL_ART', 'title': '세단(아반떼 CN7 부분변경)', 'what': '현대 아반떼 7세대 부분변경(CN7, 2024 더 뉴 아반떼)',
-              'red': False, 'bands': [110, 195, 218], 'hyst': (6, 15), 'dark': {'side': 118, 'top': 118, 'front': 92, 'rear': 92}, 'mesh': {'side': 130, 'top': 130, 'front': 100, 'rear': 100}, 'spoke': (16, 34, True), 'near': 18,
+              'red': False, 'bands': [110, 195, 218], 'hyst': (6, 15), 'dark': {'side': 118, 'top': 118, 'front': 92, 'rear': 92}, 'mesh': {'side': 130, 'top': 130, 'front': 100, 'rear': 100}, 'spoke': (16, 34, True), 'wheels': [(264.5, 305.9, 85.3), (993, 305.8, 85.3)], 'near': 18,
               'spec': {
-                  'side': ((36, 120, 1326, 540), [((20, 20, 520, 95), 'white')], None),
-                  'top': ((36, 720, 1328, 1300), [((50, 985, 92, 1035), 'fill')], None),
-                  'front': ((1396, 140, 1962, 540), [((1668, 333, 1712, 357), 'fill')], None),
-                  'rear': ((1396, 805, 1965, 1205), [((1664, 938, 1708, 964), 'fill'), ((1608, 980, 1766, 1002), 'fill')], None)}},
+                  'side': ((36, 146, 1332, 551), [((20, 20, 520, 95), 'white')], None),
+                  'top': ((36, 725, 1332, 1298), [((50, 985, 92, 1035), 'fill')], None),
+                  'front': ((1398, 146, 1972, 546), [((1668, 333, 1712, 357), 'fill')], None),
+                  'rear': ((1398, 811, 1972, 1210), [((1664, 938, 1708, 964), 'fill'), ((1608, 980, 1766, 1002), 'fill')], None)}},
 }[MODE]
 NAME = CFG['name']
 SRC = CFG['src']
@@ -335,41 +335,10 @@ def circle(x, y, r):
 
 
 def read_lines():
-    """lines.txt → {면: [선(베지어 조각 목록)]}(원본 자른 네모 좌표)"""
-    out, v, m = {}, None, None
-    for ln in open(LINES_TXT, encoding='utf-8'):
-        ln = ln.strip()
-        if not ln or ln[0] == '#':
-            continue
-        if ln[0] == '[':
-            q = ln[1:-1].split()
-            v = q[0]
-            m = (0 if q[1][:2] == 'mx' else 1, float(q[1][3:])) if len(q) > 1 else None
-            out[v] = []
-            continue
-        one = ln.startswith('one ')
-        ax = None if one else m
-        ln = ln[4:] if one else ln
-        soft = ln.startswith('~ ')
-        ln = ln[2:] if soft else ln
-        if ln.startswith('o '):
-            path = circle(*map(float, ln[2:].split(',')))
-        else:
-            path, cur = [], []
-            for t in ln.split():
-                cur.append(tuple(map(float, t.rstrip('!').split(','))))
-                if t.endswith('!') and len(cur) > 1:
-                    path += beziers(cur, ax, soft)
-                    cur = cur[-1:]
-            if len(cur) > 1:
-                path += beziers(cur, ax, soft)
-        if not path:
-            continue
-        out[v].append(path)
-        if ax:
-            i, c = ax
-            out[v].append([tuple(np.array([c - z[0], z[1]] if i == 0 else [z[0], c - z[1]]) for z in seg) for seg in path])
-    return out
+    """lines.txt → {면: [선(베지어 조각 목록)]}(원본 자른 네모 좌표). 읽는 법·곡선 규칙은 traced_lines.py(카니발과 같음)"""
+    sys.path.insert(0, BP)
+    import traced_lines
+    return traced_lines.read(LINES_TXT)
 
 
 def sample(path, n=12):
@@ -488,7 +457,8 @@ def load(view):
     band = np.where(car, band, 9)
     glass = ndi.binary_opening((band == 3) & car, iterations=2)
     tail = ndi.binary_opening((lampm if CFG['red'] else redm) & car, iterations=1)
-    wheels = find_wheels(band, car) if view == 'side' else []
+    # 바퀴 자리는 선 자료를 짚을 때 원본에서 잰 값(가운데·타이어 반지름)
+    wheels = CFG['wheels'] if view == 'side' else []
     # 선: 2배로 키워 찾고 다듬는다
     big = crop.resize((crop.width * U, crop.height * U), Image.LANCZOS)
     rgb = np.array(big)
