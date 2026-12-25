@@ -1,5 +1,5 @@
 // 자동 생성 파일(scripts/car-art/coupe.py) — 직접 고치지 말 것.
-// 쿠페(2도어) 그림: GetOutlines(getoutlines.com) 무료 도면 Hyundai Coupe 2015(CC BY 4.0)를 선화로 바꾼 것. 엠블럼은 지웠다.
+// 쿠페(2도어) 그림(선화). 엠블럼은 지웠다.
 // 원본에 위 모습이 없어 top 은 없다(body-map.ts 가 세단 위 모습에서 뒷도어를 앞도어에 합쳐 쓴다). 면 좌표와 "s_" 규칙은 car-art-data.ts 와 같다.
 import type { ArtView } from "./car-art-data";
 

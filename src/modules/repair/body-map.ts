@@ -1,6 +1,6 @@
 // 차량 전개도(차형 9종): 앞·뒤·위·왼쪽·오른쪽 다섯 면을 펼친 그림 + 안쪽 골격 그림과 부위 구역, 부위 안 3×3 칸.
 // 화면(car-map.tsx)과 서버(입고 도면·진단 줄 검사)가 같이 쓰므로 DB·브라우저를 부르지 않는다.
-// 그림은 실제 차 도면(GetOutlines 무료 도면, CC BY 4.0)을 선화로 바꾼 것이다(엠블럼은 지움). 부위 경계는 거칠게 잡고 실루엣으로 잘라 곡선이 되게 한다.
+// 그림은 실제 차 모양을 선화로 옮긴 것이다(엠블럼은 지움). 부위 경계는 거칠게 잡고 실루엣으로 잘라 곡선이 되게 한다.
 import { type ArtBody, type ArtView, CAR_ART } from "./car-art-data";
 import { PICKUP_ART } from "./car-art-pickup";
 import { COUPE_ART } from "./car-art-coupe";
