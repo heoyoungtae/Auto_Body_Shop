@@ -201,6 +201,8 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   if (d && !("seltos" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.seltos.includes(x));
   // 트랙스·트랙스 크로스오버 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '트랙스'는 트랙스·트랙스 크로스오버로 옮긴다(SUV를 먼저 보므로 그대로 두면 모든 트랙스가 SUV)
   if (d && !("trax" in d)) w.suv = w.suv.filter((x) => x !== "트랙스" && !DEFAULT_BODY_WORDS.trax_crossover.includes(x));
+  // 아이오닉 5 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '아이오닉5'는 아이오닉 5로 옮긴다
+  if (d && !("ioniq5" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.ioniq5.includes(x));
   if (d && !("grandeur_ig" in d)) w.grandeur_hg = w.grandeur_hg.filter((x) => !DEFAULT_BODY_WORDS.grandeur_ig.includes(x));
   return w;
 };

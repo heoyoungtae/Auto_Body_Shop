@@ -213,10 +213,10 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 
 원본 hyundai-elantra-2017.png 를 build.py 가 면마다 자른 그림(sedan-*.png) 위에서 선을 손으로 짚은 자료가 `sedan-lines.txt` 입니다(쓰는 법은 `lines_art.py` 머리, `= ` 주름선). `python3 -I build.py OUT` 뒤에 `python3 -I sedan.py ../../public/car [차형]` 로 선 자료가 있는 차형(sedan-lines.txt·suv-lines.txt …) 그림을 다시 그립니다. 자리·크기(viewBox = 자른 그림 × 3)가 예전과 같아 부위 구역은 그대로이고, 유리 구역 번호·바퀴 자리는 `glass-lamp.json` 에 새 그림 기준으로 적었습니다. 화물은 원본이 작아 ×6(sedan.py SCALE). 쿠페(coupe.py)·픽업 등 따로 만든 차형도 선 자료가 생기면 sedan.py 가 그림(SVG)만 대신 그리고, 부위 구역 TS 는 예전 스크립트 것을 그대로 씁니다 — 예전 스크립트를 다시 돌려 SVG 를 덮어쓰지 마세요.
 
-## 참고 그림을 보고 새로 그린 차형(traced_car.py: 레이·그랜저 IG·쏘나타 LF·캐스퍼·K7 YG·K7 프리미어·티볼리·투싼 NX4·K8·셀토스·트랙스·트랙스 크로스오버·쏘렌토 MQ4·모델 3·스포티지 NQ5·쏘나타 DN8·코나 SX2·코나 OS·G80 DH)
+## 참고 그림을 보고 새로 그린 차형(traced_car.py: 레이·그랜저 IG·쏘나타 LF·캐스퍼·K7 YG·K7 프리미어·티볼리·투싼 NX4·K8·셀토스·트랙스·트랙스 크로스오버·쏘렌토 MQ4·모델 3·스포티지 NQ5·쏘나타 DN8·코나 SX2·코나 OS·G80 DH·K5 DL3·K5 JF·아이오닉 5)
 
 모드마다 면 그림 `<이름>-side/top/front/rear.png`(저장소에는 넣지 않음)과 손으로 짚은 선 `<이름>-lines.txt`(좌표 = 면 그림 화소), 부위 경계 `<이름>-zones.json`.
-레이(ray, 해치백과 같은 부위), 그랜저 IG(ig → grandeur-ig, 세단과 같은 부위), 쏘나타 LF(lf → sonata-lf, 세단과 같은 부위), 캐스퍼(casper, SUV와 같은 부위), K7 YG(k7 → k7-yg)·K7 프리미어(k7p → k7-premier, 세단과 같은 부위), 티볼리(tivoli, SUV와 같은 부위, 2020 그림을 전 연식에), 투싼 NX4(nx4 → tucson-nx4)·셀토스(seltos, 2023 부분변경 그림을 전 연식에)·트랙스 1세대(trax, 2017 부분변경 그림)·트랙스 크로스오버(trc → trax-crossover, SUV와 같은 부위), K8(k8, 세단과 같은 부위), 쏘렌토 MQ4(mq4 → sorento-mq4)·스포티지 NQ5(nq5 → sportage-nq5)·코나 SX2(sx2 → kona-sx2)·코나 OS(kos → kona-os, SUV와 같은 부위), 모델 3(md3 → model3)·쏘나타 DN8(dn8 → sonata-dn8, 디 엣지 그림을 전 연식에)·G80 DH(dh → g80-dh, 세단과 같은 부위). 옆모습 바퀴집(타이어와 휠 아치 사이)은 glass-lamp.py 가 모든 차형에서 찾아 mask "well"(짙은 회색)로 칠하고, tire-zones.py 가 그 자리를 앞펜더·뒤펜더 부위로 넣습니다. 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩)은 glass-lamp.json 의 "trim"(구역 번호, --label 로 고름)에 적으면 mask "trim"(짙은 회색)으로 칠합니다. 부위는 그대로이고 그림 색만 다릅니다(투싼 NX4·셀토스·트랙스·트랙스 크로스오버, 실제 차 사진 보고 고름).
+레이(ray, 해치백과 같은 부위), 그랜저 IG(ig → grandeur-ig, 세단과 같은 부위), 쏘나타 LF(lf → sonata-lf, 세단과 같은 부위), 캐스퍼(casper, SUV와 같은 부위), K7 YG(k7 → k7-yg)·K7 프리미어(k7p → k7-premier, 세단과 같은 부위), 티볼리(tivoli, SUV와 같은 부위, 2020 그림을 전 연식에), 투싼 NX4(nx4 → tucson-nx4)·셀토스(seltos, 2023 부분변경 그림을 전 연식에)·트랙스 1세대(trax, 2017 부분변경 그림)·트랙스 크로스오버(trc → trax-crossover, SUV와 같은 부위), K8(k8, 세단과 같은 부위), 쏘렌토 MQ4(mq4 → sorento-mq4)·스포티지 NQ5(nq5 → sportage-nq5)·코나 SX2(sx2 → kona-sx2)·코나 OS(kos → kona-os, SUV와 같은 부위), 모델 3(md3 → model3)·쏘나타 DN8(dn8 → sonata-dn8, 디 엣지 그림을 전 연식에)·G80 DH(dh → g80-dh, 세단과 같은 부위), K5 DL3(dl3 → k5-dl3)·K5 JF(jf → k5-jf, 2016 부분변경 전 그림, 세단과 같은 부위), 아이오닉 5(iq5 → ioniq5, SUV와 같은 부위, 회색 휠 아치·사이드실 몰딩은 trim). 옆모습 바퀴집(타이어와 휠 아치 사이)은 glass-lamp.py 가 모든 차형에서 찾아 mask "well"(짙은 회색)로 칠하고, tire-zones.py 가 그 자리를 앞펜더·뒤펜더 부위로 넣습니다. 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩)은 glass-lamp.json 의 "trim"(구역 번호, --label 로 고름)에 적으면 mask "trim"(짙은 회색)으로 칠합니다. 부위는 그대로이고 그림 색만 다릅니다(투싼 NX4·셀토스·트랙스·트랙스 크로스오버, 실제 차 사진 보고 고름).
 
 ```
 python3 -I traced_car.py ray OUT ../../src/modules/repair/car-art-ray.ts && cp OUT/ray-*.svg ../../public/car/
@@ -238,6 +238,9 @@ python3 -I traced_car.py dn8 OUT ../../src/modules/repair/car-art-sonata-dn8.ts 
 python3 -I traced_car.py sx2 OUT ../../src/modules/repair/car-art-kona-sx2.ts && cp OUT/kona-sx2-*.svg ../../public/car/
 python3 -I traced_car.py kos OUT ../../src/modules/repair/car-art-kona-os.ts && cp OUT/kona-os-*.svg ../../public/car/
 python3 -I traced_car.py dh OUT ../../src/modules/repair/car-art-g80-dh.ts && cp OUT/g80-dh-*.svg ../../public/car/
+python3 -I traced_car.py dl3 OUT ../../src/modules/repair/car-art-k5-dl3.ts && cp OUT/k5-dl3-*.svg ../../public/car/
+python3 -I traced_car.py jf OUT ../../src/modules/repair/car-art-k5-jf.ts && cp OUT/k5-jf-*.svg ../../public/car/
+python3 -I traced_car.py iq5 OUT ../../src/modules/repair/car-art-ioniq5.ts && cp OUT/ioniq5-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```

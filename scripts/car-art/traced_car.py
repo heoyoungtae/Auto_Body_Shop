@@ -14,6 +14,7 @@
   모드 trc — 쉐보레 트랙스 크로스오버(2023 RS 참고 그림), SUV와 같은 부위
   모드 mq4·nq5·sx2·kos — 기아 쏘렌토 MQ4·스포티지 NQ5·현대 코나 SX2·코나 OS, SUV와 같은 부위
   모드 md3·dn8·dh — 테슬라 모델 3·현대 쏘나타 DN8 디 엣지·제네시스 G80 DH, 세단과 같은 부위
+  모드 dl3·jf·iq5 — 기아 K5 DL3·K5 JF(2016 부분변경 전)·현대 아이오닉 5, K5는 세단·아이오닉 5는 SUV와 같은 부위
   모드 k7 / k7p — 기아 K7 YG(Cadenza 2017)·K7 프리미어(Cadenza 2020), 세단과 같은 부위
 면 그림(이 폴더에 둔다, 저장소에는 넣지 않는다): <이름>-side/top/front/rear.png. 선 자료 좌표 = 이 면 그림 화소.
 옆·위 모두 앞 = 왼쪽(돌리지 않음). 읽는 법은 lines_art.py(카니발과 같음). 부위 경계는 <이름>-zones.json.
@@ -70,6 +71,12 @@ CFG = {
             'wheels': [(153.5, 217.5, 58, 44.1), (598.5, 217.5, 58, 44.1)]},
     'dh': {'name': 'g80-dh', 'const': 'G80_DH_ART', 'title': '세단(G80 DH)', 'what': '제네시스 G80 DH(현대 제네시스 2014)', 'note': '세단(sedan)와 같은 부위 id',
             'wheels': [(159, 204.5, 62, 47.1), (675, 204.5, 62, 47.1)]},
+    'dl3': {'name': 'k5-dl3', 'const': 'K5_DL3_ART', 'title': '세단(K5 DL3)', 'what': '기아 K5 DL3(2020)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(168, 196.3, 57.3, 43.5), (658, 195, 57.3, 43.5)]},
+    'iq5': {'name': 'ioniq5', 'const': 'IONIQ5_ART', 'title': 'SUV(아이오닉 5)', 'what': '현대 아이오닉 5(2024)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(155, 216, 62, 47.1), (668.5, 216, 62, 47.1)]},
+    'jf': {'name': 'k5-jf', 'const': 'K5_JF_ART', 'title': '세단(K5 JF)', 'what': '기아 K5 JF(2016)', 'note': '세단(sedan)와 같은 부위 id', 'top_h': 380,
+            'wheels': [(162, 202.5, 57, 43.3), (649, 202.5, 57, 43.3)]},
 }[MODE]
 NAME = CFG['name']
 SPEC = {'side': None, 'top': None, 'front': None, 'rear': None}
@@ -157,7 +164,8 @@ for v in SPEC:
 sw, sh = ims['side'].size
 tw, th = ims['top'].size
 s = min(456 / sw, 156 / sh)
-st = min(sw * s / tw, 192 / th)  # 위 모습: 옆모습과 같은 길이(원본이 달라 배율이 다르다)
+# top_h: 위 모습 선이 자른 그림 위아래로 나간 차(K5 JF 미러)는 선 전체 높이로 배율을 잡는다
+st = min(sw * s / tw, 192 / CFG.get('top_h', th))  # 위 모습: 옆모습과 같은 길이(원본이 달라 배율이 다르다)
 se = 9
 for v in ('front', 'rear'):
     w, h = ims[v].size
