@@ -1,12 +1,29 @@
 """손으로 짚은 선 자료(…-lines.txt) → 매끈한 베지어 선 → 그림. 카니발(minivan.py)과 같은 곡선 규칙(대표 2026-12-25 "후드와 범퍼, 그릴 등 경계선을 제대로 그려라").
 
 자료 형식: [면 mx합|my합] 아래 한 줄 = 선 하나(지나는 점 x,y; ! 붙은 점은 꺾음). '~ ' = 고르게 휘는 줄, 'one ' = 대칭으로 뒤집지 않음, 'o x,y,r' = 동그라미.
+'= ' = 주름선(한 판 안에서 꺾인 자리, 부위가 나뉘는 이음이 아님) → 경계선보다 가늘고 옅게 그린다(대표 2026-12-25 "경계가 아니라 꺾인 것을 선으로 나타낸 것은 경계선과 달라야").
 mx합/my합 = 좌우/위아래 대칭(왼쪽·위쪽 절반만 적고 x' = 합 − x 로 뒤집음). 좌표는 원본에서 자른 네모 안 픽셀(픽셀 가운데 기준).
 """
 import numpy as np
 from scipy.interpolate import Akima1DInterpolator, splprep, splev
 
 SLACK = 0.22  # 짚은 점에서 벗어나도 되는 폭(원본 px)
+FOLD_W = 0.7    # 주름선 굵기 = 경계선 × 이 값(대표 2026-12-25 싼타페 DM 시안 확인)
+FOLD_OP = 0.45  # 주름선 진하기(SVG stroke/fill-opacity). 앱 선 색 필터가 SourceAlpha 라 어두운 화면에서도 같은 비율로 옅다
+
+
+class Fold(list):
+    """주름선 한 줄(베지어 조각 목록). 보통 선은 list"""
+
+
+def split(paths):
+    """선 목록 → (경계선, 주름선)"""
+    return [p for p in paths if not isinstance(p, Fold)], [p for p in paths if isinstance(p, Fold)]
+
+
+def fold_prefix(ln):
+    """줄 앞 '= ' → (주름선인가, 나머지 줄)"""
+    return (True, ln[2:].lstrip()) if ln.startswith('= ') else (False, ln)
 
 
 def hermite(pts, ax=None, soft=False):
@@ -89,9 +106,11 @@ def read(path):
             m = (0 if q[1][:2] == 'mx' else 1, float(q[1][2:])) if len(q) > 1 else None
             out.setdefault(v, [])
             continue
-        one = soft = False
+        one = soft = fold = False
         while True:
-            if ln.startswith('one '):
+            if ln.startswith('= '):
+                fold, ln = True, ln[2:]
+            elif ln.startswith('one '):
                 one, ln = True, ln[4:]
             elif ln.startswith('~ '):
                 soft, ln = True, ln[2:]
@@ -109,10 +128,11 @@ def read(path):
                     cur = cur[-1:]
             if len(cur) > 1:
                 path += beziers(cur, ax, soft)
-        out[v].append(path)
+        kind = Fold if fold else list
+        out[v].append(kind(path))
         if ax:
             i, c = ax
-            out[v].append([tuple(np.array([c - z[0], z[1]] if i == 0 else [z[0], c - z[1]]) for z in seg) for seg in path])
+            out[v].append(kind([tuple(np.array([c - z[0], z[1]] if i == 0 else [z[0], c - z[1]]) for z in seg) for seg in path]))
     return out
 
 def raster(paths, w, h, U, width=1.0, val=60):

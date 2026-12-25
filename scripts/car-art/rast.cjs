@@ -9,7 +9,13 @@ fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch();
   const p = await b.newPage();
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".svg"))) {
-    const svg = fs.readFileSync(path.join(dir, f), "utf8");
+    // 주름선(data-fold, 가늘고 옅은 층)도 경계선과 한 선으로 찍는다(선 굵기·진하기·겹침이 예전과 같게):
+    // glass-lamp.py 가 선으로 나뉜 칸·차 모양을 셀 때 주름선을 나누기 전과 같은 결과가 나온다
+    let svg = fs.readFileSync(path.join(dir, f), "utf8");
+    const fold = svg.match(/<path data-fold="1"[^>]* d="([^"]*)"\/>\n?/);
+    if (fold) svg = svg.replace(fold[0], "").replace(/(<path fill="none"[^>]* d="[^"]*)"/, `$1\n${fold[1]}"`);
+    // 채운 모양 그림(그랜저): 가리개를 빼면 주름선이 예전 굵기로 돌아오므로 옅은 가는 주름선 층은 뺀다
+    svg = svg.replace(/ mask="url\(#fold\)"/g, "").replace(/<g data-fold="1"[^>]*>[\s\S]*?<\/g>/g, "");
     const [, , w, h] = svg
       .match(/viewBox="([\d.\s]+)"/)[1]
       .trim()

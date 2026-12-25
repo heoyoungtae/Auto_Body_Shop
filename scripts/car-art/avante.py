@@ -361,9 +361,15 @@ def write_svg(paths, bb, out):
 
     def f(p):
         return f'{((p[0] + 0.5) * U - 0.5 - bb[0]) * K:.1f} {((p[1] + 0.5) * U - 0.5 - bb[1]) * K:.1f}'
-    d = ['M' + f(pa[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in pa) for pa in paths]
+    from traced_lines import split, FOLD_W, FOLD_OP
+
+    def d(ps):
+        return '\n'.join('M' + f(pa[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in pa) for pa in ps)
+    edge, fold = split(paths)  # 주름선('= ')은 가늘고 옅게
     open(out + '.svg', 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" preserveAspectRatio="none">\n'
-                                  f'<path fill="none" stroke="#000" stroke-width="{2 * K}" stroke-linecap="round" stroke-linejoin="round" d="' + '\n'.join(d) + '"/>\n</svg>\n')
+                                  f'<path fill="none" stroke="#000" stroke-width="{2 * K}" stroke-linecap="round" stroke-linejoin="round" d="' + d(edge) + '"/>\n'
+                                  + (f'<path data-fold="1" fill="none" stroke="#000" stroke-opacity="{FOLD_OP}" stroke-width="{2 * K * FOLD_W:g}" stroke-linecap="round" stroke-linejoin="round" d="' + d(fold) + '"/>\n' if fold else '')
+                                  + '</svg>\n')
 
 
 def draft_of(view, sk, wheels, body):

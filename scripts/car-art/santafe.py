@@ -482,8 +482,12 @@ def read_lines():
 
 def paths_of(lines, mx=None, axm=None):
     """선 목록 → 베지어 조각. mx = (축, 합): 축 0 = 좌우(x + x' = 합), 1 = 위아래. 'one ' 줄 말고는 거울로 한 번 더 그린다"""
+    from traced_lines import Fold
     res = []
     for ln in lines:
+        if ln.startswith('= '):  # 주름선(꺾인 곳): 경계선보다 가늘고 옅게 그린다(svg_lines)
+            res += [Fold(p) for p in paths_of([ln[2:].lstrip()], mx, axm)]
+            continue
         if mx and not ln.startswith(('one ', 'W ')):
             q = ln[2:] if ln.startswith('~ ') else ln
             ai, am = mx
@@ -554,13 +558,19 @@ def wheel_paths(cx, cy, R):
 
 
 def svg_lines(paths, w, h, out):
+    """경계선은 진한 선 하나, 주름선('= ')은 가늘고 옅은 선 하나(traced_lines.FOLD_W·FOLD_OP)"""
+    from traced_lines import split, FOLD_W, FOLD_OP
+
     def f(p):
         return ' '.join(f'{z * K:.1f}'.removesuffix('.0') for z in p)
-    d = []
-    for path in paths:
-        d.append('M' + f(path[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in path) + ('Z' if np.allclose(path[0][0], path[-1][3]) else ''))
-    open(out, 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w * K} {h * K}" preserveAspectRatio="none">\n'
-                         f'<path fill="none" stroke="#000" stroke-width="{1.0 * K:g}" stroke-linecap="round" stroke-linejoin="round" d="' + '\n'.join(d) + '"/>\n</svg>\n')
+
+    def ds(ps):
+        return '\n'.join('M' + f(path[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in path) + ('Z' if np.allclose(path[0][0], path[-1][3]) else '') for path in ps)
+    edge, fold = split(paths)
+    body = f'<path fill="none" stroke="#000" stroke-width="{1.0 * K:g}" stroke-linecap="round" stroke-linejoin="round" d="' + ds(edge) + '"/>\n'
+    if fold:
+        body += f'<path data-fold="1" fill="none" stroke="#000" stroke-opacity="{FOLD_OP}" stroke-width="{1.0 * K * FOLD_W:g}" stroke-linecap="round" stroke-linejoin="round" d="' + ds(fold) + '"/>\n'
+    open(out, 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w * K} {h * K}" preserveAspectRatio="none">\n' + body + '</svg>\n')
 
 
 def silhouette(im, thr):
@@ -674,7 +684,7 @@ for v, im in ims.items():
                 sk[(yy - cy * K) ** 2 + (xx - cx * K) ** 2 <= (r * K * 1.12) ** 2] = False
         SEEDED[v] = seed_lines(sk)
     else:
-        paths = [[tuple(z - np.array(BB[v][:2], float) + 0.5 for z in seg) for seg in p] for p in paths_of(LINES[v], LINES.get('_mx_' + v))]
+        paths = [type(p)([tuple(z - np.array(BB[v][:2], float) + 0.5 for z in seg) for seg in p]) for p in paths_of(LINES[v], LINES.get('_mx_' + v))]
         svg_lines(paths, w, h, f'{OUT}/{NAME}-{v}.svg')
     im.save(f'{OUT}/{NAME}-{v}.png')
     L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(LOADED[v][1], sc, x, y), 'px': [w, h], 'sc': sc}
