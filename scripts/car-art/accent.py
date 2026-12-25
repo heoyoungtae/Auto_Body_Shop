@@ -49,7 +49,8 @@ NAME = CFG['name']
 SRC = CFG['src']
 SPEC = CFG['spec']
 THR = 200
-RIDGE = {}
+# 원본대로 선화(그랜저와 같은 방법): 메우기 없음(아주 작은 거품 12px²만), 잡티만 버림, 24px·40도 안 끊긴 끝 잇기, 가우스 5px(끝 2σ 되돌림)
+FAITHFUL = dict(hole=12, close=0, min_spur=3, min_len=12, gap=24, gap_angle=40, sigma=5, sigma_max=5, speck=18, ring=36, ease=True)
 # 옆모습 바퀴(잘라 낸 옆모습 원본 픽셀: 중심·타이어 반지름·휠 테 반지름, 밝기 단면으로 잰 값)와 살 모양
 WHEELS = {'hb': ([(189, 287, 73, 47), (793, 287, 73, 47)], 10, 9), 'sd': ([(218, 321, 86, 65), (934, 322, 86, 64)], 10, 0)}[MODE]
 BH, BH_MIN = (9, 14) if MODE == 'hb' else (13, 10)
@@ -150,8 +151,27 @@ def load(view):
     # 구역·실루엣은 위의 예전 그림(같은 테두리 bb)으로 만들어 부위 경계 값이 바뀌지 않게 한다
     up = lambda m: cv2.resize(m.astype(np.uint8), (m.shape[1] * K, m.shape[0] * K), interpolation=cv2.INTER_NEAREST).astype(bool)
     near = up(ndi.binary_dilation(keep_full(keep, bb, a.shape), iterations=2))
-    rid = smooth_lines.ridge(orig, K, allow, **RIDGE)
-    mask = (rid | smooth_lines.ridge_edges(edge2, K)) & near
+    # 원본에 그어진 가는 선(능선 가운데 줄) + 칠한 면 경계(살짝 메움)
+    if MODE == 'hb':
+        rid = smooth_lines.ridge_nms(orig, K, clip=200, lo=1.0, hi=4.0)
+    else:
+        # 빨간 차체 위 선은 대비가 작아 능선 필터가 잔무늬까지 잡음 → 그랜저 HG 처럼 black-hat 두 문턱
+        rid = smooth_lines.blackhat_lines(orig, K, allow=allow, lo=3, hi=7)
+    if MODE == 'hb':
+        # 흰 차: 그랜저 GN7 과 같은 넓은 면만(진한 회색 필러·타이어·그릴, 그릴 그물 같은 무늬 회색, 빨간 램프)의 테두리.
+        # 옅은 유리 테두리는 원본에 그어진 선(능선)으로 이미 잡힘(겹치면 사다리)
+        from skimage.morphology import remove_small_objects
+        Lm = ndi.median_filter(orig, 7)
+        cls = np.zeros(orig.shape, np.uint8)
+        cls[remove_small_objects(ndi.binary_opening(ndi.median_filter(orig, 15) < 190, iterations=3), max_size=2500)] = 1
+        cls[remove_small_objects(ndi.binary_opening(Lm < 160, iterations=2), max_size=150)] = 2
+        cls[remove_small_objects(ndi.median_filter(red.astype(np.uint8), 5).astype(bool), max_size=40)] = 3
+        edge2 = np.zeros(cls.shape, bool)
+        for dy, dx in ((0, 1), (1, 0)):
+            d_ = cls[dy:, dx:] != cls[:cls.shape[0] - dy, :cls.shape[1] - dx]
+            edge2[dy:, dx:] |= d_
+    ed = cv2.morphologyEx(smooth_lines.ridge_edges(edge2, K).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)).astype(bool)
+    mask = (ndi.binary_dilation(rid) | ed) & near
     sl2 = (slice(bb[1] * K, bb[3] * K), slice(bb[0] * K, bb[2] * K))
     wl = [(cx - bb[0], cy - bb[1], R, r) for cx, cy, R, r in WHEELS[0]] if view == 'side' else []
     return Image.fromarray(g).crop(bb), (mask[sl2], wl)
@@ -250,7 +270,8 @@ for v, im in ims.items():
     y = (fh - Hh) / 2 if v == 'top' else GROUND - Hh
     # 선 굵기는 화면에서 옆모습과 같게(원본 배율이 면마다 달라서)
     mk, wl = HI[v]
-    hi = smooth_lines.draw_wheels(smooth_lines.clean(mk, K, width=1.1 * s / sc), wl, K, width=1.1 * s / sc, spokes=WHEELS[1], twin=WHEELS[2])
+    # 원본대로(그랜저와 같은 값): 메우기 없음, 잡티만 버림(외톨이 12·잔가지 3·작은 고리 36·덩어리 18 원본 px), 12px·35도 안 끝 잇기, 가우스 5px
+    hi = smooth_lines.draw_wheels(smooth_lines.clean(mk, K, width=1.1 * s / sc, **FAITHFUL), wl, K, width=1.1 * s / sc, spokes=WHEELS[1], twin=WHEELS[2])
     if wl:
         print('wheels(glass-lamp.json)', [[round(cx * K), round(cy * K), round(R * K), round(r * K)] for cx, cy, R, r in wl])
     trace_svg(hi, f'{OUT}/{NAME}-{v}', 128, K)
