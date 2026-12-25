@@ -36,7 +36,7 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
     .filter((s) => s.process !== "rework")
     .map((s) => {
       const id = s.endedAt ? (s.endedBy ?? s.startedBy ?? s.assignee) : s.startedAt ? (s.startedBy ?? s.assignee) : s.assignee;
-      return { id: s.id, part: s.part, process: s.process, lineIds: s.lineIds, startedAt: s.startedAt, endedAt: s.endedAt, who: id ? (nm.get(id) ?? null) : null, place: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null, stat: s.stat, ...rp.ofCell(s) };
+      return { id: s.id, part: s.part, process: s.process, lineIds: s.lineIds, startedAt: s.startedAt, endedAt: s.endedAt, who: id ? (nm.get(id) ?? null) : null, place: s.workplaceId ? (wpName.get(s.workplaceId) ?? null) : null, stat: s.stat, rsc: s.rscTaskId != null, ...rp.ofCell(s) };
     });
   const noOf = lineLabeler(damages);
   const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { rscPlace, small: cfg.small, label: (l) => `${noOf(l)} ${sideText(l.name)}` });
@@ -55,12 +55,12 @@ export async function roWorkMap(db: Db, roId: string, damages: WmDamage[]) {
 /** 작업 지시서 전(견적으로 나눈 칸)의 그림·파츠 줄: 진행 없이 모두 작업 전으로(작업자용 작업별 인쇄, 대표 2026-12-12) */
 export async function planWorkMap(
   db: Db,
-  drafts: { part: string | null; process: string; lineIds: string[] }[],
+  drafts: { part: string | null; process: string; lineIds: string[]; rscPart?: number | null }[],
   lines: WmLine[],
   damages: WmDamage[],
 ) {
   const cfg = await loadPartsTask(db);
-  const cells: WmCell[] = drafts.map((c, i) => ({ id: `plan-${i}`, part: c.part, process: c.process, lineIds: c.lineIds, startedAt: null, endedAt: null, who: null, place: null, stat: null }));
+  const cells: WmCell[] = drafts.map((c, i) => ({ id: `plan-${i}`, part: c.part, process: c.process, lineIds: c.lineIds, startedAt: null, endedAt: null, who: null, place: null, stat: null, rsc: c.rscPart != null }));
   const noOf = lineLabeler(damages);
   const rows = workMapRows(cells, lines, damages, { detachKinds: cfg.detachKinds }, { small: cfg.small, label: (l) => `${noOf(l)} ${sideText(l.name)}` });
   return { rows, damageState: damageStates(rows, cells, lines) };

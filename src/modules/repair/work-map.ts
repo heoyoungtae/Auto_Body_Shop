@@ -6,7 +6,7 @@
 // - 견적 항목이 기준: 견적 줄에 탈부착(또는 교체)이 있어야 탈부착. 견적에 없는데 관제에만 탈거·장착이 있으면 탈부착으로 보지 않는다.
 //   어떤 견적 줄 종류를 탈부착으로 볼지는 설정 › 작업·검사 기준 › 파츠×작업(detachKinds, 처음 값 탈부착·부품 교환).
 // 순수 계산만 둔다(화면·DB 없음).
-import { fitLineIds, lampSet, lineKey, setHalfName, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
+import { fitLineIds, lampSet, lineKey, NAMED_BY_LINE, setHalfName, PART_TASKS, BODY_PART, WHOLE_CAR, partRows, type LineKind } from "./parts-task";
 import { workKind, type Process } from "./work-rules";
 import { partName } from "./body-map";
 
@@ -25,6 +25,8 @@ export type WmCell = {
   /** 관제 파츠 번호(같은 이름 파츠를 ①·② 줄로 나눔) */
   rscPart?: number | null;
   rscTag?: string | null;
+  /** 관제에 있는 파츠의 칸(관제 작업과 이어짐). 이런 파츠 줄은 이름을 관제에서 받는다(대표 2026-12-15 우리 앱 기준, 12-25 335부1065) */
+  rsc?: boolean;
 };
 export type WmLine = { id: string; damageId: string | null; name: string; category: string; laborCode: string | null; subNo?: number | null };
 export type WmDamage = { id: string; seq: number; part: string; subPart: string | null };
@@ -167,11 +169,20 @@ export function workMapRows(
     const ownZone = !!d0 && (bumperRow || (smallKind === "lamp" && /_(head|tail)lamp$/.test(d0.part)) || (smallKind === "grille" && d0.part === "grille") || (smallKind === "mirror" && /_mirror$/.test(d0.part)));
     const small = !!smallKind && !ownZone;
     const mapPart = detach && d0 && !small ? d0.part : null;
-    let name = body ? "차체" : d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : part;
-    if (!body && d0 && small && !name.includes(part.replace(/\s/g, "")) && part !== "기타 부품") name = `${name} ${part}`;
+    // 관제에 있는 파츠는 관제 파츠 이름(표준명으로 읽은 값) 그대로(대표 2026-12-15 '우리 앱 기준': 관제 파츠·작업 이름은 받는다,
+    // 12-25 335부1065 앞범퍼·가니시가 진단 이름 '앞범퍼(클래딩)'으로 똑같이 보임). 이름만으론 모르는 파츠(기타 부품)는 맡은 요청 글을 붙인다.
+    // 관제에 없는 우리 파츠(앱에만)는 예전처럼 진단 이름
+    const fromRsc = !body && cs.some((c) => c.rsc);
+    let name = body ? "차체" : fromRsc ? part : d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : part;
+    if (!body && !fromRsc && d0 && small && !name.includes(part.replace(/\s/g, "")) && part !== "기타 부품") name = `${name} ${part}`;
     // 세트 줄의 램프 파츠는 차 그림 번호(뒷범퍼) 이름 대신 램프 이름으로
-    if (setTag && !/범퍼/.test(part)) name = setTag.tag;
+    if (!fromRsc && setTag && !/범퍼/.test(part)) name = setTag.tag;
     if (nth) name += nth;
+    if (fromRsc) {
+      // 같은 이름 관제 파츠가 여럿이거나 기타 부품이면 맡은 요청 글, 요청이 없는 기타 부품은 견적 줄 쪽 이름(대표 2026-12-14 358오7838)
+      const tag = g.tag ?? (NAMED_BY_LINE.includes(part) ? (setTag?.tag ?? (d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : null)) : null);
+      if (tag) name = `${name} · ${tag}`;
+    }
     const label = opts.label ?? ((l: WmLine) => l.name);
     const subLines = body ? ownLines : ls;
     rows.push({

@@ -97,6 +97,12 @@ describe("파츠×작업", () => {
     const grille = planCells(two, DEFAULT_PARTS_TASK, [{ id: 1, name: "앞범퍼", lineIds: ids }, { id: 2, name: "기타 부품", lineIds: ids }, { id: 3, name: "차체", lineIds: [] }]);
     expect(grille.filter((c) => c.rscPart === 1).map((c) => c.process).sort()).toEqual(["assemble", "detach", "paint", "parts"]);
     expect(grille.find((c) => c.rscPart === 2 && c.process === "parts")?.lineIds).toEqual(["r"]);
+    // 요청을 맡지 않은 관제 앞범퍼(가니시를 떼려고 둠): '앞범퍼 탈부착'만 앞범퍼, 클래딩 줄은 요청 파츠 가니시에(대표 2026-12-25 335부1065)
+    const clad = [line("a", "앞범퍼 탈부착", "bumper", "", 30, "f_bumper"), line("c", "앞범퍼(클래딩) 탈부착", "detach", "", 20, "f_bumper"), line("p", "앞범퍼(클래딩) 도장", "spot", "", 60, "f_bumper"), line("x", "현대 쏘나타 (DN8) 앞범퍼 클래딩", "part", "", 0, "f_bumper")];
+    const cl = planCells(clad, DEFAULT_PARTS_TASK, [{ id: 5, name: "앞범퍼", lineIds: [] }, { id: 6, name: "가니시", lineIds: clad.map((l) => l.id) }, { id: 7, name: "차체", lineIds: [] }]);
+    expect(cl.filter((c) => c.rscPart === 5).map((c) => [c.process, c.lineIds])).toEqual([["detach", ["a"]], ["assemble", ["a"]]]);
+    expect([...new Set(cl.filter((c) => c.rscPart === 6).flatMap((c) => c.lineIds))].sort()).toEqual(["c", "p", "x"]);
+    expect(cl.find((c) => c.rscPart === 6 && c.process === "parts")?.lineIds).toEqual(["x"]);
     // '가니쉬'(표준 이름 가니시) 교환 줄은 설정 낱말에 '가니시'만 있어도 판 통째 교환이 아님 → 문짝 도장은 샌딩·도장(180조6020)
     const gCfg = { ...DEFAULT_PARTS_TASK, small: { ...DEFAULT_PARTS_TASK.small, garnish: ["가니시"] } };
     const door = planCells([line("p", "조수석 앞도어 도장", "paint", "", 60, "r_f_door"), line("g", "조수석 앞도어 가니쉬 (도장O)", "part", "", 0, "r_f_door")], gCfg, [{ id: 1, name: "가니시", lineIds: ["p", "g"] }, { id: 2, name: "차체", lineIds: [] }]);

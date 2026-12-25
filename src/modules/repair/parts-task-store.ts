@@ -357,7 +357,8 @@ export async function woPlan(db: Db, wo: { id: string; ro: string; est?: string 
     for (const s of steps) if (s.rscTaskId != null && partOf.has(s.rscTaskId) && s.part && !m.has(partOf.get(s.rscTaskId)!)) m.set(partOf.get(s.rscTaskId)!, s.part);
     parts = [...m].map(([id, name]) => ({ id, name }));
   }
-  const byPart = await rscPartLines(db, wo.id, wo.ro, parts.map((p) => p.id));
+  // 요청 줄은 계획하는 그 견적에서 찾는다(변경 견적 잇기 때 지시서는 아직 옛 견적, 대표 2026-12-25 335부1065 부품 칸이 앞범퍼로 감)
+  const byPart = await rscPartLines(db, wo.id, wo.ro, parts.map((p) => p.id), est);
   // 관제 파츠마다 있는 작업(관제 읽을 때 주면 그것, 아니면 지금 관제 칸)
   const procsOf = (id: number) => [...new Set(steps!.filter((s) => s.rscTaskId != null && partOf.get(s.rscTaskId) === id && s.process).map((s) => s.process!))];
   const refs: RscPartRef[] = parts.map((p) => ({ id: p.id, name: p.name, lineIds: byPart.get(p.id) ?? [], procs: p.procs ?? procsOf(p.id) }));
