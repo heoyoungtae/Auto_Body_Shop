@@ -1,6 +1,6 @@
 // 상품화 요청 항목 ↔ 관제 요청 항목 짝짓기(대표 2026-12-06 확인: 번호는 서로 다르지만 같은 차 안 글은 하나씩 정확히 맞음).
 // 처음 한 번 글로 짝짓고 두 번호를 저장(portal_order.checked 줄의 rsc), 그 뒤로는 번호로 따라간다. 관제는 읽기만.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { estimateLine, portalOrder, repairOrder, roDamage, vehicle, workOrder, workStep } from "@/db/schema";
 import type { CheckedLine } from "./techbay-items";
@@ -75,17 +75,16 @@ export async function linesForRscPart(db: Db, woId: string, roId: string, itemId
  */
 export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscDetail, byItem: Map<string, number>): Promise<{ id: string; lineIds: string[] }[]> {
   const steps = await db.select({ id: workStep.id, part: workStep.part, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId }).from(workStep).where(eq(workStep.workOrderId, woId));
-  const [wo] = await db.select({ estimateId: workOrder.estimateId }).from(workOrder).where(eq(workOrder.id, woId));
+  const [wo] = await db.select({ estimateId: workOrder.estimateId, status: workOrder.status }).from(workOrder).where(eq(workOrder.id, woId));
   if (!wo?.estimateId) return [];
-  const all = (await db.select({ id: estimateLine.id, approved: estimateLine.approved, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode, damageId: estimateLine.damageId }).from(estimateLine).where(eq(estimateLine.estimateId, wo.estimateId))).filter((l) => l.approved !== false);
+  const all = (await db.select({ id: estimateLine.id, approved: estimateLine.approved, category: estimateLine.category, name: estimateLine.name, laborCode: estimateLine.laborCode, damageId: estimateLine.damageId }).from(estimateLine).where(eq(estimateLine.estimateId, wo.estimateId)).orderBy(asc(estimateLine.seq))).filter((l) => l.approved !== false);
   // 차체 아닌 파츠가 맡은 견적 줄이 없을 때 이을 줄 = 이름 규칙으로 그 파츠를 가리키는 떼는 줄만(대표 2026-12-25 51루1411)
   const { loadPartsTask, lineKeys } = await import("@/modules/repair/parts-task-store");
-  const { namedOffLines, isBodyName } = await import("@/modules/repair/parts-task");
+  const { namedOffLines, pickOffLines, isOwnLine, isBodyName } = await import("@/modules/repair/parts-task");
   const { workKind } = await import("@/modules/repair/work-rules");
   const ptCfg = await loadPartsTask(db);
   const keys = await lineKeys(db, all, ptCfg.small);
   const keyed = all.map((l) => ({ ...l, key: keys.get(l.id) ?? "-" }));
-  const named = (part: string | null) => (part ? namedOffLines(part, keyed, ptCfg) : []);
   const offLike = new Set(all.filter((l) => ["detach", "part"].includes(workKind(l))).map((l) => l.id));
   // 지금 칸 그대로 둘 차(설정 › 파츠×작업 › 공정 칸 확인, 88어1294 등)는 새 규칙(차체 아닌 파츠 줄 거르기)을 쓰지 않는다
   let keepCar = false;
@@ -97,6 +96,21 @@ export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscD
   const parts = [...new Set(steps.map(partOf).filter((x): x is number => x != null))];
   const reqLines = new Map<number, string[] | null>();
   for (const p of parts) reqLines.set(p, (d.partItems?.[p]?.length ? await linesForRscPart(db, woId, roId, d.partItems[p], byItem) : null));
+  // 맡은 줄 없는 차체 아닌 파츠마다 이을 줄: 다른 파츠가 맡은 줄은 빼고, 도어캐치 하나에는 도어 한 짝(대표 2026-12-25 "견적 한 줄은 한 파츠").
+  // 이미 도어 한 짝이 붙은 도어캐치는 그 도어를 지킨다
+  const nameOfPart = new Map(parts.map((p) => [p, steps.find((s) => partOf(s) === p && s.part)?.part ?? null]));
+  const lineless = parts.filter((p) => !reqLines.get(p) && nameOfPart.get(p) && !isBodyName(nameOfPart.get(p)!)).map((p) => ({ id: p, name: nameOfPart.get(p)! }));
+  // 맡은 요청 없는 관제 파츠를 이름으로 딱 가리키는 줄('앞범퍼 탈부착' = 앞범퍼)은 그 파츠의 제 줄이다. 그 줄이 든 요청을 맡은 다른 파츠(가니시 등)에서
+  // 뺀다(planCells 와 같은 규칙, 대표 2026-12-25 335부1065). 차체·지금 칸 그대로 둘 차는 빼지 않는다
+  const claimed = new Set(keepCar ? [] : keyed.filter((l) => lineless.some((p) => !d.partItems?.[p.id]?.length && isOwnLine(p.name, l.name))).map((l) => l.id));
+  for (const p of parts) {
+    const mine = reqLines.get(p);
+    if (!mine || isBodyName(nameOfPart.get(p) ?? null)) continue;
+    const rest = mine.filter((id) => !claimed.has(id));
+    if (rest.length) reqLines.set(p, rest);
+  }
+  const held = new Set(parts.filter((p) => !isBodyName(nameOfPart.get(p) ?? null)).flatMap((p) => reqLines.get(p) ?? []));
+  const picked = pickOffLines(lineless, keyed, held, ptCfg, new Map(lineless.map((p) => [p.id, steps.filter((s) => partOf(s) === p.id).flatMap((s) => s.lineIds)])));
   const out: { id: string; lineIds: string[] }[] = [];
   const save = async (s: (typeof steps)[number], lineIds: string[]) => {
     await db.update(workStep).set({ lineIds }).where(eq(workStep.id, s.id));
@@ -115,7 +129,7 @@ export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscD
     const u = used();
     const loose = all.map((l) => l.id).filter((id) => !u.has(id));
     // 차체 아닌 관제 파츠: 요청 없으면 그 파츠를 가리키는 줄만, 요청은 있는데 견적 줄이 없으면 비워 둔다(남의 요청 줄을 받지 않음)
-    const lineIds = byReq ?? (!keepCar && partId != null && !isBodyName(s.part) ? (follower ? named(s.part) : []) : follower && detachIds.length ? detachIds : loose);
+    const lineIds = byReq ?? (!keepCar && partId != null && !isBodyName(s.part) ? (follower ? (picked.get(partId) ?? []) : []) : follower && detachIds.length ? detachIds : loose);
     if (lineIds.length) await save(s, lineIds);
   }
   // 2) 어느 칸에도 없는 줄
@@ -146,11 +160,13 @@ export async function fillEmptyCells(db: Db, woId: string, roId: string, d: RscD
   //    그 파츠를 이름으로 가리키는 줄만 남긴다(대표 2026-12-25 51루1411 도어캐치·고정키 기타 부품에 휠하우스·클래딩 줄).
   //    판금·도장 줄은 예전처럼 둔다(도어를 칠해서 캐치를 뗌 = 그 칸의 까닭)
   const reqAll = new Set(parts.flatMap((q) => reqLines.get(q) ?? []));
-  for (const p of keepCar ? [] : parts) {
+  //    같은 이름을 가리키는 줄이라도 다른 파츠가 맡은 줄·다른 도어의 줄은 뺀다. 끝난 차의 칸은 그대로 둔다(대표 2026-12-25)
+  for (const p of keepCar || wo.status === "done" ? [] : parts) {
     if (reqLines.get(p)) continue;
     for (const s of steps.filter((s) => partOf(s) === p && !isBodyName(s.part))) {
-      const keep = new Set(named(s.part));
-      const kept = s.lineIds.filter((id) => !reqAll.has(id) || keep.has(id) || !offLike.has(id));
+      const keep = new Set(picked.get(p) ?? []);
+      const byName = new Set(namedOffLines(s.part!, keyed, ptCfg));
+      const kept = s.lineIds.filter((id) => keep.has(id) || !offLike.has(id) || (!reqAll.has(id) && !byName.has(id)));
       if (kept.length !== s.lineIds.length) await save(s, kept);
     }
   }
