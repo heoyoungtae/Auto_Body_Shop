@@ -22,3 +22,7 @@ PR 을 올리기 전에 아래를 점검하고, `npm run typecheck && npx vitest
 
 CI 는 `빠른 검사`(타입+단위 시험, 1~2분) · `통합 시험 1~4/4`(DB 시험을 4대에 나눔) · `빌드` 를 동시에 돌리고, 마지막 `check` 가 셋을 묶는다.
 통합 시험 하나만 돌릴 때: `npx vitest run tests/integration/<파일>.test.ts`
+
+## 차형(차 그림) 만들기
+
+새 차형을 그리거나 고칠 때는 `scripts/car-art/STANDARD.md`(차형 그리기 기준)를 먼저 읽고 시안 전 확인 목록을 모두 본다. 대표가 새로 정하거나 지적한 것은 그날 그 문서의 '바뀐 기록'에 더한다.

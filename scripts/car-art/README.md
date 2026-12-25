@@ -1,5 +1,7 @@
 # 차 그림(선화) 만들기
 
+**차형을 새로 만들거나 고칠 때는 먼저 [`STANDARD.md`](STANDARD.md)(차형 그리기 기준)를 읽고 따릅니다. 대표가 새로 정한 것은 그날 그 문서에 더합니다.**
+
 앱의 차 전개도 그림(`public/car/*.svg`)과 부위 구역(`src/modules/repair/car-art-data.ts`)을 만드는 스크립트입니다.
 
 - 원본: GetOutlines(https://getoutlines.com) 무료 도면, **CC BY 4.0**. 화면 아래와 도움말에 출처를 적었습니다.
