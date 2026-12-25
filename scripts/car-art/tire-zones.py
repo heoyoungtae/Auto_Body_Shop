@@ -8,7 +8,7 @@ traced_car.py 차형에도 돌린다(차 모양으로 잡은 타이어보다 덮
 --png DIR(node rast.cjs DIR 결과)을 주면 차 모양(sil)을 선화 바깥선까지 넓힌 뒤 메운다:
   python3 -I tire-zones.py --png /tmp/car-png ../../src/modules/repair/car-art-*.ts"""
 import json, os, re, sys
-from shapely.geometry import Polygon, box
+from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 from shapely import affinity
 
@@ -53,6 +53,42 @@ def drawn(f, v):
 # 순서: 이것 → (CUT_ZONES 비우고) dump-views.ts·cut-zones.py → 이것 한 번 더
 _c = open(os.path.join(SRC, 'car-art-cut-zones.ts'), encoding='utf-8').read()
 CUT = json.loads(_c[_c.index('= {', _c.index('export const CUT_ZONES')) + 2:_c.rindex('}') + 1])
+GL = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'glass-lamp.json')))
+
+
+def circ_d(cx, cy, r):
+    return f'M{fmt(cx - r)},{fmt(cy)} a{fmt(r)},{fmt(r)} 0 1,0 {fmt(2 * r)},0 a{fmt(r)},{fmt(r)} 0 1,0 -{fmt(2 * r)},0 Z'
+
+
+def side_wells(v):
+    """옆모습: 바퀴 칸을 선화 타이어 크기로 줄이고, 바퀴집(타이어와 휠 아치 사이, mask well)과 줄어든 자리는
+    앞바퀴는 앞펜더·뒷바퀴는 뒤펜더 부위로(대표 2026-12-25 '펜더 부위로, 짙은 회색')"""
+    m = MASK.get(v['img'])
+    g = GL.get(os.path.basename(v['img'])[:-4], {})
+    if not m or len(g.get('wheels', [])) != 2:
+        return
+    sx, sy = v['w'] / m['w'], v['h'] / m['h']
+    tf = lambda d: affinity.affine_transform(polys(d), [sx, 0, 0, sy, v['x'], v['y']])
+    body = unary_union([tf(m['body']), tf(m.get('well', ''))]).buffer(0)
+    by = {x['part']: x for x in v['shapes']}
+    others = unary_union([polys(x['d']) for x in v['shapes'] if x.get('clip', True) and x['part'] not in ('s_f_fender', 's_quarter')])
+    for (cx, cy, R, _), wn, fn in zip(sorted(g['wheels']), ('s_f_wheel', 's_r_wheel'), ('s_f_fender', 's_quarter')):
+        w, f = by.get(wn), by.get(fn)
+        if not w or not f:
+            continue
+        X, Y, r = v['x'] + cx * sx, v['y'] + cy * sy, R * sx
+        mm = re.match(r'M(-?[\d.]+),(-?[\d.]+) a([\d.]+)', w['d'])
+        old = Point(float(mm[1]) + float(mm[3]), float(mm[2])).buffer(float(mm[3])) if mm else Polygon()
+        new = Point(X, Y).buffer(r, 64)
+        extra = unary_union([old, tf(m.get('well', ''))]).difference(new).intersection(body).difference(others)
+        u = unary_union([polys(f['d']), extra.buffer(0.05)]).buffer(0)
+        u = unary_union([q for q in getattr(u, 'geoms', [u]) if q.area >= 1])
+        if not any(q.interiors for q in getattr(u, 'geoms', [u])):
+            f['d'] = d_of(u)
+        w['d'] = circ_d(X, Y, r)
+        w['box'] = [round(X - r, 1), round(Y - r, 1), round(2 * r, 1), round(2 * r, 1)]
+
+
 PNG = None
 if sys.argv[1:2] == ['--png']:
     PNG = sys.argv[2]
@@ -68,6 +104,9 @@ for path in sys.argv[1:]:
     # car-art-data.ts 는 차형 여럿(세단·해치백·SUV·승합·화물)을 한 파일에
     keys = ['pickup' if 'PICKUP' in s else ''] if 'side' in art else list(art.keys())
     bodies = [art] if 'side' in art else list(art.values())
+    for b in bodies:
+        if b.get('side'):
+            side_wells(b['side'])
     if PNG:
         # 차 모양(sil)이 선화보다 좁아 선화 안인데 칠이 빈 곳(펜더 끝·범퍼 모서리·타이어): 선화 바깥선(rast.cjs 그림)까지 넓힌다. 타이어 자르기보다 먼저
         for v in (b.get(w) for b in bodies for w in ('front', 'rear', 'top')):

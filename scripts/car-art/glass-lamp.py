@@ -155,6 +155,45 @@ def both(m, c2):
     return m | f
 
 
+def well_of(g, cx, cy, R, lim=1.45):
+    """옆모습 바퀴집(타이어와 휠 아치 사이 틈 = 펜더 안쪽 라이너): 타이어 위쪽 반원을 1도마다 바깥으로 훑어
+    타이어 바깥선 → 틈 → 처음 만나는 선(휠 아치)까지. 짙은 회색으로 따로 칠한다(대표 2026-12-25 '펜더 부위로, 짙은 회색')"""
+    from scipy.ndimage import median_filter, grey_closing
+    H, W = g.shape
+    ink = g < 170
+    angs = np.deg2rad(np.arange(182, 358.5, 1.0))
+    ds = []
+    for a in angs:
+        dx, dy = np.cos(a), np.sin(a)
+        st, hit = 0, 0
+        for rr in np.arange(R - 3, R * lim, 0.5):
+            x, y = int(round(cx + dx * rr)), int(round(cy + dy * rr))
+            if not (0 <= x < W and 0 <= y < H):
+                break
+            k = ink[y, x]
+            if st == 0 and k:
+                st = 1  # 타이어 바깥선
+            elif st == 1 and not k:
+                st = 2  # 틈
+            elif st == 2 and k:
+                hit = rr  # 휠 아치
+                break
+            elif st == 0 and rr > R + 3:
+                st = 2  # 타이어 선이 원보다 안쪽
+        ds.append(hit)
+    ds = median_filter(np.array(ds, float), 7, mode="nearest")
+    nz = ds[ds > R]
+    if len(nz) > 10:
+        med = np.median(nz)
+        ds = np.minimum(ds, med * 1.06)  # 주유구 등 튀어나온 곳
+    ds = grey_closing(ds, size=41, mode="nearest")  # 사이 선(펜더 플레어 줄)에 걸려 빠진 곳
+    m = np.zeros(g.shape, np.uint8)
+    pts = [(cx + np.cos(a) * max(d, R), cy + np.sin(a) * max(d, R)) for a, d in zip(angs, ds)]
+    cv2.fillPoly(m, [np.array(pts + [(cx, cy)], np.int32)], 1)
+    cv2.circle(m, (cx, cy), R, 0, -1)
+    return m
+
+
 def path(m):
     cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     ds = []
@@ -198,14 +237,6 @@ def main():
             # 옆모습 바퀴: 선화의 타이어 원·휠 원에 맞춘 원(부위 구역의 바퀴 원은 대략이라 타이어 밖으로 넘치거나 모자랐다, 대표 2026-12-16)
             cv2.circle(tire, (cx, cy), R, 1, -1)
             cv2.circle(rim, (cx, cy), r, 1, -1)
-            if s.get("well"):
-                # 바퀴집(타이어와 휠아치 사이 틈이 아래로 열려 그림 바깥이 된 곳, K7 앞바퀴): 타이어 둘레를 타이어 색으로 메움(문턱 쪽 틈 포함)
-                w = np.zeros_like(tire)
-                cv2.circle(w, (cx, cy), int(R * s["well"]), 1, -1)
-                # 차체 아래선(바퀴 양옆 문턱·범퍼 아래 끝) 위쪽만: 그 아래는 타이어 원만 남김
-                ys = [np.flatnonzero(body[:, x]).max() for x in (cx - int(R * 1.3), cx + int(R * 1.3)) if 0 <= x < W and body[:, x].any()]
-                w[min(ys) if ys else cy:] = 0
-                tire |= w & (1 - body)
         for sp in s.get("spare", []):
             # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어, 카니발은 바퀴 안쪽 검은 덮개
             if len(sp) == 4 and all(isinstance(x, int) for x in sp):
@@ -213,18 +244,23 @@ def main():
                 cv2.circle(rim, (sp[0], sp[1]), sp[3], 1, -1)
             else:
                 tire |= from_poly(lab, sp) | cv2.fillPoly(np.zeros_like(tire), [np.array(sp, np.int32)], 1)
-        body = body | tire
+        well = np.zeros_like(tire)
+        if name.endswith("-side"):
+            for cx, cy, R, r in s.get("wheels", []):
+                well |= well_of(g, cx, cy, R)
+            well &= 1 - tire
+        body = body | tire | well
         if not name.endswith("-side"):
             tire = both((tires(body) & body) | legs(g, body), mirror_c(g)) | tire
             body = body | tire
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
             "// 만든 파일: scripts/car-art/glass-lamp.py (glass-lamp.json). 손으로 고치지 말 것.\n"
             "// 차 그림을 차 색으로 칠할 때 유리·전조등·후미등 자리는 차 색을 빼고 원래 옅은 색으로 덮는다(대표 2026-12-16).\n"
             "// body=차 전체 모양(선화 바깥을 뺀 곳). 좌표는 선화 그림(public/car/*.svg) viewBox 기준.\n"
-            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; glass: string; lamp: string; tail: string };\n\n"
+            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; lamp: string; tail: string };\n\n"
             f"export const ART_MASK: Record<string, ArtMask> = {{\n{body},\n}};\n"
         )
 

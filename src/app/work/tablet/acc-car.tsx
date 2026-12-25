@@ -155,6 +155,7 @@ export function AccCar({
                 aria-hidden="true"
               >
                 <path d={m.body} fill="var(--car-body)" />
+                {m.well && <path d={m.well} fill="var(--car-well)" />}
                 <path d={m.tire} fill="var(--car-tire)" />
                 <path d={m.rim} fill="var(--car-rim)" />
                 <path d={m.glass} fill="var(--car-glass)" />

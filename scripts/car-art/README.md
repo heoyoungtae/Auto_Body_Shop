@@ -214,7 +214,7 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 ## 참고 그림을 보고 새로 그린 차형(traced_car.py: 레이·그랜저 IG·쏘나타 LF·캐스퍼·K7 YG·K7 프리미어·티볼리·투싼 NX4·K8·셀토스·트랙스·트랙스 크로스오버)
 
 모드마다 면 그림 `<이름>-side/top/front/rear.png`(저장소에는 넣지 않음)과 손으로 짚은 선 `<이름>-lines.txt`(좌표 = 면 그림 화소), 부위 경계 `<이름>-zones.json`.
-레이(ray, 해치백과 같은 부위), 그랜저 IG(ig → grandeur-ig, 세단과 같은 부위), 쏘나타 LF(lf → sonata-lf, 세단과 같은 부위), 캐스퍼(casper, SUV와 같은 부위), K7 YG(k7 → k7-yg)·K7 프리미어(k7p → k7-premier, 세단과 같은 부위), 티볼리(tivoli, SUV와 같은 부위, 2020 그림을 전 연식에), 투싼 NX4(nx4 → tucson-nx4)·셀토스(seltos, 2023 부분변경 그림을 전 연식에)·트랙스 1세대(trax, 2017 부분변경 그림)·트랙스 크로스오버(trc → trax-crossover, SUV와 같은 부위), K8(k8, 세단과 같은 부위). K7 앞바퀴처럼 바퀴집 틈이 그림 바깥으로 열린 차는 glass-lamp.json 에 "well" 을 둡니다.
+레이(ray, 해치백과 같은 부위), 그랜저 IG(ig → grandeur-ig, 세단과 같은 부위), 쏘나타 LF(lf → sonata-lf, 세단과 같은 부위), 캐스퍼(casper, SUV와 같은 부위), K7 YG(k7 → k7-yg)·K7 프리미어(k7p → k7-premier, 세단과 같은 부위), 티볼리(tivoli, SUV와 같은 부위, 2020 그림을 전 연식에), 투싼 NX4(nx4 → tucson-nx4)·셀토스(seltos, 2023 부분변경 그림을 전 연식에)·트랙스 1세대(trax, 2017 부분변경 그림)·트랙스 크로스오버(trc → trax-crossover, SUV와 같은 부위), K8(k8, 세단과 같은 부위). 옆모습 바퀴집(타이어와 휠 아치 사이)은 glass-lamp.py 가 모든 차형에서 찾아 mask "well"(짙은 회색)로 칠하고, tire-zones.py 가 그 자리를 앞펜더·뒤펜더 부위로 넣습니다.
 
 ```
 python3 -I traced_car.py ray OUT ../../src/modules/repair/car-art-ray.ts && cp OUT/ray-*.svg ../../public/car/

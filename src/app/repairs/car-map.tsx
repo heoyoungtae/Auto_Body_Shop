@@ -338,6 +338,8 @@ export function CarMap({
                 {mask && (
                   <svg x={v.art.x} y={v.art.y} width={v.art.w} height={v.art.h} viewBox={`0 0 ${mask.w} ${mask.h}`} preserveAspectRatio="none" className="cm-mask" pointerEvents="none" aria-hidden="true">
                     {/* 바퀴: 선화의 타이어·휠 원에 맞춘 모양(부위 구역의 바퀴 원은 대략이라 칠할 때는 안 씀, 대표 2026-12-16 "아직도 타이어?") */}
+                    {/* 바퀴집(타이어와 휠 아치 사이 = 펜더 안쪽 라이너): 타이어와 다른 짙은 회색(대표 2026-12-25) */}
+                    {mask.well && <path d={mask.well} fill="var(--car-well)" />}
                     <path d={mask.tire} fill="var(--car-tire)" />
                     <path d={mask.rim} fill="var(--car-rim)" />
                     <path d={mask.glass} fill="var(--car-glass)" />
