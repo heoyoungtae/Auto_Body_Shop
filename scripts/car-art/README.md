@@ -12,6 +12,7 @@
   - 엑센트(해치백·세단): 대표가 올린 현대 엑센트 도면 — `accent.py` 로 따로 만듭니다(아래)
   - 그랜저(GN7·HG): 대표가 올린 현대 그랜저 도면 — `grandeur.py` 로 따로 만듭니다(아래)
   - 싼타페 CM·DM·TM·MX5, 팰리세이드: 대표가 올린 현대 도면 — `santafe.py` 로 따로 만듭니다(아래)
+  - 레이: 참고 그림을 보고 손으로 짚은 선(ray-lines.txt) — `traced_car.py ray` 로 따로 만듭니다(아래)
   - 아반떼(CN7·CN7 부분변경): 대표가 올린 현대 아반떼 도면 — `avante.py` 로 따로 만듭니다(아래). 아반떼 AD 도면은 위 세단(hyundai-elantra-2017)과 같아 따로 만들지 않습니다
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
@@ -209,3 +210,20 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 ## 예전 차형(손으로 짚은 선: 세단·SUV …)
 
 원본 hyundai-elantra-2017.png 를 build.py 가 면마다 자른 그림(sedan-*.png) 위에서 선을 손으로 짚은 자료가 `sedan-lines.txt` 입니다(쓰는 법은 `lines_art.py` 머리, `= ` 주름선). `python3 -I build.py OUT` 뒤에 `python3 -I sedan.py ../../public/car [차형]` 로 선 자료가 있는 차형(sedan-lines.txt·suv-lines.txt …) 그림을 다시 그립니다. 자리·크기(viewBox = 자른 그림 × 3)가 예전과 같아 부위 구역은 그대로이고, 유리 구역 번호·바퀴 자리는 `glass-lamp.json` 에 새 그림 기준으로 적었습니다. 화물은 원본이 작아 ×6(sedan.py SCALE). 쿠페(coupe.py)·픽업 등 따로 만든 차형도 선 자료가 생기면 sedan.py 가 그림(SVG)만 대신 그리고, 부위 구역 TS 는 예전 스크립트 것을 그대로 씁니다 — 예전 스크립트를 다시 돌려 SVG 를 덮어쓰지 마세요.
+
+## 참고 그림을 보고 새로 그린 차형(traced_car.py: 레이·그랜저 IG·쏘나타 LF·캐스퍼·K7 YG·K7 프리미어·티볼리)
+
+모드마다 면 그림 `<이름>-side/top/front/rear.png`(저장소에는 넣지 않음)과 손으로 짚은 선 `<이름>-lines.txt`(좌표 = 면 그림 화소), 부위 경계 `<이름>-zones.json`.
+레이(ray, 해치백과 같은 부위), 그랜저 IG(ig → grandeur-ig, 세단과 같은 부위), 쏘나타 LF(lf → sonata-lf, 세단과 같은 부위), 캐스퍼(casper, SUV와 같은 부위), K7 YG(k7 → k7-yg)·K7 프리미어(k7p → k7-premier, 세단과 같은 부위), 티볼리(tivoli, SUV와 같은 부위, 2020 그림을 전 연식에). K7 앞바퀴처럼 바퀴집 틈이 그림 바깥으로 열린 차는 glass-lamp.json 에 "well" 을 둡니다.
+
+```
+python3 -I traced_car.py ray OUT ../../src/modules/repair/car-art-ray.ts && cp OUT/ray-*.svg ../../public/car/
+python3 -I traced_car.py ig OUT ../../src/modules/repair/car-art-grandeur-ig.ts && cp OUT/grandeur-ig-*.svg ../../public/car/
+python3 -I traced_car.py lf OUT ../../src/modules/repair/car-art-sonata-lf.ts && cp OUT/sonata-lf-*.svg ../../public/car/
+python3 -I traced_car.py casper OUT ../../src/modules/repair/car-art-casper.ts && cp OUT/casper-*.svg ../../public/car/
+python3 -I traced_car.py k7 OUT ../../src/modules/repair/car-art-k7-yg.ts && cp OUT/k7-yg-*.svg ../../public/car/
+python3 -I traced_car.py k7p OUT ../../src/modules/repair/car-art-k7-premier.ts && cp OUT/k7-premier-*.svg ../../public/car/
+python3 -I traced_car.py tivoli OUT ../../src/modules/repair/car-art-tivoli.ts && cp OUT/tivoli-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
+```
