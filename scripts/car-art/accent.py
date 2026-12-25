@@ -285,7 +285,15 @@ for v, im in ims.items():
         json.dump(BB[v], open(f"{os.environ['DRAFT']}/{NAME}-{v}.json", 'w'))
     if v in LINES:
         # 손으로 짚은 선 자료(카니발과 같은 방법): 매끈한 곡선 SVG, 실루엣도 이 선으로
-        bb = BB[v]
+        # 자른 네모 밖으로 몇 픽셀 나간 선(지붕·미러)이 있으면 그 쪽 네모만 넓힌다: 선이 잘리면 차 색이 그 칸에 안 찬다. 배율·자리는 그대로라 부위 구역이 안 움직인다
+        z = np.array([q for path in LINES[v] for seg in path for q in seg])
+        b0 = BB[v]
+        lo, hi_ = np.floor(z.min(0) - 1).astype(int), np.ceil(z.max(0) + 2).astype(int)
+        bb = (min(b0[0], int(lo[0])), min(b0[1], int(lo[1])), max(b0[2], int(hi_[0])), max(b0[3], int(hi_[1])))
+        x, y = x - (b0[0] - bb[0]) * sc, y - (b0[1] - bb[1]) * sc
+        wl = [(cx + b0[0] - bb[0], cy + b0[1] - bb[1], R, r) for cx, cy, R, r in wl]
+        w, h = bb[2] - bb[0], bb[3] - bb[1]
+        W, Hh = w * sc, h * sc
         lines_art.svg(LINES[v], bb, K, 1.0 * s / sc, f'{OUT}/{NAME}-{v}.svg')
         full_ = lines_art.raster(LINES[v], (bb[2] + 4, bb[3] + 4), 1, 1.0)
         sil_full = silhouette(Image.fromarray(full_), 235)[bb[1]:bb[3], bb[0]:bb[2]]
@@ -294,7 +302,7 @@ for v, im in ims.items():
         # 실루엣(부위를 자르는 차 테두리)은 새 선 그림으로: 예전 흐린 그림의 타이어는 크고 어긋나 차 색이 타이어 밖으로 삐져나왔다
         small = Image.fromarray(hi).resize(im.size, Image.BOX)
     sil = sil_full if v in LINES else silhouette(small, 235)
-    yy, xx = np.mgrid[:im.size[1], :im.size[0]]
+    yy, xx = np.mgrid[:h, :w]
     for cx, cy, R, r in wl:
         sil |= (xx - cx) ** 2 + (yy - cy) ** 2 <= (R + 0.5) ** 2
     im.save(f'{OUT}/{NAME}-{v}.png')
