@@ -55,15 +55,22 @@ export const SMALL_WORDS: Record<string, string[]> = {
   wheel: ["휠"],
 };
 export type SmallWords = Record<string, string[]>;
-/** 저장 값 다듬기: 아는 종류만, 낱말은 앞뒤 빈칸 없이 20자까지(빈 목록 = 그 종류는 찾지 않음) */
+/**
+ * 작은 부품 낱말을 품고 있지만 작은 부품이 아닌 말(대표 2026-12-25 51루1411 '휠하우스'가 '휠'에 걸려 떼는 부품 그림이 모두 바퀴).
+ * 줄 이름에서 이 말을 먼저 지운 뒤 작은 부품 낱말을 찾는다. 설정 › 파츠×작업 › 작은 부품 낱말 '작은 부품 아닌 말'(small.not)
+ */
+export const SMALL_NOT = ["휠하우스", "휠가이드", "휠아치"];
+/** 저장 값 다듬기: 아는 종류만, 낱말은 앞뒤 빈칸 없이 20자까지(빈 목록 = 그 종류는 찾지 않음). not = 작은 부품 아닌 말 */
 export function cleanSmall(raw: unknown): SmallWords {
-  if (!raw || typeof raw !== "object") return { ...SMALL_WORDS };
+  if (!raw || typeof raw !== "object") return { ...SMALL_WORDS, not: [...SMALL_NOT] };
   const d = raw as Record<string, unknown>;
   const out: SmallWords = {};
   for (const k of Object.keys(SMALL_WORDS)) {
     const v = d[k];
     out[k] = Array.isArray(v) ? [...new Set(v.map((w) => String(w).replace(/\s+/g, "").slice(0, 20)).filter(Boolean))].slice(0, 20) : [...SMALL_WORDS[k]];
   }
+  const not = d.not;
+  out.not = Array.isArray(not) ? [...new Set(not.map((w) => String(w).replace(/\s+/g, "").slice(0, 20)).filter(Boolean))].slice(0, 20) : [...SMALL_NOT];
   return out;
 }
 export const SMALL_LABEL: Record<string, string> = { catch: "도어캐치·손잡이", garnish: "가니시", mirror: "사이드미러", lamp: "램프", grille: "그릴", molding: "몰딩", emblem: "엠블럼", spoiler: "스포일러", wheel: "휠" };
@@ -95,9 +102,11 @@ export function lineKey(l: { name: string }, damagePart: string | null | undefin
     else if (/(뒷|뒤|리어)\s*범퍼/.test(l.name)) part = "r_bumper";
   }
   const flat = l.name.replace(/\s+/g, "");
+  // 작은 부품 아닌 말(휠하우스 등)은 지우고 찾는다. 저장 값에 not 이 없으면(처음 값 그대로) 처음 값
+  const bare = (small.not ?? SMALL_NOT).reduce((t, w) => (w ? t.split(w).join(" ") : t), flat);
   // 램프 받침(브래킷) 판금은 차에 붙은 철판을 펴는 일 → 램프(기타 부품)가 아니라 차체(대표 2026-12-24 포터 리어램프)
   if (/_(head|tail)lamp$/.test(part) && /브래킷|브라켓|받침/.test(flat) && /판금/.test(flat)) return `${part}:bracket`;
-  const kind = Object.keys(SMALL_WORDS).find((k) => (small[k] ?? []).some((w) => w && flat.includes(w)));
+  const kind = Object.keys(SMALL_WORDS).find((k) => (small[k] ?? []).some((w) => w && bare.includes(w)));
   // 범퍼 위 작은 부품(범퍼 몰딩 등)도 관제는 범퍼에 넣지 않고 따로 둔다
   return `${part || "-"}${kind ? `:${kind}` : ""}`;
 }
@@ -318,7 +327,7 @@ export const DEFAULT_BODY_AUTO: BodyAutoCfg = { on: true, send: true };
 export const DEFAULT_NOT_BUMPER = ["브라켓", "브래킷", "마크", "엠블럼", "엠블렘", "범퍼립", "프론트립"];
 /** 도장 없는 판금으로 보는 견적 줄 낱말(띄어쓰기 빼고 봄). 앱이 만드는 줄 이름은 '… 판금(도장 없이)' */
 export const DEFAULT_SHEET_ONLY = ["도장없이", "도색없이", "무도장"];
-export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, exPaintOnly: true, sheetOnly: DEFAULT_SHEET_ONLY, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: SMALL_WORDS, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK, bodyAuto: DEFAULT_BODY_AUTO };
+export const DEFAULT_PARTS_TASK: PartsTaskCfg = { parts: {}, tasks: {}, learned: EMPTY_LEARNED, minSamples: 3, taskShare: 50, claimAlertHours: 2, hours: DEFAULT_WORK_HOURS, allDetach: true, exPaintOnly: true, sheetOnly: DEFAULT_SHEET_ONLY, ownParts: true, notBumper: DEFAULT_NOT_BUMPER, stats: DEFAULT_CELL_STATS, detachKinds: ["detach", "part"], jam: DEFAULT_JAM, small: { ...SMALL_WORDS, not: SMALL_NOT }, ahead: DEFAULT_AHEAD, appOnly: true, rscOnlyMark: true, panelBody: true, useLearned: false, cellCheck: DEFAULT_CELL_CHECK, bodyAuto: DEFAULT_BODY_AUTO };
 
 /** 이 줄 열쇠의 관제 파츠와 근거 */
 /** 판 줄 열쇠 = 작은 부품 낱말이 없는 줄(예 "r_r_door", "f_bumper"). 이름 규칙이 차체·범퍼·램프 등으로 정한다 */
@@ -508,7 +517,9 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
           const c = cellsOf.get(g)?.get(p) ?? add(g, p, null, 0);
           if (c.lineIds.length) continue;
           const own = g.lines.filter((l) => detachLike(workKind(l))).map((l) => l.id);
-          c.lineIds.push(...(own.length ? own : g.lines.length && !sameName(g.name, BODY_PART) ? g.lines.map((l) => l.id) : offIds));
+          // 차체 아닌 파츠에 줄이 하나도 없으면 그 파츠를 가리키는 떼는 줄만(남의 요청 줄을 받지 않음, 대표 2026-12-25 51루1411)
+          const lineless = !g.lines.length && !sameName(g.name, BODY_PART);
+          c.lineIds.push(...(own.length ? own : g.lines.length && !sameName(g.name, BODY_PART) ? g.lines.map((l) => l.id) : lineless ? namedOffLines(g.name, groups.flatMap((x) => x.lines), cfg) : offIds));
         }
     } else
       for (const g of live)
@@ -524,6 +535,24 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
   for (const [g, l] of etc) for (const t of tasksOf(g.name, "etc", cfg).tasks) add(g, t, l, t === "assemble" ? l.laborMinutes : 0);
   const rank = (p: string) => (p in PROCESSES ? PROCESSES[p as Process].rank : 99);
   return [...out, ...car].sort((a, b) => rank(a.process) - rank(b.process) || partOrder(a.part) - partOrder(b.part) || (a.rscPart ?? 1e12) - (b.rscPart ?? 1e12));
+}
+/** 차체(차량 전체 포함)인지 */
+export const isBodyName = (part: string | null) => sameName(part, BODY_PART);
+/**
+ * 맡은 견적 줄이 없는 차체 아닌 관제 파츠(요청 없는 도어캐치, 요청은 있는데 견적 줄이 없는 기타 부품)의 탈거·장착 칸에 이을 줄
+ * (대표 2026-12-25 51루1411 '진행'): 그 차 탈부착 줄 전부가 아니라 이름 규칙으로 그 파츠를 가리키는 떼는 줄만(도어캐치 ← '… 도어 캐치/트림 탈부착').
+ * 기타 부품은 이름만으론 어느 부품인지 모르므로 잇지 않는다(빈 칸 = 견적 근거 없음, 진행표·공정 칸 확인이 알림). 차체는 예전처럼 그 차 떼는 줄 전부
+ */
+export function namedOffLines<L extends { id: string; key: string; category: string; name: string; laborCode?: string | null }>(partName: string, lines: readonly L[], cfg: PartsTaskCfg): string[] {
+  if (sameName(partName, BODY_PART) || NAMED_BY_LINE.includes(partName)) return [];
+  return lines
+    .filter((l) => {
+      const k = workKind(l);
+      if (k !== "detach" && k !== "part") return false;
+      // 범퍼는 줄 이름의 범퍼 낱말로도('뒷범퍼,리어램프 탈부착'은 진단이 리어램프여도 뒷범퍼를 뗌)
+      return sameName(partOf(l.key, cfg).part, partName) || ((partName === "앞범퍼" || partName === "뒷범퍼") && ownPartName(l.name, cfg.notBumper) === partName);
+    })
+    .map((l) => l.id);
 }
 /** 일반 차·지시서 처음 칸(관제 파츠를 아직 모름): 이름 규칙으로 파츠를 정해 칸을 만든다 */
 export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {
