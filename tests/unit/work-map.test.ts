@@ -153,3 +153,24 @@ describe("칸 작업에 맞는 견적 줄만(대표 2026-12-12)", () => {
     expect(fitLineIds("parts", ["p"], kind)).toEqual(["p"]);
   });
 });
+
+// 대표 2026-12-25 WO-2612-0240: '뒷범퍼,리어램프 탈부착' 줄의 뒷범퍼가 램프 낱말 때문에 작은 부품(작은 네모·램프 그림)으로 나왔다
+describe("뒷범퍼,리어램프 탈부착 줄은 범퍼째 떼는 것", () => {
+  const dm: WmDamage[] = [{ id: "d6", seq: 6, part: "r_bumper", subPart: null }];
+  const ln: WmLine[] = [
+    { id: "l61", damageId: "d6", name: "뒷범퍼,리어램프 탈부착", category: "bumper", laborCode: "RI-bumper:rear" },
+    { id: "l62", damageId: "d6", name: "뒷범퍼 조수석 부분 도장", category: "spot", laborCode: "SPOT-bumper" },
+  ];
+  const cs: WmCell[] = [
+    cell("r1", "뒷범퍼", "detach", ["l61"], "done"),
+    cell("r2", "뒷범퍼", "putty", ["l62"], "doing"),
+    cell("r3", "뒷범퍼", "assemble", ["l61"], "wait"),
+  ];
+  it("차 그림 자리 = 뒷범퍼 구역, 작은 부품 아님", () => {
+    const r = workMapRows(cs, ln, dm, { detachKinds: DEFAULT_DETACH_KINDS })[0];
+    expect(r.mapPart).toBe("r_bumper");
+    expect(r.smallKind).toBeNull();
+    expect(r.spotPart).toBeNull();
+    expect(r.name).toBe("뒷범퍼");
+  });
+});

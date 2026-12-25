@@ -13,7 +13,8 @@ import { PART_TASKS } from "@/modules/repair/parts-task";
 import { processLabel } from "@/modules/repair/work-rules";
 import { sinceText, type WmInspect, type WmRow } from "@/modules/repair/work-map";
 import { seoulDateTime } from "@/modules/platform/time";
-import { CarMap, type MapFill, type MapPin } from "./car-map";
+import { CarMap, WheelHole, type MapFill, type MapPin } from "./car-map";
+import { ART_MASK } from "@/modules/repair/car-art-mask";
 import { SmallPartArt, smallArtKind } from "./part-art";
 import {
   BodyTag,
@@ -267,6 +268,8 @@ function PartCut({
   const s = v?.shapes.find((x) => x.part === part);
   if (!v || !s) return null;
   const d = s.cut ?? s.d;
+  // 오려 낸 모양이 없으면 부위 구역이 바퀴까지 덮는다 → 바퀴는 빼고 그린다
+  const hole = !s.cut && view !== "frame" && !!ART_MASK[v.art.img];
   const [bx, by, bw, bh] = s.cut ? pathBox(s.cut) : s.box;
   const pad = 3;
   const w = bw + pad * 2;
@@ -291,6 +294,7 @@ function PartCut({
         <clipPath id={`${id}-p`}>
           <path d={d} />
         </clipPath>
+        {hole && <WheelHole id={`${id}-wh`} art={v.art} />}
       </defs>
       <g
         transform={
@@ -298,7 +302,7 @@ function PartCut({
         }
       >
         <g clipPath={s.clip === false ? undefined : `url(#${id}-sil)`}>
-          <g clipPath={`url(#${id}-p)`}>
+          <g clipPath={`url(#${id}-p)`} mask={hole ? `url(#${id}-wh)` : undefined}>
             <path d={d} fill="var(--car-body)" />
             <path d={d} fill={color} opacity={0.38} />
             <image
