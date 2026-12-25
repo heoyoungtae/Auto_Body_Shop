@@ -1,4 +1,4 @@
-// 자동 생성 파일(scripts/car-art/ray.py) — 직접 고치지 말 것.
+// 자동 생성 파일(scripts/car-art/traced_car.py ray) — 직접 고치지 말 것.
 // 해치백(레이) 그림: 기아 레이(2023) 참고 그림을 손으로 짚은 선(ray-lines.txt)으로 새로 그린 것(2026-12-25).
 // 면 좌표와 "s_" 규칙은 car-art-data.ts 와 같다. 해치백(hatch)과 같은 부위 id(맨 뒤 해치 = trunk, 2열 슬라이딩 도어 = r_door).
 import type { ArtBody } from "./car-art-data";

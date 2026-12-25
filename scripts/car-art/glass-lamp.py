@@ -89,7 +89,7 @@ def outline(g):
     n, lab, st, _ = cv2.connectedComponentsWithStats(inside, 8)
     keep = np.zeros_like(inside)
     for i in range(1, n):
-        if st[i][4] >= g.size * 0.01:
+        if st[i][4] >= g.size * 0.005:  # 레이 앞 모습 미러(0.85%)처럼 몸통과 떨어진 큰 조각도 넣는다
             keep[lab == i] = 1
     return keep
 

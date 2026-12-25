@@ -190,7 +190,7 @@ describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -339,13 +339,13 @@ describe("그랜저 차형(대표 2026-12-25)", () => {
       }
     }
   });
-  it("그랜저는 세단(그랜저), HG·IG·아제라·더 뉴 그랜저는 세단(그랜저 HG)", () => {
+  it("그랜저는 세단(그랜저), HG·아제라는 세단(그랜저 HG), IG·더 뉴 그랜저는 세단(그랜저 IG)", () => {
     expect(bodyOf({ maker: "현대", model: "그랜저" })).toBe("grandeur");
     expect(bodyOf({ maker: "현대", model: "디 올 뉴 그랜저" })).toBe("grandeur");
     expect(bodyOf({ maker: "현대", model: "그랜져 하이브리드" })).toBe("grandeur");
     expect(bodyOf({ maker: "현대", model: "그랜저 HG" })).toBe("grandeur_hg");
-    expect(bodyOf({ maker: "현대", model: "그랜저IG" })).toBe("grandeur_hg");
-    expect(bodyOf({ maker: "현대", model: "더 뉴 그랜저" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "그랜저IG" })).toBe("grandeur_ig");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 그랜저" })).toBe("grandeur_ig");
     expect(bodyOf({ maker: "현대", model: "아제라" })).toBe("grandeur_hg");
     expect(bodyOf({ maker: "현대", model: "그랜드 스타렉스" })).toBe("van");
     // 차종 표 줄은 그랜저여도 이름이 HG면 HG 그림, 직접 고른 차형은 그대로
@@ -418,5 +418,34 @@ describe("레이 차형(대표 2026-12-25)", () => {
     const w = normBodyWords({ hatch: ["모닝", "레이"] });
     expect(w.hatch).toEqual(["모닝"]);
     expect(bodyGuess("레이", w)).toBe("ray");
+  });
+});
+
+describe("그랜저 IG·쏘나타 LF 차형(대표 2026-12-25)", () => {
+  it("세단과 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    for (const b of ["grandeur_ig", "sonata_lf"] as BodyType[]) {
+      expect(partsOf(b).map((p) => p.id).sort()).toEqual(partsOf("sedan").map((p) => p.id).sort());
+      for (const v of viewDefsOf("sedan")) {
+        const has = new Set(viewDefsOf(b).find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+        for (const sh of v.shapes) expect(has.has(sh.part), `${b} ${v.view} ${sh.part}`).toBe(true);
+      }
+    }
+  });
+  it("운영 차 이름으로 세대 그림을 고른다", () => {
+    for (const m of ["그랜저 IG", "그랜저 IG 하이브리드", "더 뉴 그랜저 IG", "더 뉴 그랜저 IG 하이브리드"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("grandeur_ig");
+    expect(bodyOf({ maker: "현대", model: "그랜저 HG" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "디 올 뉴 그랜저(GN7)" })).toBe("grandeur");
+    expect(bodyOf({ maker: "현대", model: "LF 쏘나타" })).toBe("sonata_lf");
+    expect(bodyOf({ maker: "현대", model: "쏘나타 뉴 라이즈" })).toBe("sonata_lf");
+    expect(bodyOf({ maker: "현대", model: "쏘나타 (DN8)" })).toBe("sedan");
+    // 차종 표 줄이 옮겨진 뒤(0185): IG 줄은 IG, 이름이 HG면 HG
+    expect(bodyOf({ model: "그랜저 IG", modelBody: "grandeur_ig" })).toBe("grandeur_ig");
+    expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur_ig" })).toBe("grandeur_hg");
+    expect(bodyOf({ model: "더 뉴 그랜저 IG", modelBody: "grandeur" })).toBe("grandeur_ig");
+  });
+  it("그랜저 IG 차형 전에 저장한 낱말: 그랜저 HG 의 IG 낱말은 빠진다", () => {
+    const w = normBodyWords({ grandeur_hg: ["아제라", "그랜저IG", "더뉴그랜저"] });
+    expect(w.grandeur_hg).toEqual(["아제라"]);
+    expect(bodyGuess("그랜저IG", w)).toBe("grandeur_ig");
   });
 });

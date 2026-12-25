@@ -1,10 +1,12 @@
-"""레이 그림: 기아 레이(2023, 참고 그림 the-blueprints 미리보기)를 손으로 짚은 선 자료(ray-lines.txt) → 면별 선화 SVG + 실루엣 + 부위 구역 TS.
-(대표 2026-12-25 "앱에 기록된 차종 … 각각의 차형을 만들고자", 운영 차 가운데 레이가 가장 많음)
+"""참고 그림을 보고 손으로 짚은 선 자료(<이름>-lines.txt)로 새로 그린 차형 → 면별 선화 SVG + 실루엣 + 부위 구역 TS.
+(대표 2026-12-25 "앱에 기록된 차종 … 각각의 차형을 만들고자" — 운영 차가 많은 차종부터)
 
-사용: python3 -I ray.py OUTDIR ../../src/modules/repair/car-art-ray.ts && cp OUTDIR/ray-*.svg ../../public/car/
-면 그림(이 폴더에 둔다, 저장소에는 넣지 않는다): ray-side.png(626×310)·ray-top.png(626×344)·ray-front.png(342×298)·ray-rear.png(342×308).
-선 자료 좌표 = 이 면 그림 화소. 옆·위 모두 앞 = 왼쪽(돌리지 않음). 읽는 법은 lines_art.py(카니발과 같음).
-부위는 해치백(hatch)과 같다(예전 해치백 그림 기록 호환). 맨 뒤 해치 = trunk, 조수석 2열 슬라이딩 도어 = 뒷도어(r_door).
+사용: python3 -I traced_car.py <모드> OUTDIR ../../src/modules/repair/car-art-<이름>.ts && cp OUTDIR/<이름>-*.svg ../../public/car/
+  모드 ray — 기아 레이(2023 참고 그림), 해치백과 같은 부위(맨 뒤 해치 = trunk, 조수석 2열 슬라이딩 도어 = r_door)
+  모드 ig  — 현대 그랜저 IG(수출명 Azera 2018 참고 그림), 세단과 같은 부위
+  모드 lf  — 현대 쏘나타 LF(2015 참고 그림), 세단과 같은 부위
+면 그림(이 폴더에 둔다, 저장소에는 넣지 않는다): <이름>-side/top/front/rear.png. 선 자료 좌표 = 이 면 그림 화소.
+옆·위 모두 앞 = 왼쪽(돌리지 않음). 읽는 법은 lines_art.py(카니발과 같음). 부위 경계는 <이름>-zones.json.
 accent.py 와 같은 배치·부위 규칙. 면 그림은 자동 선 뽑기 없이 손으로 짚은 선만 쓴다.
 """
 import sys, json, subprocess, re, os
@@ -17,13 +19,20 @@ from shapely.geometry import Polygon, box as rect, Point
 from shapely.ops import unary_union
 
 BP = os.path.dirname(os.path.abspath(__file__))
-OUT, TS = sys.argv[1], sys.argv[2]
+MODE, OUT, TS = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
-CFG = {'name': 'ray', 'const': 'RAY_ART', 'title': '해치백(레이)', 'what': '기아 레이(2023)', 'note': '해치백(hatch)과 같은 부위 id(맨 뒤 해치 = trunk, 2열 슬라이딩 도어 = r_door)'}
+CFG = {
+    'ray': {'name': 'ray', 'const': 'RAY_ART', 'title': '해치백(레이)', 'what': '기아 레이(2023)', 'note': '해치백(hatch)과 같은 부위 id(맨 뒤 해치 = trunk, 2열 슬라이딩 도어 = r_door)',
+            'wheels': [(118.6, 257.2, 49.2, 34), (548.7, 257.2, 49.2, 34)]},
+    'ig': {'name': 'grandeur-ig', 'const': 'GRANDEUR_IG_ART', 'title': '세단(그랜저 IG)', 'what': '현대 그랜저 IG(2018)', 'note': '세단(sedan)과 같은 부위 id',
+           'wheels': [(172, 200, 56.3, 42.2), (658.8, 200, 56.3, 42.2)]},
+    'lf': {'name': 'sonata-lf', 'const': 'SONATA_LF_ART', 'title': '세단(쏘나타 LF)', 'what': '현대 쏘나타 LF(2015)', 'note': '세단(sedan)과 같은 부위 id',
+           'wheels': [(170.5, 206.5, 60, 45.8), (654, 206.5, 60, 45.8)]},
+}[MODE]
 NAME = CFG['name']
 SPEC = {'side': None, 'top': None, 'front': None, 'rear': None}
 # 옆모습 바퀴(면 그림 픽셀: 중심·타이어 반지름·휠 반지름, 선 자료와 같음)
-WHEELS = ([(118.6, 257.2, 49.2, 34), (548.7, 257.2, 49.2, 34)],)
+WHEELS = (CFG['wheels'],)
 K = 3
 BB = {}
 
@@ -131,6 +140,8 @@ for v, im in ims.items():
         x, y = x - (b0[0] - bb[0]) * sc, y - (b0[1] - bb[1]) * sc
         wl = [(cx + b0[0] - bb[0], cy + b0[1] - bb[1], R, r) for cx, cy, R, r in wl]
         w, h = bb[2] - bb[0], bb[3] - bb[1]
+        if os.environ.get('BBDUMP'):
+            json.dump(bb, open(f'{OUT}/bb-{v}.json', 'w'))
         W, Hh = w * sc, h * sc
         lines_art.svg(LINES[v], bb, K, 1.0 * s / sc, f'{OUT}/{NAME}-{v}.svg')
         full_ = lines_art.raster(LINES[v], (bb[2] + 4, bb[3] + 4), 1, 1.0)
@@ -287,8 +298,8 @@ for v, fn in (('side', side_shapes), ('top', top_shapes), ('front', front_shapes
     g = L[v]
     V[v] = {'img': f'/car/{NAME}-{v}.svg', 'x': g['x'], 'y': g['y'], 'w': g['w'], 'h': g['h'], 'sil': g['sil'], 'shapes': fn(P[v], sil_poly(g['sil']))}
 
-head = f'''// 자동 생성 파일(scripts/car-art/ray.py) — 직접 고치지 말 것.
-// {CFG['title']} 그림: {CFG['what']} 참고 그림을 손으로 짚은 선(ray-lines.txt)으로 새로 그린 것(2026-12-25).
+head = f'''// 자동 생성 파일(scripts/car-art/traced_car.py {MODE}) — 직접 고치지 말 것.
+// {CFG['title']} 그림: {CFG['what']} 참고 그림을 손으로 짚은 선({NAME}-lines.txt)으로 새로 그린 것(2026-12-25).
 // 면 좌표와 "s_" 규칙은 car-art-data.ts 와 같다. {CFG['note']}.
 import type {{ ArtBody }} from "./car-art-data";
 
