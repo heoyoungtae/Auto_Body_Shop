@@ -190,7 +190,7 @@ describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -339,13 +339,13 @@ describe("그랜저 차형(대표 2026-12-25)", () => {
       }
     }
   });
-  it("그랜저는 세단(그랜저), HG·IG·아제라·더 뉴 그랜저는 세단(그랜저 HG)", () => {
+  it("그랜저는 세단(그랜저), HG·아제라는 세단(그랜저 HG), IG·더 뉴 그랜저는 세단(그랜저 IG)", () => {
     expect(bodyOf({ maker: "현대", model: "그랜저" })).toBe("grandeur");
     expect(bodyOf({ maker: "현대", model: "디 올 뉴 그랜저" })).toBe("grandeur");
     expect(bodyOf({ maker: "현대", model: "그랜져 하이브리드" })).toBe("grandeur");
     expect(bodyOf({ maker: "현대", model: "그랜저 HG" })).toBe("grandeur_hg");
-    expect(bodyOf({ maker: "현대", model: "그랜저IG" })).toBe("grandeur_hg");
-    expect(bodyOf({ maker: "현대", model: "더 뉴 그랜저" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "그랜저IG" })).toBe("grandeur_ig");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 그랜저" })).toBe("grandeur_ig");
     expect(bodyOf({ maker: "현대", model: "아제라" })).toBe("grandeur_hg");
     expect(bodyOf({ maker: "현대", model: "그랜드 스타렉스" })).toBe("van");
     // 차종 표 줄은 그랜저여도 이름이 HG면 HG 그림, 직접 고른 차형은 그대로
@@ -399,5 +399,93 @@ describe("진단 줄 자리·짐작 값(대표 2026-12-10)", () => {
     expect(hasSeverityBasis({ sizeCm: null, paintLayer: "clear" })).toBe(true);
     expect(isUnchecked({ checkedAt: null })).toBe(true);
     expect(isUnchecked({ checkedAt: new Date() })).toBe(false);
+  });
+});
+
+describe("레이 차형(대표 2026-12-25)", () => {
+  it("해치백(레이)은 해치백과 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    expect(partsOf("ray").map((p) => p.id).sort()).toEqual(partsOf("hatch").map((p) => p.id).sort());
+    for (const v of viewDefsOf("hatch")) {
+      const has = new Set(viewDefsOf("ray").find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+      for (const sh of v.shapes) expect(has.has(sh.part), `ray ${v.view} ${sh.part}`).toBe(true);
+    }
+  });
+  it("레이 이름은 레이 그림, 다른 해치백은 그대로", () => {
+    expect(bodyOf({ maker: "기아", model: "더 뉴 기아 레이" })).toBe("ray");
+    expect(bodyOf({ maker: "기아", model: "레이 EV" })).toBe("ray");
+    expect(bodyOf({ maker: "기아", model: "모닝" })).toBe("hatch");
+    // 레이 차형 전에 저장한 낱말: 해치백의 '레이'는 빠지고 레이 낱말로 본다
+    const w = normBodyWords({ hatch: ["모닝", "레이"] });
+    expect(w.hatch).toEqual(["모닝"]);
+    expect(bodyGuess("레이", w)).toBe("ray");
+  });
+});
+
+describe("그랜저 IG·쏘나타 LF 차형(대표 2026-12-25)", () => {
+  it("세단과 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    for (const b of ["grandeur_ig", "sonata_lf"] as BodyType[]) {
+      expect(partsOf(b).map((p) => p.id).sort()).toEqual(partsOf("sedan").map((p) => p.id).sort());
+      for (const v of viewDefsOf("sedan")) {
+        const has = new Set(viewDefsOf(b).find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+        for (const sh of v.shapes) expect(has.has(sh.part), `${b} ${v.view} ${sh.part}`).toBe(true);
+      }
+    }
+  });
+  it("운영 차 이름으로 세대 그림을 고른다", () => {
+    for (const m of ["그랜저 IG", "그랜저 IG 하이브리드", "더 뉴 그랜저 IG", "더 뉴 그랜저 IG 하이브리드"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("grandeur_ig");
+    expect(bodyOf({ maker: "현대", model: "그랜저 HG" })).toBe("grandeur_hg");
+    expect(bodyOf({ maker: "현대", model: "디 올 뉴 그랜저(GN7)" })).toBe("grandeur");
+    expect(bodyOf({ maker: "현대", model: "LF 쏘나타" })).toBe("sonata_lf");
+    expect(bodyOf({ maker: "현대", model: "쏘나타 뉴 라이즈" })).toBe("sonata_lf");
+    expect(bodyOf({ maker: "현대", model: "쏘나타 (DN8)" })).toBe("sedan");
+    // 차종 표 줄이 옮겨진 뒤(0186): IG 줄은 IG, 이름이 HG면 HG
+    expect(bodyOf({ model: "그랜저 IG", modelBody: "grandeur_ig" })).toBe("grandeur_ig");
+    expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur_ig" })).toBe("grandeur_hg");
+    expect(bodyOf({ model: "더 뉴 그랜저 IG", modelBody: "grandeur" })).toBe("grandeur_ig");
+  });
+  it("그랜저 IG 차형 전에 저장한 낱말: 그랜저 HG 의 IG 낱말은 빠진다", () => {
+    const w = normBodyWords({ grandeur_hg: ["아제라", "그랜저IG", "더뉴그랜저"] });
+    expect(w.grandeur_hg).toEqual(["아제라"]);
+    expect(bodyGuess("그랜저IG", w)).toBe("grandeur_ig");
+  });
+});
+
+describe("K7 YG·K7 프리미어·캐스퍼 차형(대표 2026-12-25)", () => {
+  it("세단·SUV와 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    for (const [b, base] of [["k7_yg", "sedan"], ["k7_premier", "sedan"], ["casper", "suv"]] as [BodyType, BodyType][]) {
+      expect(partsOf(b).map((p) => p.id).sort()).toEqual(partsOf(base).map((p) => p.id).sort());
+      for (const v of viewDefsOf(base)) {
+        const has = new Set(viewDefsOf(b).find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+        for (const sh of v.shapes) expect(has.has(sh.part), `${b} ${v.view} ${sh.part}`).toBe(true);
+      }
+    }
+  });
+  it("운영 차 이름으로 그림을 고른다", () => {
+    for (const m of ["올 뉴 K7", "올 뉴 K7 하이브리드"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("k7_yg");
+    for (const m of ["K7 프리미어", "K7 프리미어 하이브리드"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("k7_premier");
+    expect(bodyOf({ maker: "기아", model: "K7" })).toBe("sedan");
+    // 차종 표 K7 YG 줄(0187)이라도 이름이 프리미어면 프리미어 그림
+    expect(bodyOf({ model: "K7 프리미어", modelBody: "k7_yg" })).toBe("k7_premier");
+    expect(bodyOf({ model: "올 뉴 K7", modelBody: "k7_yg" })).toBe("k7_yg");
+    for (const m of ["캐스퍼", "더 뉴 캐스퍼"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("casper");
+  });
+  it("캐스퍼 차형 전에 저장한 낱말: SUV 의 '캐스퍼'는 빠진다", () => {
+    const w = normBodyWords({ suv: ["투싼", "캐스퍼"] });
+    expect(w.suv).toEqual(["투싼"]);
+    expect(bodyGuess("캐스퍼", w)).toBe("casper");
+  });
+});
+
+describe("티볼리 차형(대표 2026-12-25)", () => {
+  it("SUV와 같은 부위, 운영 차 이름으로 그림을 고른다", () => {
+    expect(partsOf("tivoli").map((p) => p.id).sort()).toEqual(partsOf("suv").map((p) => p.id).sort());
+    for (const m of ["티볼리", "티볼리 아머", "베리 뉴 티볼리"]) expect(bodyOf({ maker: "쌍용", model: m }), m).toBe("tivoli");
+    // 긴 티볼리 에어는 SUV 그림, 차종 표 줄이 티볼리여도
+    expect(bodyOf({ model: "티볼리 에어" })).toBe("suv");
+    expect(bodyOf({ model: "티볼리 에어", modelBody: "tivoli" })).toBe("suv");
+    // 예전에 저장한 SUV 낱말의 '티볼리'는 '티볼리에어'로
+    const w = normBodyWords({ suv: ["투싼", "티볼리"] });
+    expect(w.suv).toEqual(["투싼", "티볼리에어"]);
+    expect(bodyGuess("베리 뉴 티볼리", w)).toBe("tivoli");
   });
 });
