@@ -12,6 +12,7 @@ K = 3  # build.py 의 potrace 배율과 같게
 SIZE = {
     'sedan': {'side': (543, 174), 'top': (542, 246), 'front': (248, 174), 'rear': (248, 173)},
     'hatch': {'side': (1046, 376), 'front': (521, 377), 'rear': (492, 390)},  # 위 모습은 세단 것을 늘여 씀
+    'van': {'side': (917, 349), 'top': (918, 406), 'front': (402, 347), 'rear': (402, 349)},
     'suv': {'side': (636, 227), 'top': (637, 293), 'front': (296, 227), 'rear': (297, 228)},
 }
 os.makedirs(OUT, exist_ok=True)
