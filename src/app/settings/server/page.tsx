@@ -818,7 +818,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
           <Card id="promise" title="약속 점검" help={{ kind: "panel", id: "server.promise" }}>
             <div className="space-y-3 text-sm">
               <p className="text-xs text-[var(--muted)]">
-                매일 새벽 5시 30분에 점검합니다.
+                매일 {promise.cfg.at}에 진행 중 차와 최근 {promise.cfg.days}일 안에 끝난 차를 점검합니다.
                 {promise.last && ` 마지막 ${fmtTime(promise.last.at)}${promise.last.ok === false ? " · 실패" : ""}`}
                 {` · 지금 어긋남 ${promise.open.length}건 · 바로잡혀 닫힌 것 ${promise.closed}건`}
               </p>
@@ -829,6 +829,11 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                   options={promise.promises.map((p) => ({ value: p.key, label: p.open ? `${p.label} — 지금 ${p.open}건` : p.label }))}
                   defaultChecked={promise.promises.filter((p) => p.on).map((p) => p.key)}
                 />
+                <div className="flex flex-wrap items-start gap-3">
+                  <TextField help="server.promiseAt" name="at" type="time" required defaultValue={promise.cfg.at} />
+                  <NumberField help="server.promiseDays" name="days" required unit="일" min={1} defaultValue={promise.cfg.days} />
+                  <NumberField help="server.promiseOpenMin" name="openMin" required unit="분" min={1} defaultValue={promise.cfg.openMin} />
+                </div>
                 <CheckGroup help="server.promiseAsk" name="ask" options={[{ value: "1", label: "새로 어긋난 것은 개발자 Q&A 로 자동으로 묻기" }]} defaultChecked={promise.cfg.ask ? ["1"] : []} />
                 <div className="flex flex-wrap gap-2">
                   <SubmitButton>저장</SubmitButton>
