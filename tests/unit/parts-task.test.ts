@@ -16,7 +16,9 @@ import {
   lineTag,
   partRows,
   planCells,
+  isLampSetLine,
   namedOffLines,
+  pickOffLines,
   type LearnSample,
 } from "@/modules/repair/parts-task";
 
@@ -531,5 +533,43 @@ describe("51루1411 휠하우스·맡은 줄 없는 파츠(대표 2026-12-25 '�
     expect(namedOffLines("뒷범퍼", ls, DEFAULT_PARTS_TASK)).toEqual(["r"]);
     expect(namedOffLines("기타 부품", ls, DEFAULT_PARTS_TASK)).toEqual([]);
     expect(namedOffLines("차체", ls, DEFAULT_PARTS_TASK)).toEqual([]);
+  });
+});
+
+describe("견적 한 줄은 한 파츠(대표 2026-12-25 '진행')", () => {
+  const D: Record<string, string> = { d1: "l_f_door", d2: "l_r_door", d3: "f_bumper" };
+  const mk = (rows: [string, string, string, string][]) => rows.map(([id, damageId, category, name]) => ({ id, category, name, laborMinutes: 0, damageId, key: lineKey({ name }, D[damageId]) }));
+  const off = (cs: ReturnType<typeof planCells>, id: number) => cs.find((c) => c.rscPart === id && c.process === "detach")?.lineIds;
+  const doors = mk([
+    ["a", "d1", "detach", "운전석 앞도어 캐치/트림/미러 탈부착"],
+    ["ap", "d1", "spot", "운전석 앞도어 도장"],
+    ["b", "d2", "detach", "운전석 뒷도어 캐치/트림 탈부착"],
+    ["bp", "d2", "spot", "운전석 뒷도어 도장"],
+  ]);
+  const all = doors.map((l) => l.id);
+  it("도어캐치 하나에 도어 한 짝: 관제 번호 차례 ↔ 견적 줄 차례, 남는 도어캐치는 비움(243노9271)", () => {
+    const cs = planCells(doors, DEFAULT_PARTS_TASK, [{ id: 3, name: "도어캐치", lineIds: [] }, { id: 2, name: "도어캐치", lineIds: [] }, { id: 1, name: "차체", lineIds: all }, { id: 4, name: "도어캐치", lineIds: [] }]);
+    expect([2, 3, 4].map((id) => off(cs, id))).toEqual([["a"], ["b"], []]);
+    expect(off(cs, 1)!.sort()).toEqual(["a", "b"]);
+  });
+  it("이미 도어 한 짝이 붙은 도어캐치는 그 도어를 지킨다", () => {
+    const m = pickOffLines([{ id: 2, name: "도어캐치" }, { id: 3, name: "도어캐치" }], doors, new Set(), DEFAULT_PARTS_TASK, new Map([[2, ["b"]]]));
+    expect([m.get(2), m.get(3)]).toEqual([["b"], ["a"]]);
+  });
+  it("어느 요청에도 없는 캐치 줄도 도어캐치마다 도어 한 짝", () => {
+    const cs = planCells(doors, DEFAULT_PARTS_TASK, [{ id: 1, name: "차체", lineIds: ["ap", "bp"] }, { id: 2, name: "도어캐치", lineIds: [] }, { id: 3, name: "도어캐치", lineIds: [] }]);
+    expect([off(cs, 2), off(cs, 3)]).toEqual([["a"], ["b"]]);
+  });
+  it("제 줄이 없는 범퍼는 다른 파츠의 줄을 받지 않는다(192노6951), 제 줄은 받는다(17더2877)", () => {
+    const refs = [{ id: 1, name: "앞범퍼", lineIds: [] }, { id: 2, name: "기타 부품", lineIds: ["c", "cp", "own"] }];
+    const clad = mk([["c", "d3", "detach", "운전석 앞범퍼 측면 클래딩 탈부착"], ["cp", "d3", "spot", "운전석 앞범퍼 측면 클래딩 도장"]]);
+    const cs = planCells(clad, DEFAULT_PARTS_TASK, refs);
+    expect([off(cs, 1), off(cs, 2)]).toEqual([[], ["c"]]);
+    const cs2 = planCells([...clad, ...mk([["own", "d3", "detach", "앞범퍼 탈부착·재조립"]])], DEFAULT_PARTS_TASK, refs);
+    expect([off(cs2, 1), off(cs2, 2)]).toEqual([["own"], ["c"]]);
+  });
+  it("범퍼·램프 세트 줄은 두 파츠에 붙을 수 있다(41오3097)", () => {
+    expect(["뒷범퍼/리어램프(양쪽) 탈부착", "뒷범퍼,리어램프 탈부착"].map(isLampSetLine)).toEqual([true, true]);
+    expect(["뒷범퍼 탈부착", "리어램프(양쪽) 탈부착", "앞범퍼 측면 클래딩 탈부착"].map(isLampSetLine)).toEqual([false, false, false]);
   });
 });

@@ -403,11 +403,10 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
   // 맡은 요청이 없는 관제 파츠(차체 말고)를 이름으로 딱 가리키는 줄은 그 파츠로(대표 2026-12-25 335부1065 '진행'):
   // 가니시(클래딩)를 떼려고 관제가 앞범퍼를 따로 두면 요청은 가니시에만 붙는다. 그래도 '앞범퍼 탈부착' 줄은 앞범퍼 일이다.
   // 이름이 딱 같을 때만(작업 낱말·운전석/조수석·빈칸 뺌). '앞범퍼(클래딩) 탈부착'·'… 앞범퍼 클래딩' 교환 줄은 요청 파츠에 그대로
-  const bare = (n: string) => lineTag(fixWords(n, DEFAULT_ALIASES.words)).replace(/운전석|조수석|양쪽/g, "").replace(/\s+/g, "");
   const noReq = rscParts.filter((p) => !p.lineIds.length && !sameName(p.name, BODY_PART));
   const byRsc = (l: CellLine) => {
     const mine = rscParts.filter((p) => p.lineIds.includes(l.id));
-    const named = mine.length && noReq.length ? noReq.find((p) => bare(p.name) === bare(l.name)) : undefined;
+    const named = mine.length && noReq.length ? noReq.find((p) => isOwnLine(p.name, l.name)) : undefined;
     if (named) return named;
     const want = mine.length > 1 ? partOf(l.key, cfg).part : null;
     return (want ? mine.find((p) => !sameName(p.name, BODY_PART) && sameName(p.name, want)) : undefined) ?? mine.find((p) => !sameName(p.name, BODY_PART)) ?? mine[0];
@@ -452,7 +451,13 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
       // 우리 파츠는 이름이 아니라 부위 번호로 찾는다: 범퍼는 이름 하나로, 작은 부품은 같은 부위 번호끼리 한 파츠.
       // 같은 이름 찾기는 관제 파츠에만 쓴다(대표 2026-12-24 "떼는 부품이 3개면 파츠도 3개" 내캐치 세 짝이 도어캐치 하나로 합쳐지던 것)
       const key = `${name}|${name === "앞범퍼" || name === "뒷범퍼" ? "" : (l.damageId ?? l.id)}`;
-      const same = groups.filter((x) => x.rscPart != null && sameName(x.name, name) && !(exBody && sameName(x.name, "기타 부품")));
+      let same = groups.filter((x) => x.rscPart != null && sameName(x.name, name) && !(exBody && sameName(x.name, "기타 부품")));
+      // 도어캐치 하나에는 도어 한 짝의 줄만(대표 2026-12-25 '진행'): 같은 도어 줄을 가진 도어캐치, 없으면 아직 줄 없는 도어캐치
+      if (name === CATCH_PART) {
+        const door = doorOf(l);
+        const at = same.find((x) => x.lines.some((y) => doorOf(y) === door)) ?? same.find((x) => !x.lines.length);
+        same = at ? [at] : [];
+      }
       // 같은 부위 번호여도 다른 부품이면 다른 파츠(대표 2026-12-24 88어1294 적재함 뒷문 스티커·4X4 엠블럼 "떼어낸 부품은 각각 파츠").
       // 같은 부품의 탈부착 줄·교환 줄은 한 파츠: 줄 이름에서 작업 낱말을 뗀 부품 이름이 서로 들어 있으면 같은 부품(교환 줄은 앞에 차종이 붙음)
       const tag = itemTag(l.name);
@@ -511,6 +516,9 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
   if (cfg.allDetach !== false) {
     if (live.length >= 2) {
       // 파츠 2개 이상: 모든 파츠에 탈거·장착(표준 시간 0). 줄 없는 파츠(차체 등)는 떼는 줄에 잇는다
+      const linelessOf = (g: G) => !g.lines.length && !sameName(g.name, BODY_PART);
+      const held = new Set(groups.filter((g) => !sameName(g.name, BODY_PART)).flatMap((g) => g.lines.map((l) => l.id)));
+      const picked = pickOffLines(live.filter((g) => linelessOf(g) && g.rscPart != null).map((g) => ({ id: g.rscPart!, name: g.name })), lines, held, cfg);
       const offIds = [...new Set(groups.flatMap((g) => g.lines.filter((l) => detachLike(workKind(l))).map((l) => l.id)))];
       for (const g of live)
         for (const p of ["detach", "assemble"] as Process[]) {
@@ -518,8 +526,7 @@ export function planCells(lines: CellLine[], cfg: PartsTaskCfg, rscParts: readon
           if (c.lineIds.length) continue;
           const own = g.lines.filter((l) => detachLike(workKind(l))).map((l) => l.id);
           // 차체 아닌 파츠에 줄이 하나도 없으면 그 파츠를 가리키는 떼는 줄만(남의 요청 줄을 받지 않음, 대표 2026-12-25 51루1411)
-          const lineless = !g.lines.length && !sameName(g.name, BODY_PART);
-          c.lineIds.push(...(own.length ? own : g.lines.length && !sameName(g.name, BODY_PART) ? g.lines.map((l) => l.id) : lineless ? namedOffLines(g.name, groups.flatMap((x) => x.lines), cfg) : offIds));
+          c.lineIds.push(...(own.length ? own : g.lines.length && !sameName(g.name, BODY_PART) ? g.lines.map((l) => l.id) : linelessOf(g) ? (g.rscPart != null ? (picked.get(g.rscPart) ?? []) : []) : offIds));
         }
     } else
       for (const g of live)
@@ -553,6 +560,56 @@ export function namedOffLines<L extends { id: string; key: string; category: str
       return sameName(partOf(l.key, cfg).part, partName) || ((partName === "앞범퍼" || partName === "뒷범퍼") && ownPartName(l.name, cfg.notBumper) === partName);
     })
     .map((l) => l.id);
+}
+const CATCH_PART = "도어캐치";
+/** 그 줄의 도어(줄 열쇠의 부위 번호). 부위를 모르면 줄마다 따로 */
+const doorOf = (l: { id: string; key: string }) => {
+  const d = l.key.split(":")[0];
+  return d && d !== "-" ? d : l.id;
+};
+/** 줄 이름이 그 파츠를 딱 가리키나(작업 낱말·운전석/조수석·빈칸을 빼면 같음): '앞범퍼 탈부착' = 앞범퍼, '앞범퍼(클래딩) 탈부착' ≠ 앞범퍼 */
+export function isOwnLine(partName: string, lineName: string): boolean {
+  const bare = (n: string) => lineTag(fixWords(n, DEFAULT_ALIASES.words)).replace(/운전석|조수석|양쪽|[·,]?\s*재조립/g, "").replace(/\s+/g, "");
+  return bare(partName) === bare(lineName);
+}
+/** 범퍼와 램프를 한 줄로 적은 세트('뒷범퍼/리어램프(양쪽) 탈부착', '뒷범퍼,리어램프 탈부착'): 두 부품 일이라 두 파츠에 함께 붙는다 */
+export const isLampSetLine = (name: string) => /범퍼\s*[/,·+]\s*[^/]*(램프|라이트)/.test(name);
+/**
+ * 맡은 견적 줄이 없는 차체 아닌 관제 파츠마다 이을 떼는 줄(대표 2026-12-25 '진행' "견적 한 줄은 한 파츠").
+ * - 다른 파츠(차체 말고)가 이미 맡은 줄(held)은 붙이지 않는다: 제 줄이 없는 범퍼는 비워 둔다. 범퍼·램프 세트 줄은 두 부품 일이라 예외
+ * - 도어캐치 하나에는 도어 한 짝의 줄만. 관제는 어느 도어인지 알려 주지 않으므로 관제 파츠 번호 차례 ↔ 견적 줄 차례로 잇고,
+ *   이미 도어 한 짝이 붙어 있는 도어캐치(fixed: 파츠 번호 → 그 칸들의 줄)는 그 도어를 지킨다. 남는 도어캐치는 비워 둔다
+ */
+export function pickOffLines<L extends { id: string; key: string; category: string; name: string; laborCode?: string | null }>(
+  parts: readonly { id: number; name: string }[],
+  lines: readonly L[],
+  held: ReadonlySet<string>,
+  cfg: PartsTaskCfg,
+  fixed: ReadonlyMap<number, readonly string[]> = new Map(),
+): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  const nameOf = new Map(lines.map((l) => [l.id, l.name]));
+  const free = (name: string) => [...new Set(namedOffLines(name, lines, cfg))].filter((id) => !held.has(id) || isLampSetLine(nameOf.get(id) ?? ""));
+  for (const p of parts) if (p.name !== CATCH_PART) out.set(p.id, free(p.name));
+  const catches = parts.filter((p) => p.name === CATCH_PART).sort((a, b) => a.id - b.id);
+  if (!catches.length) return out;
+  const doors = new Map<string, string[]>();
+  for (const l of lines) if (!doors.get(doorOf(l))?.includes(l.id) && free(CATCH_PART).includes(l.id)) doors.set(doorOf(l), [...(doors.get(doorOf(l)) ?? []), l.id]);
+  const take = (id: number, door: string) => {
+    out.set(id, doors.get(door)!);
+    doors.delete(door);
+  };
+  for (const p of catches) {
+    const now = [...doors].filter(([, ids]) => ids.some((id) => fixed.get(p.id)?.includes(id))).map(([d]) => d);
+    if (now.length === 1) take(p.id, now[0]);
+  }
+  for (const p of catches) {
+    if (out.has(p.id)) continue;
+    const [next] = doors.keys();
+    if (next) take(p.id, next);
+    else out.set(p.id, []);
+  }
+  return out;
 }
 /** 일반 차·지시서 처음 칸(관제 파츠를 아직 모름): 이름 규칙으로 파츠를 정해 칸을 만든다 */
 export function buildCells(lines: CellLine[], cfg: PartsTaskCfg): CellDraft[] {

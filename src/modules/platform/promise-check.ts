@@ -5,7 +5,7 @@
 // 무엇을 볼지·점검 시각·끝난 차를 며칠 전까지 볼지·자동으로 물을지는 설정 › 서버 '약속 점검'(app_config server.promise_check). 새 원칙을 정하면 여기에 약속을 한 줄 더한다.
 import { and, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, estimate, jobRun, promiseFinding, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
+import { appConfig, estimate, estimateLine, jobRun, promiseFinding, repairOrder, rscLog, vehicle, workOrder, workStep } from "@/db/schema";
 import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
@@ -17,9 +17,10 @@ export const PROMISES = [
   { key: "wo_estimate", label: "작업 지시서는 수리 건의 마지막 승인 견적을 본다", why: "변경 견적 뒤 옛 견적을 읽던 버그(335부1065)" },
   { key: "rsc_cells", label: "관제의 모든 칸은 우리 보드에 있다", why: "칸 정의(대표 12-14): 관제에 있는 칸은 하지 않는 일이라도 '관제만'으로 보드에 있어야 함" },
   { key: "rsc_name", label: "관제 파츠 이름은 모든 화면(작업 패널·보드·태블릿·인쇄)에서 같다", why: "작업 패널만 진단 이름으로 보이던 버그(335부1065)" },
-  { key: "cell_plan", label: "테크베이 차의 공정 칸은 지금 규칙의 칸 계획과 같다", why: "공정 칸 확인 띠를 차 한 대씩이 아니라 모든 차에(46라1614·88어1294 등)" },
+  { key: "cell_plan", label: "작업 중인 테크베이 차의 공정 칸은 지금 규칙의 칸 계획과 같다", why: "공정 칸 확인 띠를 차 한 대씩이 아니라 작업 중인 모든 차에(46라1614·88어1294 등). 끝난 차는 규칙을 바꿀 때마다 쏟아져서 보지 않음(대표 12-25)" },
   { key: "cell_stat", label: "칸 구분(관제만·차체 따라감·판 수)은 지금 규칙으로 다시 매긴 값과 같다", why: "규칙을 바꾸고 칸을 다시 매기지 않던 빈틈(관제만 26칸)" },
-  { key: "app_dup", label: "한 지시서에 같은 파츠·같은 작업·같은 견적 줄의 앱 칸은 하나다", why: "같은 일 칸이 둘 생기던 버그(88어1294 부품 칸)" },
+  { key: "line_part", label: "작업 중인 차의 견적 한 줄은 한 파츠에만 붙는다(차체·범퍼/램프 세트 빼고)", why: "도어캐치마다 도어 줄이 모두 붙고, 제 줄 없는 범퍼에 클래딩 줄이 붙던 버그(192노6951 등)" },
+  { key: "app_dup", label: "한 지시서에 같은 파츠·같은 작업·같은 견적 줄의 앱 칸은 하나다(도어캐치는 관제에 있는 개수까지)", why: "같은 일 칸이 둘 생기던 버그(88어1294 부품 칸). 관제는 도어마다 도어캐치를 따로 둠" },
   { key: "wo_open_done", label: "칸이 다 끝난 작업 지시서는 바로 닫힌다", why: "지시서가 안 닫히던 버그(30너3763)" },
 ] as const;
 export type PromiseKey = (typeof PROMISES)[number]["key"];
@@ -160,11 +161,11 @@ export async function checkRscName(db: Db, wos: Wo[]): Promise<Finding[]> {
   return out;
 }
 
-/** 공정 칸 확인(설정 › 파츠×작업)과 같은 셈을 진행 중 차와 최근 days 일 안에 끝난 테크베이 차에. 띠·알림 켬/끔과 상관없이 셋 다 본다 */
-export async function checkCellPlan(db: Db, now: Date, days: number): Promise<Finding[]> {
+/** 공정 칸 확인(설정 › 파츠×작업)과 같은 셈을 작업 중인 테크베이 차에(끝난 차는 보지 않음, 대표 2026-12-25). 띠·알림 켬/끔과 상관없이 셋 다 본다 */
+export async function checkCellPlan(db: Db, now: Date): Promise<Finding[]> {
   const { cellChecks, loadPartsTask } = await import("@/modules/repair/parts-task-store");
   const cfg = (await loadPartsTask(db)).cellCheck;
-  const list = await cellChecks(db, now, { ...cfg, missing: true, extra: true, startedExtra: true }, sinceOf(now, days));
+  const list = await cellChecks(db, now, { ...cfg, missing: true, extra: true, startedExtra: true });
   return list.map((c) => ({ check: "cell_plan" as const, target: c.woId, label: c.plate ? `${c.plate} · ${c.docNo}` : c.docNo, detail: c.issues.join(" / "), href: `/work/${c.woId}` }));
 }
 
@@ -188,17 +189,61 @@ export async function checkCellStat(db: Db, wos: Wo[]): Promise<Finding[]> {
   return out;
 }
 
-/** 같은 지시서에 파츠·작업·견적 줄이 모두 같은 앱 칸(관제 칸 아님)이 둘 이상 */
+/**
+ * 작업 중인 차의 견적 한 줄이 차체 아닌 파츠 둘 이상의 칸에 붙어 있나(대표 2026-12-25 "견적 한줄 한 파츠"). 끝난 차의 칸은 그대로 두기로 해서 보지 않는다.
+ * 빼는 것: 차체(그 차의 떼는 줄을 모두 따라감), 범퍼·램프 세트 줄(두 부품 일), '지금 칸 그대로 둘 차'.
+ * 파츠 = 관제 파츠 번호. 앱에만 칸은 같은 이름의 관제 파츠가 있으면 그 파츠, 없으면 이름
+ */
+export async function checkLinePart(db: Db, wos: Wo[]): Promise<Finding[]> {
+  const { loadPartsTask } = await import("@/modules/repair/parts-task-store");
+  const { isBodyName, isLampSetLine } = await import("@/modules/repair/parts-task");
+  const { rscPartInfo } = await import("@/modules/repair/rsc-part-tags");
+  const keep = new Set((await loadPartsTask(db)).cellCheck.keep);
+  const mine = wos.filter((w) => open(w) && w.est && !(w.plate && keep.has(w.plate.replace(/\s+/g, ""))));
+  if (!mine.length) return [];
+  const steps = await db
+    .select({ wo: workStep.workOrderId, part: workStep.part, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId })
+    .from(workStep)
+    .where(and(inArray(workStep.workOrderId, mine.map((w) => w.id)), isNotNull(workStep.part)));
+  const { partOf } = await rscPartInfo(db, steps.map((s) => ({ rscTaskId: s.rscTaskId })), []);
+  const lines = await db.select({ id: estimateLine.id, est: estimateLine.estimateId, name: estimateLine.name }).from(estimateLine).where(inArray(estimateLine.estimateId, mine.map((w) => w.est!))).orderBy(estimateLine.seq);
+  const out: Finding[] = [];
+  for (const w of mine) {
+    const own = steps.filter((s) => s.wo === w.id && !isBodyName(s.part));
+    const rscId = (s: (typeof own)[number]) => (s.rscTaskId != null ? partOf.get(s.rscTaskId) : undefined);
+    const bad: string[] = [];
+    for (const l of lines) {
+      if (l.est !== w.est || isLampSetLine(l.name)) continue;
+      const on = own.filter((s) => s.lineIds.includes(l.id));
+      const parts = new Map<string, string>();
+      for (const s of on) if (rscId(s) != null) parts.set(`#${rscId(s)}`, s.part!);
+      for (const s of on) if (rscId(s) == null && ![...parts.values()].includes(s.part!)) parts.set(s.part!, s.part!);
+      if (parts.size > 1) bad.push(`'${l.name}' → ${[...parts.values()].sort().join("·")}`);
+    }
+    if (bad.length) out.push({ check: "line_part", target: w.id, label: labelOf(w), detail: `한 줄이 여러 파츠에 붙음: ${bad.join(", ")}`, href: href(w) });
+  }
+  return out;
+}
+
+const CATCH = "도어캐치";
+/**
+ * 같은 지시서에 파츠·작업·견적 줄이 모두 같은 앱 칸(관제 칸 아님)이 둘 이상.
+ * 도어캐치는 관제가 도어마다 따로 두므로 관제 기록에 있는 도어캐치 개수까지는 정상(대표 2026-12-25). 관제와 이어진 같은 작업 칸도 함께 센다
+ */
 export async function checkAppDup(db: Db, wos: Wo[]): Promise<Finding[]> {
   const ids = wos.map((w) => w.id);
   if (!ids.length) return [];
   const steps = await db
-    .select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds })
+    .select({ wo: workStep.workOrderId, part: workStep.part, process: workStep.process, lineIds: workStep.lineIds, rscTaskId: workStep.rscTaskId })
     .from(workStep)
-    .where(and(inArray(workStep.workOrderId, ids), isNull(workStep.rscTaskId), sql`${workStep.part} is not null`));
+    .where(and(inArray(workStep.workOrderId, ids), isNotNull(workStep.part)));
+  const catches = await db
+    .selectDistinct({ ro: rscLog.repairOrderId, id: rscLog.partId })
+    .from(rscLog)
+    .where(and(inArray(rscLog.repairOrderId, wos.map((w) => w.ro)), eq(rscLog.partName, CATCH), isNotNull(rscLog.partId)));
   const { processLabel } = await import("@/modules/repair/work-rules");
   const groups = new Map<string, { wo: string; part: string; process: string; n: number }>();
-  for (const s of steps) {
+  for (const s of steps.filter((x) => x.rscTaskId == null)) {
     const k = `${s.wo}|${s.part}|${s.process}|${[...s.lineIds].sort().join(",")}`;
     const g = groups.get(k) ?? { wo: s.wo, part: s.part!, process: s.process, n: 0 };
     g.n++;
@@ -206,7 +251,9 @@ export async function checkAppDup(db: Db, wos: Wo[]): Promise<Finding[]> {
   }
   const out: Finding[] = [];
   for (const w of wos) {
-    const dups = [...groups.values()].filter((g) => g.wo === w.id && g.n > 1);
+    const okCatch = (g: { part: string; process: string; n: number }) =>
+      g.part === CATCH && g.n + steps.filter((s) => s.wo === w.id && s.rscTaskId != null && s.part === CATCH && s.process === g.process).length <= catches.filter((c) => c.ro === w.ro).length;
+    const dups = [...groups.values()].filter((g) => g.wo === w.id && g.n > 1 && !okCatch(g));
     if (dups.length) out.push({ check: "app_dup", target: w.id, label: labelOf(w), detail: dups.map((g) => `${g.part} ${processLabel(g.process)} ${g.n}칸`).join(", "), href: href(w) });
   }
   return out;
@@ -240,8 +287,9 @@ export async function findBroken(db: Db, cfg: PromiseCfg, now = new Date()): Pro
     ["wo_estimate", () => checkWoEstimate(db, wos)],
     ["rsc_cells", () => checkRscCells(db, wos)],
     ["rsc_name", () => checkRscName(db, wos)],
-    ["cell_plan", () => checkCellPlan(db, now, cfg.days)],
+    ["cell_plan", () => checkCellPlan(db, now)],
     ["cell_stat", () => checkCellStat(db, wos)],
+    ["line_part", () => checkLinePart(db, wos)],
     ["app_dup", () => checkAppDup(db, wos)],
     ["wo_open_done", () => checkOpenDone(db, wos, now, cfg.openMin)],
   ];
