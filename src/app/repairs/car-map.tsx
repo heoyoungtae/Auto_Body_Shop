@@ -434,8 +434,8 @@ export function CarMap({
           });
         })()}
       </svg>
-      {/* 미니밴(카니발)·엑센트·그랜저 그림은 대표가 올린 도면이라 출처 글을 적지 않는다(대표 2026-12-25 "도면 출처 뺄 것") */}
-      {body !== "minivan" && body !== "accent" && body !== "accent_sedan" && body !== "grandeur" && body !== "grandeur_hg" && (
+      {/* 미니밴(카니발)·엑센트·그랜저·아반떼 그림은 대표가 올린 도면이라 출처 글을 적지 않는다(대표 2026-12-25 "도면 출처 뺄 것") */}
+      {body !== "minivan" && body !== "accent" && body !== "accent_sedan" && body !== "grandeur" && body !== "grandeur_hg" && body !== "avante_cn7" && body !== "avante_cn7fl" && (
         <p className="mt-0.5 text-right text-[10px] leading-tight text-[var(--muted)]">
           도면{" "}
           <a href="https://getoutlines.com" target="_blank" rel="noopener noreferrer" className="underline">

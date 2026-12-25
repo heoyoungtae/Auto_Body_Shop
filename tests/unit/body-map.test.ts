@@ -185,12 +185,12 @@ describe("번호 올릴 면(shownView)", () => {
 });
 
 describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 부위)", () => {
-  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단(엑센트 세단·그랜저)·쿠페만·트렁크 플로어는 화물·픽업에 없다", () => {
+  it("모든 차형에 골격 그림이 있고, 패키지 트레이는 세단(엑센트 세단·그랜저·아반떼)·쿠페만·트렁크 플로어는 화물·픽업에 없다", () => {
     for (const b of Object.keys(BODY_TYPES) as BodyType[]) {
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -318,6 +318,32 @@ describe("그랜저 차형(대표 2026-12-25)", () => {
     expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur" })).toBe("grandeur_hg");
     expect(bodyOf({ model: "그랜저", modelBody: "grandeur" })).toBe("grandeur");
     expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur", bodyType: "sedan" })).toBe("sedan");
+  });
+});
+
+describe("아반떼 차형(대표 2026-12-25)", () => {
+  it("아반떼 CN7·CN7 부분변경은 세단과 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    for (const mine of ["avante_cn7", "avante_cn7fl"] as BodyType[]) {
+      expect(partsOf(mine).map((p) => p.id).sort()).toEqual(partsOf("sedan").map((p) => p.id).sort());
+      for (const v of viewDefsOf("sedan")) {
+        const has = new Set(viewDefsOf(mine).find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+        for (const sh of v.shapes) expect(has.has(sh.part), `${mine} ${v.view} ${sh.part}`).toBe(true);
+      }
+    }
+  });
+  it("세대 없는 아반떼·AD·더 뉴 아반떼(MD)는 세단, CN7은 아반떼 CN7, 더 뉴 아반떼 CN7은 부분변경", () => {
+    expect(bodyOf({ maker: "현대", model: "아반떼" })).toBe("sedan");
+    expect(bodyOf({ maker: "현대", model: "아반떼 AD" })).toBe("sedan");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 아반떼" })).toBe("sedan");
+    expect(bodyOf({ maker: "현대", model: "올 뉴 아반떼 (CN7)" })).toBe("avante_cn7");
+    expect(bodyOf({ maker: "현대", model: "아반떼 CN7" })).toBe("avante_cn7");
+    expect(bodyOf({ maker: "현대", model: "아반떼 N" })).toBe("avante_cn7");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 아반떼 (CN7)" })).toBe("avante_cn7fl");
+    expect(bodyOf({ maker: "현대", model: "아반떼 CN7 FL" })).toBe("avante_cn7fl");
+    // 차종 표 줄은 CN7이어도 이름이 부분변경이면 부분변경 그림, 직접 고른 차형은 그대로
+    expect(bodyOf({ model: "더 뉴 아반떼 CN7", modelBody: "avante_cn7" })).toBe("avante_cn7fl");
+    expect(bodyOf({ model: "아반떼", modelBody: "avante_cn7" })).toBe("avante_cn7");
+    expect(bodyOf({ model: "더 뉴 아반떼 CN7", modelBody: "avante_cn7", bodyType: "sedan" })).toBe("sedan");
   });
 });
 

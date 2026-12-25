@@ -11,6 +11,8 @@ import { ACCENT_ART } from "./car-art-accent";
 import { ACCENT_SEDAN_ART } from "./car-art-accent-sedan";
 import { GRANDEUR_ART } from "./car-art-grandeur";
 import { GRANDEUR_HG_ART } from "./car-art-grandeur-hg";
+import { AVANTE_CN7_ART } from "./car-art-avante-cn7";
+import { AVANTE_CN7FL_ART } from "./car-art-avante-cn7fl";
 import { PILLAR_ART } from "./car-art-pillars";
 import { CAR_CUTS } from "./car-art-cuts";
 import { type CutZone, CUT_ZONES } from "./car-art-cut-zones";
@@ -207,16 +209,16 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", suv: "SUV", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
 /**
  * 차종 이름 → 차형 낱말(흔한 국산·수입 모델). 설정 › 견적 기준 › 차형·구분 낱말에서 고친다(대표 2026-12-04 "앱 안의 기준을 모두 설정으로").
- * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 엑센트 해치백 → 엑센트 세단 → 그랜저 HG(그랜저보다 먼저) → 그랜저 → 쿠페 → 지프(SUV보다 먼저) → SUV → 해치백 → 3도어.
+ * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 엑센트 해치백 → 엑센트 세단 → 그랜저 HG(그랜저보다 먼저) → 그랜저 → 아반떼 CN7 부분변경(CN7보다 먼저) → 아반떼 CN7 → 쿠페 → 지프(SUV보다 먼저) → SUV → 해치백 → 3도어.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_hg", "grandeur", "coupe", "jeep", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_hg", "grandeur", "avante_cn7fl", "avante_cn7", "coupe", "jeep", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -238,6 +240,10 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   // IG(2016~2022)는 그림이 없어 트렁크 있는 옛 모양인 HG 그림으로 그린다. HG를 먼저 본다
   grandeur_hg: ["아제라", "그랜저HG", "그랜져HG", "HG그랜저", "HG그랜져", "HG240", "HG300", "HG330", "그랜저IG", "그랜져IG", "IG그랜저", "IG그랜져", "더뉴그랜저", "더뉴그랜져"],
   grandeur: ["그랜저", "그랜져", "GN7"],
+  // 아반떼(대표 2026-12-25 아반떼 AD(2017)·CN7(2021)·CN7 부분변경(2024) 도면): AD는 원래 세단 그림과 같은 도면이라 세대 없는 '아반떼'는 세단 그대로.
+  // CN7·올 뉴 아반떼·아반떼 N은 CN7 그림, CN7 부분변경(더 뉴 아반떼 CN7)은 부분변경 그림. '더 뉴 아반떼'만 있으면 MD 부분변경(2013)이라 세단. 부분변경을 먼저 본다
+  avante_cn7fl: ["아반떼CN7FL", "아반떼CN7부분변경", "CN7FL", "CN7부분변경", "더뉴아반떼CN7", "더뉴아반떼(CN7"],
+  avante_cn7: ["아반떼CN7", "아반떼(CN7", "CN7", "올뉴아반떼", "아반떼N"],
   // 쿠페(2도어, 2026-12-10): 뒷도어가 없는 차
   coupe: ["쿠페", "투스카니", "티뷰론", "제네시스쿠페", "포르테쿱", "쿱", "머스탱", "카마로", "콜벳", "BRZ", "GR86", "MX-5", "Z4", "TT"],
   // 미니 5도어(F55)·클럽맨(F54·R55)은 문이 넷이라 해치백(3도어보다 먼저 본다)
@@ -263,8 +269,8 @@ export function bodyGuess(model: string | null | undefined, words: BodyWords = D
 }
 /** 짐작에 쓰는 이름: 제조사 + 차종(대표 2026-12-15 미니 쿠퍼가 세단으로 그려짐 — 제조사 칸 '미니'를 안 봤다) */
 export const bodyName = (v: { model?: string | null; maker?: string | null } | null | undefined) => [v?.maker, v?.model].filter((x) => x && x.trim()).join(" ");
-/** 차종 표 한 줄이 모양이 다른 둘을 함께 가질 때: 차종 표 차형 → 이름으로 짐작해 이 차형이면 이름을 따름(엑센트 줄은 세단, 이름이 '엑센트 위트·5도어'면 해치백. 그랜저 줄은 GN7, 이름이 '그랜저 HG·IG'면 HG) */
-const NAME_OVER_MODEL: Partial<Record<BodyType, BodyType[]>> = { accent_sedan: ["accent"], grandeur: ["grandeur_hg"] };
+/** 차종 표 한 줄이 모양이 다른 둘을 함께 가질 때: 차종 표 차형 → 이름으로 짐작해 이 차형이면 이름을 따름(엑센트 줄은 세단, 이름이 '엑센트 위트·5도어'면 해치백. 그랜저 줄은 GN7, 이름이 '그랜저 HG·IG'면 HG. 아반떼 CN7 줄은 CN7, 이름이 '더 뉴 아반떼 CN7'이면 부분변경) */
+const NAME_OVER_MODEL: Partial<Record<BodyType, BodyType[]>> = { accent_sedan: ["accent"], grandeur: ["grandeur_hg"], avante_cn7: ["avante_cn7fl"] };
 /** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 이은 차종 표 줄의 차형(설정 › 차종, 대표 2026-12-21), 그래도 없으면 제조사·차종 이름으로 짐작, 모르면 세단 */
 export const bodyOf = (v: { bodyType?: string | null; modelBody?: string | null; model?: string | null; maker?: string | null } | null | undefined, words?: BodyWords): BodyType => {
   if (isBodyType(v?.bodyType)) return v.bodyType;
@@ -334,8 +340,8 @@ const withCut = (shapes: Shape[], c: Record<string, string> | undefined, z?: Rec
 export const MAP_W = 960;
 export const MAP_H = 440;
 export const MAP_H_FRAME = 684;
-/** 차형마다 없는 골격: 패키지 트레이는 세단·쿠페(엑센트 세단·그랜저 포함)만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
-const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "coupe" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
+/** 차형마다 없는 골격: 패키지 트레이는 세단·쿠페(엑센트 세단·그랜저·아반떼 포함)만, 트렁크 플로어는 화물·픽업에 없음(적재함 바닥) */
+const frameHas = (body: BodyType, part: string) => (part === "package_tray" ? body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "avante_cn7" || body === "avante_cn7fl" || body === "coupe" : part === "trunk_floor" ? body !== "truck" && body !== "pickup" : true);
 /** 차형별 그림(픽업은 따로 만든 파일) */
 /** 쿠페 위 모습: 원본 도면에 없어 세단 위 모습을 쓰고, 뒷도어 칸을 앞도어에 합친다(도어가 하나) */
 function coupeTop(top: ArtView): ArtView {
@@ -351,7 +357,7 @@ function coupeTop(top: ArtView): ArtView {
     });
   return { ...top, shapes: merged };
 }
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART };
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART, avante_cn7: AVANTE_CN7_ART, avante_cn7fl: AVANTE_CN7FL_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
@@ -368,7 +374,7 @@ export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
     { view: "top", x: 245, y: 232, w: 470, h: 200, silhouette: b.top.sil, shapes: withAnchor(b.top.shapes, PILLAR_ART[body]?.anchor["top"]), art: art(b.top) },
     { view: "rear", x: 746, y: 248, w: 200, h: 170, silhouette: b.rear.sil, shapes: withCut(withAnchor(b.rear.shapes, PILLAR_ART[body]?.anchor["rear"]), CAR_CUTS[body]?.rear, CUT_ZONES[body]?.rear), art: art(b.rear) },
     // 안쪽 골격: 겉 그림 아래 줄(전체 보기에서는 표시가 있을 때만 그린다, car-map.tsx)
-    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
+    { view: "frame", x: 245, y: 472, w: 470, h: 200, silhouette: FRAME_SIL, shapes: FRAME_SHAPES.filter((x) => frameHas(body, x.part)), art: frameArt(body === "sedan" || body === "accent_sedan" || body === "grandeur" || body === "grandeur_hg" || body === "avante_cn7" || body === "avante_cn7fl" || body === "coupe" ? "sedan" : body === "truck" || body === "pickup" ? "cargo" : "other") },
   ];
   defsCache.set(body, defs);
   return defs;

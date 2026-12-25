@@ -41,5 +41,11 @@
   "grandeur-rear": {"glass": [13], "tail": [24, 25, 30, 31, 45]},
   "grandeur-hg-side": {"wheels": [[1026, 1216, 349, 259], [3978, 1216, 349, 259]], "glass": [10, 11, 15], "lamp": [38], "tail": [30]},
   "grandeur-hg-front": {"glass": [4], "lamp": [14, 15]},
-  "grandeur-hg-rear": {"glass": [6], "tail": [18, 19, 21, 22, 23, 24, 25, 26, 27, 28]}
+  "grandeur-hg-rear": {"glass": [6], "tail": [18, 19, 21, 22, 23, 24, 25, 26, 27, 28]},
+  "avante-cn7-side": {"wheels": [[1004, 1157, 388, 256], [3893, 1157, 388, 256]], "glass": [4, 5, 8, 9], "lamp": [43, 47], "tail": [29, 30]},
+  "avante-cn7-front": {"glass": [9], "lamp": [19, 24, 30, 32, 34, 20, 25, 31, 33, 35]},
+  "avante-cn7-rear": {"glass": [11], "tail": [34, 36, 40, 41, 43, 35, 37, 42, 44]},
+  "avante-cn7fl-side": {"wheels": [[1030, 1124, 381, 251], [3923, 1129, 381, 251]], "glass": [4, 8, 9, 18], "lamp": [53], "tail": [38, 39]},
+  "avante-cn7fl-front": {"glass": [9], "lamp": [21, 23]},
+  "avante-cn7fl-rear": {"glass": [11], "tail": [34, 37, 41, 35, 42]}
 }
