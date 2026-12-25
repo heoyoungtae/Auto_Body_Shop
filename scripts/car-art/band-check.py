@@ -37,7 +37,7 @@ def main():
             d = np.hypot(xx - cx, yy - cy)
             ann = (d > R * 0.95) & (d < R * 1.5) & (yy < cy + R * 0.35)
             for i in np.unique(lab[(near > 0) & ann]):
-                if i <= 1 or i in well or st[i][4] < 80:
+                if i <= 1 or i in well or i in s.get("bumper", []) or st[i][4] < 80:  # bumper: 바퀴집에 닿은 범퍼 끝(지프 철제 범퍼)
                     continue
                 if ((lab == i) & ann).sum() / st[i][4] < 0.6:
                     continue  # 아치 띠가 아닌 큰 판
