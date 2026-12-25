@@ -15,6 +15,9 @@
   모드 mq4·nq5·sx2·kos — 기아 쏘렌토 MQ4·스포티지 NQ5·현대 코나 SX2·코나 OS, SUV와 같은 부위
   모드 md3·dn8·dh — 테슬라 모델 3·현대 쏘나타 DN8 디 엣지·제네시스 G80 DH, 세단과 같은 부위
   모드 dl3·jf·iq5 — 기아 K5 DL3·K5 JF(2016 부분변경 전)·현대 아이오닉 5, K5는 세단·아이오닉 5는 SUV와 같은 부위
+  모드 ja·sp — 기아 모닝 JA·쉐보레 스파크 M300, 해치백과 같은 부위
+  모드 g30·md·sm6·g70 — BMW 5시리즈 G30·현대 아반떼 MD·SM6·제네시스 G70, 세단과 같은 부위
+  모드 kr·gv7·vn·gv8 — 쌍용 코란도 C300·제네시스 GV70·현대 베뉴·제네시스 GV80, SUV와 같은 부위
   모드 k7 / k7p — 기아 K7 YG(Cadenza 2017)·K7 프리미어(Cadenza 2020), 세단과 같은 부위
 면 그림(이 폴더에 둔다, 저장소에는 넣지 않는다): <이름>-side/top/front/rear.png. 선 자료 좌표 = 이 면 그림 화소.
 옆·위 모두 앞 = 왼쪽(돌리지 않음). 읽는 법은 lines_art.py(카니발과 같음). 부위 경계는 <이름>-zones.json.
@@ -77,6 +80,26 @@ CFG = {
             'wheels': [(155, 216, 62, 47.1), (668.5, 216, 62, 47.1)]},
     'jf': {'name': 'k5-jf', 'const': 'K5_JF_ART', 'title': '세단(K5 JF)', 'what': '기아 K5 JF(2016)', 'note': '세단(sedan)와 같은 부위 id', 'top_h': 380,
             'wheels': [(162, 202.5, 57, 43.3), (649, 202.5, 57, 43.3)]},
+    'ja': {'name': 'morning-ja', 'const': 'MORNING_JA_ART', 'title': '해치백(모닝 JA)', 'what': '기아 모닝 JA(2021 GT라인)', 'note': '해치백(hatch)과 같은 부위 id',
+            'wheels': [(120.5, 214.4, 50.8, 38.5), (544.2, 214.4, 50.8, 38.5)]},
+    'g30': {'name': 'bmw5-g30', 'const': 'BMW5_G30_ART', 'title': '세단(5시리즈 G30)', 'what': 'BMW 5시리즈 G30(2017)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(147.5, 196.2, 58.2, 39.1), (652.3, 196.2, 58.2, 39.1)]},
+    'kr': {'name': 'korando-c300', 'const': 'KORANDO_C300_ART', 'title': 'SUV(코란도 C300)', 'what': '쌍용 코란도 C300(2019)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(162.0, 241.2, 61.4, 43.9), (627.6, 241.2, 61.6, 43.7)]},
+    'gv7': {'name': 'gv70', 'const': 'GV70_ART', 'title': 'SUV(GV70)', 'what': '제네시스 GV70(2020)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(143.7, 227.3, 63.4, 49.3), (638.0, 227.3, 63.4, 49.3)]},
+    'md': {'name': 'avante-md', 'const': 'AVANTE_MD_ART', 'title': '세단(아반떼 MD)', 'what': '현대 아반떼 MD(2014 부분변경)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(148.1, 206.6, 54.7, 44.7), (631.3, 206.6, 54.9, 44.8)]},
+    'sm6': {'name': 'sm6', 'const': 'SM6_ART', 'title': '세단(SM6)', 'what': '르노삼성 SM6(르노 탈리스만 2019)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(170.2, 198.4, 56.7, 44.7), (656.7, 198.4, 56.7, 44.7)]},
+    'sp': {'name': 'spark-m300', 'const': 'SPARK_M300_ART', 'title': '해치백(스파크 M300)', 'what': '쉐보레 스파크 M300(2011)', 'note': '해치백(hatch)과 같은 부위 id',
+            'wheels': [(148.4, 246.7, 54.8, 38.1), (612.0, 249.1, 54.8, 38.1)]},
+    'vn': {'name': 'venue', 'const': 'VENUE_ART', 'title': 'SUV(베뉴)', 'what': '현대 베뉴(2020)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(142.2, 228.7, 56.6, 40.1), (580.2, 228.7, 56.8, 39.9)]},
+    'g70': {'name': 'g70', 'const': 'G70_ART', 'title': '세단(G70)', 'what': '제네시스 G70(2021 부분변경)', 'note': '세단(sedan)와 같은 부위 id',
+            'wheels': [(155.5, 186.5, 57.8, 41.5), (639.0, 186.5, 58.0, 41.3)]},
+    'gv8': {'name': 'gv80', 'const': 'GV80_ART', 'title': 'SUV(GV80)', 'what': '제네시스 GV80(2024 부분변경)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(150.6, 230.2, 65.8, 50.9), (644.7, 230.2, 65.8, 50.9)]},
 }[MODE]
 NAME = CFG['name']
 SPEC = {'side': None, 'top': None, 'front': None, 'rear': None}
