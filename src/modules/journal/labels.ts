@@ -604,6 +604,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "server.dev_mail": "개발자 메일 설정",
   "server.dev_key_auth_failed": "개발자 열쇠 발급 비밀번호 틀림",
   "server.dev_query": "개발자 창구 조회",
+  "server.dev_photo": "개발자 창구 차 사진 받기",
   "setting.revert_point_auth_failed": "설정 시점 되돌리기 비밀번호 틀림",
   "security.block": "접속 주소 차단",
   "security.unblock": "접속 주소 차단 풀기",

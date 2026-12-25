@@ -41,7 +41,7 @@ function route(req: NextRequest): NextResponse {
   let why = blockReason(getSecState(), clientIp(req.headers));
   if (why === "foreign" && read && (onHomepage || route.kind === "rewrite" || path.startsWith("/site"))) why = null;
   // 읽기 전용 개발자 창구(대표 2026-12-19): 개발자 열쇠를 단 요청만 외국에서도 창구까지 간다(열쇠 확인은 창구가 한다)
-  if (why === "foreign" && path === "/api/dev/query" && /^Bearer absdev_/.test(req.headers.get("authorization") ?? "")) why = null;
+  if (why === "foreign" && (path === "/api/dev/query" || path === "/api/dev/photo") && /^Bearer absdev_/.test(req.headers.get("authorization") ?? "")) why = null;
   // 개발자 Q&A Claude 창구(대표 2026-12-23): 개발자 창구 열쇠를 단 요청만 외국에서도 창구까지 간다(열쇠 확인은 창구가 한다)
   if (why === "foreign" && path.startsWith("/api/qna/") && /^Bearer absdev_/.test(req.headers.get("authorization") ?? "")) why = null;
   if (!why) {
