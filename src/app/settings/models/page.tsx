@@ -3,7 +3,8 @@ import { getDb } from "@/db/runtime";
 import { can } from "@/modules/auth/permissions";
 import { listTree, mismatchedCars, unmatchedCars, type FlNode, type MakerNode, type ModelNode } from "@/modules/customer/models";
 import { ENGINE, MATCH_WHY, norm, POWERS, yearsText } from "@/modules/customer/model-rules";
-import { BODY_TYPES } from "@/modules/repair/body-map";
+import { BODY_TYPES, modelBodyText, SHARED_CLASSES, type SharedClass } from "@/modules/repair/body-map";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { ORIGINS } from "@/modules/repair/partner-rate-rules";
 import { AssistForm } from "../../_assist";
 import { CheckGroup, InlineChecks, MiniSelect, SelectField, TextAreaField, TextField } from "../../_input";
@@ -11,10 +12,9 @@ import { MoreRows } from "../../_more";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { modelAction, pickAction } from "./actions";
+import { modelAction, pickAction, sharedBodyAction } from "./actions";
 
 const opts = (o: Record<string, string>) => Object.entries(o).map(([value, label]) => ({ value, label }));
-const bodyText = (b: string | null) => (b ? (BODY_TYPES[b as keyof typeof BODY_TYPES] ?? b) : null);
 const originText = (o: string | null) => (o ? (ORIGINS[o as keyof typeof ORIGINS] ?? o) : null);
 const powerText = (p: string | null) => (p ? (POWERS[p as keyof typeof POWERS] ?? p) : null);
 const FIRST = 6;
@@ -28,7 +28,11 @@ export default async function ModelsPage({ searchParams }: { searchParams: Promi
   const { error, notice, edit: editParam, parent, q, maker: makerFilter } = await searchParams;
   const user = await requireUser();
   const db = await getDb();
-  const [tree, unmatched, mismatched] = await Promise.all([listTree(db), unmatchedCars(db), mismatchedCars(db)]);
+  const [tree, unmatched, mismatched, { sharedBody }] = await Promise.all([listTree(db), unmatchedCars(db), mismatchedCars(db), loadBasis(db)]);
+  const bodyText = (b: string | null) => (b ? (modelBodyText(b, sharedBody) ?? b) : null);
+  const sharedKeys = Object.keys(SHARED_CLASSES) as SharedClass[];
+  // 차종 줄 차형 칸: 공용(차급) 먼저, 그다음 전용 그림(대표 2026-12-25)
+  const bodyOptions = [...sharedKeys.filter((k) => k !== "unknown").map((k) => ({ value: `*${k}`, label: `공용(${SHARED_CLASSES[k]}) → ${BODY_TYPES[sharedBody[k]]}` })), ...opts(BODY_TYPES).map((o) => ({ ...o, label: `전용: ${o.label}` }))];
   const edit = can(user, "diag.confirm") || can(user, "settings.edit");
   const allModels = tree.flatMap((k) => k.models.map((m) => ({ ...m, maker: k })));
   const allFls = allModels.flatMap((m) => m.fls.map((f) => ({ ...f, model: m })));
@@ -123,7 +127,7 @@ export default async function ModelsPage({ searchParams }: { searchParams: Promi
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <TextField help="model.yearFrom" name="yearFrom" defaultValue={curModel?.yearFrom ? String(curModel.yearFrom) : ""} autoComplete="off" />
                   <TextField help="model.yearTo" name="yearTo" defaultValue={curModel?.yearTo ? String(curModel.yearTo) : ""} autoComplete="off" />
-                  <SelectField help="model.bodyType" name="bodyType" defaultValue={curModel?.bodyType ?? ""} placeholder="모름" options={opts(BODY_TYPES)} />
+                  <SelectField help="model.bodyType" name="bodyType" defaultValue={curModel?.bodyType ?? ""} placeholder="모름" options={bodyOptions} />
                   <SelectField help="model.origin" name="origin" defaultValue={curModel?.origin ?? ""} placeholder="제조사 값" options={opts(ORIGINS)} />
                 </div>
                 <TextAreaField help="model.aliases" name="aliases" rows={2} defaultValue={(curModel?.aliases ?? []).join("\n")} />
@@ -258,6 +262,21 @@ export default async function ModelsPage({ searchParams }: { searchParams: Promi
           </Card>
         </div>
         <div className="space-y-4">
+          <Card title="공용 그림" help={{ kind: "panel", id: "models.shared" }}>
+            <form action={sharedBodyAction} className="space-y-2">
+              <table className="w-full text-sm">
+                <tbody>
+                  {sharedKeys.map((k) => (
+                    <tr key={k} className="border-b border-[var(--line)] last:border-0">
+                      <th className="py-1.5 pr-2 text-left font-normal whitespace-nowrap">{SHARED_CLASSES[k]}</th>
+                      <td className="py-1.5">{edit ? <MiniSelect help="model.sharedBody" name={`s_${k}`} defaultValue={sharedBody[k]} options={opts(BODY_TYPES)} /> : BODY_TYPES[sharedBody[k]]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {edit && <SubmitButton>공용 그림 저장</SubmitButton>}
+            </form>
+          </Card>
           <Card title={`제조사 ${tree.length}`} help={{ kind: "panel", id: "models.makers" }}>
             <ul className="divide-y divide-[var(--line)] text-sm">
               {tree.map((k: MakerNode, i) => (

@@ -1352,6 +1352,13 @@
       "when": 1796915580000,
       "tag": "0192_tucson_k8_seltos_trax_body",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1796915640000,
+      "tag": "0193_shared_body_class",
+      "breakpoints": true
     }
   ]
 }

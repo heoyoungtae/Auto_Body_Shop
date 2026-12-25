@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { josa } from "@/modules/platform/josa";
 import { can } from "@/modules/auth/permissions";
-import { deleteRow, ModelError, pickModel, saveFl, saveMaker, saveModel } from "@/modules/customer/models";
+import { deleteRow, linkVehicleModels, ModelError, pickModel, saveFl, saveMaker, saveModel } from "@/modules/customer/models";
+import { SHARED_CLASSES } from "@/modules/repair/body-map";
+import { saveSharedBody } from "@/modules/repair/estimate-basis-store";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const mayEdit = (u: Awaited<ReturnType<typeof requireUser>>) => can(u, "diag.confirm") || can(u, "settings.edit");
@@ -53,6 +55,23 @@ export async function pickAction(form: FormData) {
     const cars = String(form.get("cars") ?? "").split(",").filter(Boolean);
     const n = await pickModel(db, user.id, cars, String(form.get("target") ?? ""), form.getAll("alias").includes("1"));
     msg = `${n}대를 차종에 이었습니다`;
+  } catch (e) {
+    redirect(errorUrl("/settings/models", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/models", msg));
+}
+
+/** 공용 그림(대표 2026-12-25): 차급마다 전용 그림이 없는 차가 쓸 그림. 바꾸면 차량에 옮겨 둔 차형을 바로 다시 맞춘다 */
+export async function sharedBodyAction(form: FormData) {
+  const user = await requireUser();
+  let msg = "";
+  try {
+    if (!can(user, "settings.edit")) throw new ModelError("공용 그림은 대표가 고릅니다");
+    const db = await getDb();
+    const input = Object.fromEntries(Object.keys(SHARED_CLASSES).flatMap((k) => (form.has(`s_${k}`) ? [[k, String(form.get(`s_${k}`))]] : [])));
+    await saveSharedBody(db, user, input);
+    const n = await linkVehicleModels(db);
+    msg = `공용 그림을 저장했습니다. 차 ${n}대의 그림이 바뀌었습니다`;
   } catch (e) {
     redirect(errorUrl("/settings/models", userMessage(e)));
   }

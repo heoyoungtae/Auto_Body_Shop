@@ -227,7 +227,7 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", ray: "해치백(레이)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", grandeur_ig: "세단(그랜저 IG)", sonata_lf: "세단(쏘나타 LF)", k7_yg: "세단(K7 YG)", k7_premier: "세단(K7 프리미어)", k8: "세단(K8)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV", santafe_cm: "SUV(싼타페 CM)", santafe_dm: "SUV(싼타페 DM)", santafe_tm: "SUV(싼타페 TM)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", casper: "SUV(캐스퍼)", tivoli: "SUV(티볼리)", trax_crossover: "SUV(트랙스 크로스오버)", trax: "SUV(트랙스)", seltos: "SUV(셀토스)", tucson_nx4: "SUV(투싼 NX4)", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
+export const BODY_TYPES = { sedan: "세단(아반떼 AD)", hatch: "해치백(i30)", hatch3: "해치백 3도어(미니 쿠퍼)", ray: "해치백(레이)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", grandeur_ig: "세단(그랜저 IG)", sonata_lf: "세단(쏘나타 LF)", k7_yg: "세단(K7 YG)", k7_premier: "세단(K7 프리미어)", k8: "세단(K8)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV(싼타페 TM 전기형)", santafe_cm: "SUV(싼타페 CM)", santafe_dm: "SUV(싼타페 DM)", santafe_tm: "SUV(싼타페 TM 부분변경)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", casper: "SUV(캐스퍼)", tivoli: "SUV(티볼리)", trax_crossover: "SUV(트랙스 크로스오버)", trax: "SUV(트랙스)", seltos: "SUV(셀토스)", tucson_nx4: "SUV(투싼 NX4)", jeep: "지프(랭글러)", minivan: "미니밴(카니발)", van: "승합(스타렉스)", pickup: "픽업(콜로라도)", truck: "화물(봉고 III)", coupe: "쿠페(제네시스 쿠페)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
@@ -312,6 +312,44 @@ export function bodyGuess(model: string | null | undefined, words: BodyWords = D
 }
 /** 짐작에 쓰는 이름: 제조사 + 차종(대표 2026-12-15 미니 쿠퍼가 세단으로 그려짐 — 제조사 칸 '미니'를 안 봤다) */
 export const bodyName = (v: { model?: string | null; maker?: string | null } | null | undefined) => [v?.maker, v?.model].filter((x) => x && x.trim()).join(" ");
+/**
+ * 공용 그림(대표 2026-12-25 "추천대로"): 전용 그림이 없는 차가 쓰는 그림을 차급마다 설정에서 고른다(설정 › 차종 '공용 그림').
+ * 차종 표 줄의 차형 칸에 '*sedan' 처럼 적으면 '공용(세단)' = 지금 설정의 세단 공용 그림. 차형 칸이 비었고 이름으로도 모르면 '모를 때' 그림.
+ */
+export const SHARED_CLASSES = { sedan: "세단", suv: "SUV", hatch: "해치백·왜건", van: "승합", truck: "소형 화물", unknown: "모를 때" } as const;
+export type SharedClass = keyof typeof SHARED_CLASSES;
+export type SharedBody = Record<SharedClass, BodyType>;
+/** 처음 값 = 예전과 같은 그림(차급 이름이 같은 그림, 모를 때는 세단) */
+export const DEFAULT_SHARED_BODY: SharedBody = { sedan: "sedan", suv: "suv", hatch: "hatch", van: "van", truck: "truck", unknown: "sedan" };
+export const normSharedBody = (raw: unknown): SharedBody => {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries((Object.keys(DEFAULT_SHARED_BODY) as SharedClass[]).map((k) => [k, isBodyType(d[k] as string) ? (d[k] as BodyType) : DEFAULT_SHARED_BODY[k]])) as SharedBody;
+};
+/** 차종 표 차형 칸의 '공용(차급)' 값('*sedan' 등, 모를 때는 칸을 비움) */
+export const sharedKeyOf = (s: string | null | undefined): Exclude<SharedClass, "unknown"> | null => {
+  const k = s?.startsWith("*") ? s.slice(1) : "";
+  return k && k !== "unknown" && k in SHARED_CLASSES ? (k as Exclude<SharedClass, "unknown">) : null;
+};
+/** 차종 표 차형 칸에 넣을 수 있는 값: 전용 그림(차형 id) 또는 공용(차급) */
+export const isModelBody = (s: string | null | undefined) => isBodyType(s) || !!sharedKeyOf(s);
+/** 차종 표 차형 칸 글: 전용은 그림 이름, 공용은 '공용(세단) → 지금 그림' */
+export const modelBodyText = (s: string | null | undefined, shared: SharedBody = DEFAULT_SHARED_BODY) => {
+  const k = sharedKeyOf(s);
+  if (k) return `공용(${SHARED_CLASSES[k]}) → ${BODY_TYPES[shared[k]]}`;
+  return isBodyType(s) ? BODY_TYPES[s] : null;
+};
+/**
+ * 차량에 옮겨 둘 차형(vehicle.model_body): 차종 표 줄이 전용 그림이면 그것, 공용(차급)이면 설정의 그 차급 그림.
+ * 줄이 없거나 차형 칸이 비었으면 이름으로 짐작해 차급만 알면 그 차급 공용 그림, 모르면 '모를 때' 그림. 전용 차형으로 짐작되면 비워 두고 화면이 짐작을 쓴다
+ */
+export function modelBodyFor(rowBody: string | null | undefined, name: string, words?: BodyWords, shared: SharedBody = DEFAULT_SHARED_BODY): BodyType | null {
+  if (isBodyType(rowBody)) return rowBody;
+  const k = sharedKeyOf(rowBody);
+  if (k) return shared[k];
+  const g = bodyGuess(name, words);
+  if (!g) return shared.unknown;
+  return g in SHARED_CLASSES ? shared[g as Exclude<SharedClass, "unknown">] : null;
+}
 /** 차종 표 한 줄이 모양이 다른 둘을 함께 가질 때: 차종 표 차형 → 이름으로 짐작해 이 차형이면 이름을 따름(엑센트 줄은 세단, 이름이 '엑센트 위트·5도어'면 해치백. 그랜저 GN7 줄이라도 이름이 '그랜저 HG·IG'면 그 세대. 아반떼 CN7 줄은 CN7, 이름이 '더 뉴 아반떼 CN7'이면 부분변경) */
 const NAME_OVER_MODEL: Partial<Record<BodyType, BodyType[]>> = { accent_sedan: ["accent"], grandeur: ["grandeur_hg", "grandeur_ig"], grandeur_hg: ["grandeur_ig"], grandeur_ig: ["grandeur_hg"], k7_yg: ["k7_premier"], tivoli: ["suv"], avante_cn7: ["avante_cn7fl"] };
 /** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 이은 차종 표 줄의 차형(설정 › 차종, 대표 2026-12-21), 그래도 없으면 제조사·차종 이름으로 짐작, 모르면 세단 */

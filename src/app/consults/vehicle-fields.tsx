@@ -10,7 +10,7 @@ import { COMMON_TRIMS, VEHICLE_OPTIONS } from "@/modules/customer/generations";
 import { decodeVin } from "@/modules/customer/vehicles";
 import { findMaker, FUELS, fuelText, inYears, matchCar, MATCH_WHY, norm, powerText, yearsText, type CarMatch } from "@/modules/customer/model-rules";
 import type { ChoiceTable } from "@/modules/customer/models";
-import { BODY_TYPES, bodyGuess, bodyName, type BodyWords } from "@/modules/repair/body-map";
+import { BODY_TYPES, bodyGuess, bodyName, isModelBody, modelBodyFor, modelBodyText, type BodyWords, type SharedBody } from "@/modules/repair/body-map";
 import { CheckGroup, SelectField, TextField } from "../_input";
 import { COATS, COLOR_KINDS, familyText, GLOSS } from "@/modules/customer/paint-info";
 import type { ColorChoice } from "@/modules/customer/colors";
@@ -46,6 +46,7 @@ export type VehicleHints = {
   trims: Record<string, string[]>;
   /** 차형 낱말(설정 › 견적 기준) */
   bodyWords?: BodyWords;
+  sharedBody?: SharedBody;
   /** 색상 코드 표(설정 › 차량 색상 코드, 대표 2026-12-18): 코드를 고르면 색 이름·코트·광·색 종류를 불러온다 */
   colorTable?: ColorChoice[];
   /** 차종 표(설정 › 차종): 제조사·차종·세대·부분변경 목록과 짝짓기 */
@@ -255,7 +256,7 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
               />
             </div>
           </div>
-          <ModelLine model={model} auto={auto} curModel={curModel} curFl={curFl} picked={!!picked} maker={curMaker?.name} origin={rowOrigin} />
+          <ModelLine model={model} auto={auto} curModel={curModel} curFl={curFl} picked={!!picked} maker={curMaker?.name} origin={rowOrigin} shared={hints.sharedBody} />
         </>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -277,7 +278,7 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
           name="bodyType"
           defaultValue={v?.bodyType ?? ""}
           from={tag(v?.bodyType)}
-          placeholder={curModel?.bodyType && curModel.bodyType in BODY_TYPES ? `차종 표대로(${BODY_TYPES[curModel.bodyType as keyof typeof BODY_TYPES]})` : `제조사·차종 이름으로 짐작(${BODY_TYPES[bodyGuess(bodyName({ maker, model }), hints.bodyWords) ?? "sedan"]}${bodyGuess(bodyName({ maker, model }), hints.bodyWords) ? "" : " — 모름"})`}
+          placeholder={curModel?.bodyType && isModelBody(curModel.bodyType) ? `차종 표대로(${modelBodyText(curModel.bodyType, hints.sharedBody)})` : `제조사·차종 이름으로 짐작(${BODY_TYPES[modelBodyFor(null, bodyName({ maker, model }), hints.bodyWords, hints.sharedBody) ?? bodyGuess(bodyName({ maker, model }), hints.bodyWords) ?? "sedan"]}${bodyGuess(bodyName({ maker, model }), hints.bodyWords) ? "" : " — 모름"})`}
           options={Object.entries(BODY_TYPES).map(([value, label]) => ({ value, label }))}
         />
       </div>
@@ -297,7 +298,7 @@ export function VehicleFields({ v, from, hints = { colors: {}, trims: {} } }: { 
 }
 
 /** 적은 글이 차종 표 어느 줄에 이어지는지 한 줄로(저장하면 이렇게 이어짐) */
-function ModelLine({ model, auto, curModel, curFl, picked, maker, origin }: { model: string; auto: CarMatch | null; curModel?: ChoiceTable["models"][number]; curFl?: ChoiceTable["fls"][number]; picked: boolean; maker?: string; origin: string | null }) {
+function ModelLine({ model, auto, curModel, curFl, picked, maker, origin, shared }: { shared?: SharedBody; model: string; auto: CarMatch | null; curModel?: ChoiceTable["models"][number]; curFl?: ChoiceTable["fls"][number]; picked: boolean; maker?: string; origin: string | null }) {
   if (!model.trim() && !picked) return null;
   if (!curModel)
     return (
@@ -317,7 +318,7 @@ function ModelLine({ model, auto, curModel, curFl, picked, maker, origin }: { mo
       ) : (
         " › 부분변경 모름"
       )}
-      {curModel.bodyType && curModel.bodyType in BODY_TYPES ? ` · ${BODY_TYPES[curModel.bodyType as keyof typeof BODY_TYPES]}` : ""}
+      {curModel.bodyType && isModelBody(curModel.bodyType) ? ` · ${modelBodyText(curModel.bodyType, shared)}` : ""}
       {origin === "dom" || origin === "imp" ? ` · ${ORIGINS[origin]}` : ""}
       {picked ? " · 직접 고름" : ""}
     </p>
