@@ -51,7 +51,7 @@ CFG = {
            'spec': {
                'side': ((14, 60, 1328, 535), [((14, 40, 520, 88), 'white')], None),
                'top': ((14, 688, 1326, 1302), [], None),
-               'front': ((1359, 60, 1963, 535), [], None),
+               'front': ((1359, 60, 1978, 535), [], None),
                'rear': ((1371, 705, 1992, 1190), [], None)}},
     'mx5': {'src': 'hyundai-santafe-2023.png', 'name': 'santafe-mx5', 'const': 'SANTAFE_MX5_ART', 'title': 'SUV(싼타페 MX5)', 'what': '현대 싼타페 5세대(MX5, 2023 디 올 뉴 싼타페)',
             'bands': [100, 185, 222], 'bh': (9, 10),
