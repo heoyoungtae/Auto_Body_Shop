@@ -2,7 +2,7 @@
 // 부위 차례: 진단 번호(1번, 2번…)와 견적 줄이 이 차례로 놓인다(대표 2026-12-04 "견적항목 번호 붙일 때 우선 순위도 설정").
 // 같은 번호 안 차례: 한 번호 안의 견적 줄을 놓는 차례(처음 값은 예전 앱 차례 탈부착 → 판금 → 도장 → 부분 도장 → 부품 → 기타).
 // 화면과 서버가 같이 쓰므로 DB를 부르지 않는다. 저장·불러오기는 estimate-basis-store.ts.
-import { BODY_PARTS, BODY_WORD_ORDER, DEFAULT_BODY_WORDS, isPart, type BodyWords } from "./body-map";
+import { BODY_PARTS, BODY_WORD_ORDER, DEFAULT_BODY_WORDS, DEFAULT_SHARED_BODY, isPart, normSharedBody, type BodyWords, type SharedBody } from "./body-map";
 import type { LaborCat } from "./labor";
 import { type CatRule, DEFAULT_CAT_RULES, normCatRules, normCodeCats } from "./line-cat-rules";
 
@@ -161,7 +161,7 @@ export const DEFAULT_CAT_WORDS: CatWords = {
   etc: ["외주", "보정", "탁송", "세차"],
 };
 
-export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc; catWords: CatWords; bodyWords: BodyWords; catRules: CatRule[]; codeCats: Record<string, LaborCat> };
+export type EstimateBasis = { partOrder: string[]; catOrder: CatStep[]; calc: EstimateCalc; catWords: CatWords; bodyWords: BodyWords; catRules: CatRule[]; codeCats: Record<string, LaborCat>; /** 공용 그림(차급 → 그림, 설정 › 차종) */ sharedBody: SharedBody };
 export const DEFAULT_BASIS: EstimateBasis = {
   partOrder: DEFAULT_PART_ORDER,
   catOrder: DEFAULT_CAT_ORDER,
@@ -170,6 +170,7 @@ export const DEFAULT_BASIS: EstimateBasis = {
   bodyWords: DEFAULT_BODY_WORDS,
   catRules: DEFAULT_CAT_RULES,
   codeCats: {},
+  sharedBody: DEFAULT_SHARED_BODY,
 };
 
 /** 낱말 묶음(차례가 정해진 키마다 낱말 목록). 저장된 것이 없는 키는 처음 값 */
@@ -283,6 +284,7 @@ export const normBasis = (raw: unknown): EstimateBasis => {
     bodyWords: normBodyWords(d.bodyWords),
     catRules: normCatRules(d.catRules),
     codeCats: normCodeCats(d.codeCats),
+    sharedBody: normSharedBody(d.sharedBody),
   };
 };
 

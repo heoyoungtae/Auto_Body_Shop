@@ -7,7 +7,8 @@
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { estimate, estimateLine, repairOrder, stockItemFit, vehicle, vehicleMaker, vehicleModel, vehicleModelFl } from "@/db/schema";
-import { isBodyType } from "@/modules/repair/body-map";
+import { bodyName, isBodyType, isModelBody, modelBodyFor, sharedKeyOf } from "@/modules/repair/body-map";
+import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { isOrigin } from "@/modules/repair/partner-rate-rules";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
@@ -114,6 +115,8 @@ export async function linkVehicleModels(db: Db, ids?: string[]): Promise<number>
   const t = await loadTable(db);
   const rows = await db.select({ id: vehicleModel.id, body: vehicleModel.bodyType, origin: sql<string | null>`coalesce(${vehicleModel.origin}, ${vehicleMaker.origin})` }).from(vehicleModel).innerJoin(vehicleMaker, eq(vehicleMaker.id, vehicleModel.makerId));
   const rowOf = new Map(rows.map((r) => [r.id, r]));
+  // 공용(차급)·차형 칸 빈 줄은 설정의 공용 그림으로(대표 2026-12-25), 이름 짐작은 설정 낱말로
+  const { bodyWords, sharedBody } = await loadBasis(db);
   let n = 0;
   for (const c of cars) {
     let modelId = c.modelId;
@@ -124,7 +127,7 @@ export async function linkVehicleModels(db: Db, ids?: string[]): Promise<number>
       flId = r.modelId === null ? null : r.flId;
     }
     const row = modelId ? rowOf.get(modelId) : undefined;
-    const modelBody = isBodyType(row?.body) ? row.body : null;
+    const modelBody = modelBodyFor(row?.body, bodyName(c), bodyWords, sharedBody);
     const modelOrigin = isOrigin(row?.origin) ? row.origin : null;
     if (modelId === c.modelId && flId === c.flId && modelBody === c.modelBody && modelOrigin === c.modelOrigin) continue;
     await db
@@ -266,10 +269,13 @@ export async function mismatchedCars(db: Db): Promise<Mismatch[]> {
     .innerJoin(vehicleModel, eq(vehicleModel.id, vehicle.modelId))
     .innerJoin(vehicleMaker, eq(vehicleMaker.id, vehicleModel.makerId))
     .orderBy(asc(vehicle.plateNo));
+  // 차종 줄이 공용(차급)이면 지금 공용 그림과 견준다
+  const { sharedBody } = await loadBasis(db);
+  const rowBodyOf = (b: string | null) => (isBodyType(b) ? b : sharedKeyOf(b) ? sharedBody[sharedKeyOf(b)!] : null);
   return rows.flatMap((r) => {
     const what: Mismatch["what"] = [];
     if (r.carOrigin && r.rowOrigin && r.carOrigin !== r.rowOrigin) what.push("origin");
-    if (r.carBody && r.rowBody && r.carBody !== r.rowBody) what.push("body");
+    if (r.carBody && rowBodyOf(r.rowBody) && r.carBody !== rowBodyOf(r.rowBody)) what.push("body");
     return what.length ? [{ ...r, modelId: r.modelId!, what }] : [];
   });
 }
@@ -323,7 +329,7 @@ export async function saveModel(db: Db, actorId: string, i: ModelInput) {
     genName: txt(i.genName),
     yearFrom,
     yearTo,
-    bodyType: isBodyType(i.bodyType) ? i.bodyType : null,
+    bodyType: isModelBody(i.bodyType) ? i.bodyType : null,
     origin: isOrigin(i.origin) ? i.origin : null,
     aliases: uniq(i.aliases),
     inactive: !!i.inactive,

@@ -8,6 +8,7 @@ import { createConsultation, saveVehicle, type ConsultInput } from "@/modules/cu
 import { addFit, fitMatches, quickPart } from "@/modules/purchase/car-part";
 import { bodyOf } from "@/modules/repair/body-map";
 import { originOfCar } from "@/modules/repair/partner-rate-rules";
+import { saveSharedBody } from "@/modules/repair/estimate-basis-store";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -91,6 +92,19 @@ describe("차종 표", () => {
     expect(bodyOf(v)).toBe("van"); // 이름 짐작(세단) 대신 차종 표
     expect(originOfCar({ ...v, origin: null })).toBe("dom");
     expect(originOfCar({ ...v, origin: "imp" })).toBe("imp"); // 차량 칸이 먼저
+  });
+
+  it("공용 그림(대표 2026-12-25): 차종 줄이 공용(승합)이면 설정에서 고른 그림, 아반떼 AD는 세단 전용", async () => {
+    const a = await createConsultation(db, ids.advisor, consult("56마5656", "쉐보레", "올란도", 2018), now);
+    const [row] = await db.select({ body: vehicleModel.bodyType }).from(vehicleModel).where(eq(vehicleModel.name, "올란도"));
+    expect(row.body).toBe("*van");
+    const [ad] = await db.select({ body: vehicleModel.bodyType }).from(vehicleModel).where(eq(vehicleModel.gen, "AD"));
+    expect(ad.body).toBe("sedan");
+    await saveSharedBody(db, { id: ids.owner, roles: ["owner" as const] }, { van: "minivan" }, now);
+    await linkVehicleModels(db);
+    const v = await car(a.vehicleId!);
+    expect(v.modelBody).toBe("minivan");
+    expect(bodyOf(v)).toBe("minivan");
   });
 
   it("2단계: 차량 칸에서 부분변경을 고르면 사람이 고른 짝, 비우면 앱이 다시 고르고 연료는 법정 표기", async () => {

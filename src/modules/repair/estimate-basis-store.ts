@@ -8,7 +8,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { notifyRole } from "@/modules/platform/notify";
-import { BODY_TYPES, partLabel, type BodyType } from "./body-map";
+import { BODY_TYPES, isBodyType, partLabel, SHARED_CLASSES, type BodyType, type SharedClass } from "./body-map";
 import { LINE_CATEGORIES, type LineCategory } from "./estimate-rules";
 import { CAT_STEPS, type CatStep, damagesInPartOrder, DEFAULT_BASIS, type EstimateBasis, type EstimateCalc, normBasis, normCalc } from "./estimate-basis";
 import { baseCodeCat, CAT_RULES_MAX, catRuleText, normCatRule, normCodeCats } from "./line-cat-rules";
@@ -122,6 +122,18 @@ export async function saveWordSets(db: Db, actor: Actor, set: "catWords" | "body
   return put(db, actor, next, `${set === "catWords" ? "구분 낱말" : "차형 낱말"}: ${what || "차례 바꿈"}`, now);
 }
 
+/** 공용 그림 저장(차급 → 그림, 설정 › 차종). 넘어온 차급만 바꾼다. 차량에 옮겨 둔 차형은 부르는 쪽이 다시 맞춘다(linkVehicleModels) */
+export async function saveSharedBody(db: Db, actor: Actor, input: Partial<Record<SharedClass, string>>, now = new Date()) {
+  const cur = await loadBasis(db);
+  for (const [k, v] of Object.entries(input)) if (!(k in SHARED_CLASSES) || !isBodyType(v)) throw new UserError("고를 수 없는 그림입니다");
+  const next = normBasis({ ...cur, sharedBody: { ...cur.sharedBody, ...input } });
+  const what = (Object.keys(SHARED_CLASSES) as SharedClass[])
+    .filter((k) => next.sharedBody[k] !== cur.sharedBody[k])
+    .map((k) => `${SHARED_CLASSES[k]} ${BODY_TYPES[cur.sharedBody[k]]} → ${BODY_TYPES[next.sharedBody[k]]}`)
+    .join(", ");
+  return put(db, actor, next, `공용 그림: ${what || "바꿈"}`, now);
+}
+
 // ── 항목 구분 기준(대표 2026-12-08 "제안대로 진행") ─────────────────
 export type CatRuleOp = { op: "save"; rule: unknown } | { op: "toggle" | "delete" | "up" | "down"; id: string };
 
@@ -192,6 +204,7 @@ export async function resetBasis(db: Db, actor: Actor, which: ResetWhich, now = 
     bodyWords: which === "words" || which === "all" ? DEFAULT_BASIS.bodyWords : cur.bodyWords,
     catRules: which === "cats" || which === "all" ? DEFAULT_BASIS.catRules : cur.catRules,
     codeCats: which === "cats" || which === "all" ? DEFAULT_BASIS.codeCats : cur.codeCats,
+    sharedBody: which === "all" ? DEFAULT_BASIS.sharedBody : cur.sharedBody,
   };
   return put(db, actor, next, RESET_WHAT[which], now);
 }

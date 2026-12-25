@@ -872,7 +872,7 @@ export async function trimHints(db: Db) {
 /** 차량 칸 추천: 색상 코드·트림(이 공업사 기록) */
 export async function vehicleHints(db: Db) {
   const [colors, trims, basis, colorTable, models] = await Promise.all([colorHints(db), trimHints(db), loadBasis(db), colorChoices(db), modelChoices(db)]);
-  return { colors, trims, bodyWords: basis.bodyWords, colorTable, models };
+  return { colors, trims, bodyWords: basis.bodyWords, sharedBody: basis.sharedBody, colorTable, models };
 }
 
 /** 차종 → 이 공업사가 쓴 색상 코드(색상 코드 표의 차종 목록) */
