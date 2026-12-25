@@ -438,7 +438,7 @@ describe("그랜저 IG·쏘나타 LF 차형(대표 2026-12-25)", () => {
     expect(bodyOf({ maker: "현대", model: "LF 쏘나타" })).toBe("sonata_lf");
     expect(bodyOf({ maker: "현대", model: "쏘나타 뉴 라이즈" })).toBe("sonata_lf");
     expect(bodyOf({ maker: "현대", model: "쏘나타 (DN8)" })).toBe("sedan");
-    // 차종 표 줄이 옮겨진 뒤(0185): IG 줄은 IG, 이름이 HG면 HG
+    // 차종 표 줄이 옮겨진 뒤(0186): IG 줄은 IG, 이름이 HG면 HG
     expect(bodyOf({ model: "그랜저 IG", modelBody: "grandeur_ig" })).toBe("grandeur_ig");
     expect(bodyOf({ model: "그랜저 HG", modelBody: "grandeur_ig" })).toBe("grandeur_hg");
     expect(bodyOf({ model: "더 뉴 그랜저 IG", modelBody: "grandeur" })).toBe("grandeur_ig");
@@ -464,7 +464,7 @@ describe("K7 YG·K7 프리미어·캐스퍼 차형(대표 2026-12-25)", () => {
     for (const m of ["올 뉴 K7", "올 뉴 K7 하이브리드"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("k7_yg");
     for (const m of ["K7 프리미어", "K7 프리미어 하이브리드"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("k7_premier");
     expect(bodyOf({ maker: "기아", model: "K7" })).toBe("sedan");
-    // 차종 표 K7 YG 줄(0186)이라도 이름이 프리미어면 프리미어 그림
+    // 차종 표 K7 YG 줄(0187)이라도 이름이 프리미어면 프리미어 그림
     expect(bodyOf({ model: "K7 프리미어", modelBody: "k7_yg" })).toBe("k7_premier");
     expect(bodyOf({ model: "올 뉴 K7", modelBody: "k7_yg" })).toBe("k7_yg");
     for (const m of ["캐스퍼", "더 뉴 캐스퍼"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("casper");

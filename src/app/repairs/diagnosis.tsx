@@ -7,7 +7,8 @@ import { CheckGroup, NumberField, SelectField, TextAreaField, TextField } from "
 import { SubmitButton } from "../_submit";
 import { Badge, Card } from "../_ui";
 import { PhotoStrip } from "../photo-strip";
-import { confirmDiagnosisAction, damageAction, removeDamagePhotoAction, uploadDamagePhotoAction } from "./actions";
+import { confirmDiagnosisAction, damageAction, relinkDamageAction, removeDamagePhotoAction, uploadDamagePhotoAction } from "./actions";
+import { canRelinkStatus } from "@/modules/repair/damage-relink";
 import { CarMap } from "./car-map";
 import { damageFills, damagePins, MethodLegend, PriorLegend, priorPins, viewOf, WorksText } from "./damage-map";
 import { WorkPicker } from "./work-picker";
@@ -70,6 +71,34 @@ function DamageFields({ d, options, others, extra, car, reqs, aliases }: { d?: D
   );
 }
 
+/** 번호 잇기만 고치기(대표 2026-12-25 "견적 항목을 바꾸는 것이 아니라 번호잇기를 수정하는 것이니 승인 없이"): 부위·맡은 요청만, 견적 줄 없는 번호는 지우기 */
+function RelinkForm({ roId, d, others, car, reqs }: { roId: string; d: Damage; others: Damage[]; car?: CarLook; reqs?: ReqPick[] }) {
+  return (
+    <details className="mt-1">
+      <summary className="cursor-pointer text-xs text-[var(--accent)]">번호 잇기 고치기</summary>
+      <form action={relinkDamageAction} className="mt-2 space-y-3 rounded-md border border-[var(--line)] p-3">
+        <input type="hidden" name="id" value={roId} />
+        <input type="hidden" name="damageId" value={d.id} />
+        <PartPicker initial={{ part: d.part, view: viewOf(d), cells: d.cells }} others={damageFills(others, true)} car={car} noSub />
+        {reqs && reqs.length > 0 && (
+          <>
+            <input type="hidden" name="reqField" value="1" />
+            <CheckGroup help="dmg.reqNos" name="reqNos" options={reqs.map((r) => ({ value: String(r.no), label: `요${r.no} ${r.text}` }))} defaultChecked={(d.reqNos ?? []).map(String)} />
+          </>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton name="intent" value="save">
+            번호 잇기 저장
+          </SubmitButton>
+          <SubmitButton name="intent" value="remove" variant="danger" noValidate>
+            빈 번호 지우기
+          </SubmitButton>
+        </div>
+      </form>
+    </details>
+  );
+}
+
 /** 부위 이름 + 자리. 칸 이름(가운데·정가운데 등)은 정책값 diagnosis.show_cells가 1일 때만, 아니면 한쪽 칸이면 '조수석 쪽 앞범퍼'처럼 쪽만(대표 2026-12-10) */
 function placeOf(d: Damage, showCells: boolean): { name: string; cells: string | null } {
   const name = partName(d.part, d.subPart);
@@ -109,6 +138,8 @@ function Summary({ d, tag, showCells }: { d: Damage; tag?: string; showCells: bo
 
 export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, alsoEstimate = false, options, diagNote, photos = [], canPhoto = false, subExtras, aliases, car, fresh = {}, reqs, tags = {}, marks = [], folded = false, showCells = false }: { /** 정책값 diagnosis.show_cells: 칸 이름 글 보이기 */ showCells?: boolean; /** 테크베이 요청 줄(진단 줄이 맡을 요청 고르기) */ reqs?: ReqPick[]; /** 진단 줄 id → 꼬리표(요3·추1) */ tags?: Record<string, string>; /** 입고 도면 기호(있던 흠을 그림에 겹친다) */ marks?: BodyMark[]; /** 작업이 시작돼 접어 둠(펼치면 그대로) */ folded?: boolean; /** 진단 줄마다 동시 수정 확인 표(id → 표) */ fresh?: Record<string, string>; roId: string; status: string; damages: Damage[]; canDiagnose: boolean; canConfirm: boolean; /** 간소화 simple.diag_auto: 확인하면서 견적까지 만든다 */ alsoEstimate?: boolean; options: string[]; diagNote: string | null; photos?: { damageId: string; path: string }[]; canPhoto?: boolean; subExtras?: Record<string, string[]>; /** 다른 말 → 표준 말 표(세부 부위 칸 아래 바꾸기) */ aliases?: Aliases; car?: CarLook }) {
   const editable = status === "checked" && canDiagnose;
+  // 견적·작업·검사 단계: 공장장이 부위·맡은 요청(번호 잇기)만 다시 열지 않고 고친다(대표 2026-12-25)
+  const relinkable = canConfirm && canRelinkStatus(status);
   // 손상 줄 사진(가까이 찍은 것): 진단부터 검사까지 붙이고 뺄 수 있다. 견적·손님 설명에 같이 쓴다
   const photoEditable = canPhoto && ["checked", "estimating", "working", "inspecting"].includes(status);
   const linePhotos = (d: Damage) => {
@@ -158,6 +189,7 @@ export function Diagnosis({ roId, status, damages, canDiagnose, canConfirm, also
                   <>
                     <Summary d={d} tag={tags[d.id]} showCells={showCells} />
                     {((d.methodReason && !byRequest(d)) || d.note) && <p className="mt-0.5 text-xs text-[var(--muted)]">{[d.methodReason && !byRequest(d) && `다른 방법 사유: ${d.methodReason}`, d.note].filter(Boolean).join(" · ")}</p>}
+                    {relinkable && <RelinkForm roId={roId} d={d} others={damages.filter((x) => x.id !== d.id)} car={car} reqs={reqs} />}
                   </>
                 )}
                 {linePhotos(d)}

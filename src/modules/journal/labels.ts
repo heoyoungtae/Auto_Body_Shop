@@ -191,6 +191,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.photo_remove": "수리 건 사진 지움",
   "repair.damage_save": "손상 진단 기록",
   "repair.damage_remove": "손상 진단 줄 지움",
+  "repair.damage_relink": "진단 번호 잇기 고침",
+  "repair.damage_relink_remove": "빈 진단 번호 지움",
   "repair.damage_photo_add": "손상 부위 사진 올림",
   "work.photo_stage": "수리 사진 공정 고침",
   "repair.damage_photo_remove": "손상 부위 사진 지움",
