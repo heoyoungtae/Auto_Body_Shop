@@ -70,7 +70,7 @@ export async function itemLinkOf(db: Db, roId: string) {
   // 글이 달라도 짜임(작은 부품·판·앞뒤·좌우)이 다른 번호의 요청과만 맞으면 알림(대표 2026-12-19 잇기 2번)
   if (po && rawLines)
     for (const m of reqMismatchesAll(rawLines.map((l) => ({ id: l.id, damageId: l.damageId, name: l.name, category: l.category as string })), damages, reqs.filter((r) => !r.skip), reqCut(await loadPolicy(db)), shapeWordsOf(opts)))
-      out.issues.push({ at: "estimate", key: `요${m.req!.no}`, msg: `'${m.name}' 줄은 요${m.req!.no} 요청의 일로 보입니다. 견적에서 그 줄의 번호를 ${m.suggest!.seq}번으로 바꾸세요` });
+      out.issues.push({ at: "estimate", key: `요${m.req!.no}`, msg: `'${m.name}' 줄은 ${[m.req!, ...(m.alt ?? []).map((a) => a.req)].map((r) => `요${r.no}`).join(" 또는 ")} 요청의 일로 보입니다. 견적에서 그 줄의 번호를 ${[m.suggest!, ...(m.alt ?? []).map((a) => a.d)].map((d) => `${d.seq}번`).join(" 또는 ")}으로 바꾸세요` });
   return { techbay: !!po, ...out };
 }
 

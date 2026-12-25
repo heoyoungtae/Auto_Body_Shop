@@ -458,12 +458,12 @@ function LineDamage({
           ) : (
             <>
               {m.req
-                ? `요청 글로 보면 요${m.req.no}(${m.req.text})의 일입니다.`
+                ? `요청 글로 보면 ${[m.req, ...(m.alt ?? []).map((a) => a.req)].map((r) => `요${r.no}(${r.text})`).join(" 또는 ")}의 일입니다.`
                 : m.now
                   ? "이름에 적힌 부위와 번호가 다릅니다."
                   : "번호가 없습니다."}{" "}
               맞는 곳:{" "}
-              <b>{m.suggest ? damageLabel(m.suggest) : "그 밖의 작업"}</b>
+              <b>{m.suggest ? [m.suggest, ...(m.alt ?? []).map((a) => a.d)].map((d) => damageLabel(d)).join(" 또는 ") : "그 밖의 작업"}</b>
             </>
           )}
           {canMove && (
