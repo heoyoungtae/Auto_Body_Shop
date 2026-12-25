@@ -42,6 +42,7 @@ const SHORT: Record<BodyType, string> = {
   santafe_cm: "싼타페CM",
   santafe_tm: "싼타페TM",
   santafe_mx5: "싼타페MX5",
+  santafe_dm: "싼타페DM",
   palisade: "팰리세이드",
   jeep: "지프",
   minivan: "미니밴",
