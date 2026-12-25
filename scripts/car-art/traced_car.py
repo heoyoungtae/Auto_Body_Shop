@@ -7,6 +7,11 @@
   모드 lf  — 현대 쏘나타 LF(2015 참고 그림), 세단과 같은 부위
   모드 casper — 현대 캐스퍼(2024 참고 그림), SUV와 같은 부위
   모드 tivoli — 쌍용 티볼리(2020 참고 그림, 판 모양이 같아 전 연식), SUV와 같은 부위
+  모드 nx4 — 현대 투싼 NX4(2020 참고 그림), SUV와 같은 부위
+  모드 k8 — 기아 K8(2022 참고 그림), 세단과 같은 부위
+  모드 seltos — 기아 셀토스(2023 부분변경 참고 그림, 전 연식), SUV와 같은 부위
+  모드 trax — 쉐보레 트랙스 1세대(2017 부분변경 참고 그림), SUV와 같은 부위
+  모드 trc — 쉐보레 트랙스 크로스오버(2023 RS 참고 그림), SUV와 같은 부위
   모드 k7 / k7p — 기아 K7 YG(Cadenza 2017)·K7 프리미어(Cadenza 2020), 세단과 같은 부위
 면 그림(이 폴더에 둔다, 저장소에는 넣지 않는다): <이름>-side/top/front/rear.png. 선 자료 좌표 = 이 면 그림 화소.
 옆·위 모두 앞 = 왼쪽(돌리지 않음). 읽는 법은 lines_art.py(카니발과 같음). 부위 경계는 <이름>-zones.json.
@@ -39,6 +44,16 @@ CFG = {
             'wheels': [(165.7, 193.5, 56.5, 44), (643, 193.5, 56.5, 44)]},
     'tivoli': {'name': 'tivoli', 'const': 'TIVOLI_ART', 'title': 'SUV(티볼리)', 'what': '쌍용 티볼리(2020)', 'note': 'SUV(suv)와 같은 부위 id',
                'wheels': [(158, 256, 57.5, 43.3), (609, 256, 57.5, 43.3)]},
+    'nx4': {'name': 'tucson-nx4', 'const': 'TUCSON_NX4_ART', 'title': 'SUV(투싼 NX4)', 'what': '현대 투싼 NX4(2020)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(160.5, 227, 63, 48.5), (634.5, 227, 63, 48.5)]},
+    'k8': {'name': 'k8', 'const': 'K8_ART', 'title': '세단(K8)', 'what': '기아 K8(2022)', 'note': '세단(sedan)과 같은 부위 id',
+           'wheels': [(164, 194, 57, 43.5), (641, 194, 57, 43.5)]},
+    'seltos': {'name': 'seltos', 'const': 'SELTOS_ART', 'title': 'SUV(셀토스)', 'what': '기아 셀토스(2023)', 'note': 'SUV(suv)와 같은 부위 id',
+               'wheels': [(154, 235, 57.7, 43), (605.7, 235, 57.7, 43)]},
+    'trax': {'name': 'trax', 'const': 'TRAX_ART', 'title': 'SUV(트랙스)', 'what': '쉐보레 트랙스 1세대(2017 부분변경)', 'note': 'SUV(suv)와 같은 부위 id',
+             'wheels': [(173, 246.3, 60, 45.7), (609.5, 246.3, 60, 45.7)]},
+    'trc': {'name': 'trax-crossover', 'const': 'TRAX_CROSSOVER_ART', 'title': 'SUV(트랙스 크로스오버)', 'what': '쉐보레 트랙스 크로스오버(2023 RS)', 'note': 'SUV(suv)와 같은 부위 id',
+            'wheels': [(169.7, 247, 59.7, 44), (634, 247, 59.7, 44)]},
 }[MODE]
 NAME = CFG['name']
 SPEC = {'side': None, 'top': None, 'front': None, 'rear': None}
@@ -146,7 +161,7 @@ for v, im in ims.items():
         # 자른 네모 밖으로 몇 픽셀 나간 선(지붕·미러)이 있으면 그 쪽 네모만 넓힌다: 선이 잘리면 차 색이 그 칸에 안 찬다. 배율·자리는 그대로라 부위 구역이 안 움직인다
         z = np.array([q for path in LINES[v] for seg in path for q in seg])
         b0 = BB[v]
-        lo, hi_ = np.floor(z.min(0) - 1).astype(int), np.ceil(z.max(0) + 2).astype(int)
+        lo, hi_ = np.maximum(np.floor(z.min(0) - 1), 0).astype(int), np.ceil(z.max(0) + 2).astype(int)
         bb = (min(b0[0], int(lo[0])), min(b0[1], int(lo[1])), max(b0[2], int(hi_[0])), max(b0[3], int(hi_[1])))
         x, y = x - (b0[0] - bb[0]) * sc, y - (b0[1] - bb[1]) * sc
         wl = [(cx + b0[0] - bb[0], cy + b0[1] - bb[1], R, r) for cx, cy, R, r in wl]
