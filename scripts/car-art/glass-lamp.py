@@ -161,11 +161,11 @@ def well_of(g, cx, cy, R, lim=1.45):
     from scipy.ndimage import median_filter, grey_closing
     H, W = g.shape
     ink = g < 170
-    angs = np.deg2rad(np.arange(182, 358.5, 1.0))
+    angs = np.deg2rad(np.arange(155, 385.5, 1.0))  # 위쪽 반원 + 양옆 25도 아래(아치가 문턱·범퍼 끝까지 내려옴)
     ds = []
     for a in angs:
         dx, dy = np.cos(a), np.sin(a)
-        st, hit = 0, 0
+        st, hit, w0 = 0, 0, 0
         for rr in np.arange(R - 3, R * lim, 0.5):
             x, y = int(round(cx + dx * rr)), int(round(cy + dy * rr))
             if not (0 <= x < W and 0 <= y < H):
@@ -174,12 +174,15 @@ def well_of(g, cx, cy, R, lim=1.45):
             if st == 0 and k:
                 st = 1  # 타이어 바깥선
             elif st == 1 and not k:
-                st = 2  # 틈
+                st, w0 = 2, rr  # 틈 시작
             elif st == 2 and k:
+                if rr - w0 < R * 0.05:
+                    st = 1  # 너무 좁은 틈 = 타이어 접지면 줄무늬(지프·픽업) → 아직 타이어
+                    continue
                 hit = rr  # 휠 아치
                 break
             elif st == 0 and rr > R + 3:
-                st = 2  # 타이어 선이 원보다 안쪽
+                st, w0 = 2, R
         ds.append(hit)
     ds = median_filter(np.array(ds, float), 7, mode="nearest")
     nz = ds[ds > R]
@@ -247,7 +250,19 @@ def main():
         well = np.zeros_like(tire)
         if name.endswith("-side"):
             for cx, cy, R, r in s.get("wheels", []):
-                well |= well_of(g, cx, cy, R)
+                wi = well_of(g, cx, cy, R)
+                # 아치 아래 양옆(타이어와 범퍼·문턱 끝 사이가 그림 바깥으로 열린 곳): 차체 아래선 위쪽까지 메움
+                yy, xx = np.mgrid[:H, :W]
+                ring = ((xx - cx) ** 2 + (yy - cy) ** 2 <= (R * 1.4) ** 2) & (np.abs(xx - cx) <= R * 1.4)
+                ys = [np.flatnonzero(body[:, x]).max() for x in (cx - int(R * 1.3), cx + int(R * 1.3)) if 0 <= x < W and body[:, x].any()]
+                lo = np.zeros_like(tire)
+                lo[: (min(ys) if ys else cy)] = 1
+                cand = (ring & (body == 0) & (lo > 0)).astype(np.uint8)
+                n, lab2 = cv2.connectedComponents(cand, connectivity=4)
+                near = cv2.dilate(tire, np.ones((7, 7), np.uint8)) > 0
+                for i in set(np.unique(lab2[near & (cand > 0)])) - {0}:
+                    wi[lab2 == i] = 1  # 타이어에 맞닿은 조각만(범퍼 앞 허공은 빼고)
+                well |= wi & lo  # 차체 아래선 아래(땅)는 빼고
             well &= 1 - tire
         body = body | tire | well
         if not name.endswith("-side"):
