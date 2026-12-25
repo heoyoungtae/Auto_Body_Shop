@@ -1,6 +1,6 @@
 """바퀴 위 칸 검사(대표 2026-12-25 "가니시를 차량색으로 칠한 것과 안 칠한 것 기준없이 섞여"):
 glass-lamp.json 옆모습 "arch" 가 "trim"(휠 아치 검은·회색 몰딩) 이면 바퀴집·타이어에 맞닿은 아치 띠 칸이 모두 trim,
-"body"(차 색) 이면 하나도 trim 이 아니어야 한다. 어긋난 칸이 있으면 번호를 찍고 1로 끝난다.
+"body"(차 색) 이면 하나도 trim 이 아니어야 하고, 바퀴집 칸은 타이어에 맞닿은 틈 칸만·두께 1.3R 아래("deep_well": 지프·픽업 플레어, 화물 적재함 아래는 뺌). 어긋난 칸이 있으면 번호를 찍고 1로 끝난다.
 python3 -I band-check.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts"""
 import json, os, re, sys
 import cv2
@@ -43,6 +43,33 @@ def main():
                     continue  # 아치 띠가 아닌 큰 판
                 if (i in trim) != want:
                     bad.append(int(i))
+        # 바퀴집 칸(차 색 아치): 타이어에 맞닿은 맨 안쪽 틈 칸만. 아치 테(두 선 사이 띠)를 바퀴집으로 칠하면
+        # 앞뒤가 달라지고(모델 3), 틈 선이 없어 테까지 한 칸이면 바퀴집이 너무 두껍다(엑센트, 원본은 1.14R).
+        if not want and not s.get("deep_well"):
+            tire = cv2.dilate(rast(m["tire"], H, W), np.ones((int(H * 0.02) + 9,) * 2, np.uint8))
+            for i in well:
+                if not (tire & (lab == i)).any():
+                    bad.append(int(i))
+            for cx, cy, R, _r in s["wheels"]:
+                # 바퀴 꼭대기에서 위로: 바퀴집 칸이 두 겹(틈+아치 테)이면 테까지 칠한 것
+                seq = [int(v) for v in lab[int(cy - R * 1.6):int(cy - R * 0.9), int(cx)][::-1] if v > 1]
+                layers = []
+                for v in seq:
+                    if v in well:
+                        if v not in layers:
+                            layers.append(v)
+                    elif layers:
+                        break
+                if len(layers) > 1:
+                    print(f"{name}: 바퀴 {cx} 바퀴집 두 겹 {layers} — 아치 테까지 칠함?")
+                    bad += layers
+            wl = rast(m["well"], H, W)
+            for cx, cy, R, _r in s["wheels"]:
+                col = wl[:cy, max(0, int(cx) - 3):int(cx) + 4].max(1)
+                ys = np.where(col > 0)[0]
+                if len(ys) and (cy - ys.min()) / R > 1.3:
+                    print(f"{name}: 바퀴 {cx} 바퀴집 두께 {(cy - ys.min()) / R:.2f}R — 틈 선 없이 아치 테까지 칠함?")
+                    bad.append(-1)
         # 가니시 띠 안에 남은 차 색 조각(문턱·범퍼 아래·띠 끝): 둘레의 80% 넘게 가니시·바퀴집인 작은 칸
         dark = trim | well
         other = set(x for k in ("glass", "lamp", "tail") for x in s.get(k, []) if isinstance(x, int))
