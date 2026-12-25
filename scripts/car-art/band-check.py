@@ -92,6 +92,40 @@ def main():
         if bad or sliver:
             bad_all += 1
             print(f"{name}: arch={s['arch']} 어긋난 칸 {sorted(set(bad))} 가니시 사이 차 색 조각 {sliver}")
+    # 앞·뒷모습 좌우: 램프·후미등·가니시·유리 칸이 한쪽만 칠해져 있으면 실패(코디네이터 12-25 캐스퍼 뒤 램프 한쪽만)
+    for name, s in spec.items():
+        if not (name.endswith("-front") or name.endswith("-rear")):
+            continue
+        p = os.path.join(png, name + ".png")
+        if not os.path.exists(p):
+            continue
+        g = cv2.imread(p, 0)
+        H, W = g.shape
+        n, lab, st, _ = cv2.connectedComponentsWithStats((g > 200).astype(np.uint8), 4)
+        b = (g < 128).astype(np.uint8)
+        best = (-1, W)
+        for c2 in range(W - 60, W + 60):
+            lo, hi = max(0, c2 - W + 1), min(W - 1, c2)
+            if hi > lo:
+                sc = int((b[:, lo:hi + 1] & b[:, c2 - hi:c2 - lo + 1][:, ::-1]).sum())
+                if sc > best[0]:
+                    best = (sc, c2)
+        c2 = best[1]
+        for k in ("lamp", "tail", "trim", "glass"):
+            ids = [i for i in s.get(k, []) if isinstance(i, int) and i < n]
+            miss = []
+            for i in ids:
+                if st[i][4] < 40:
+                    continue
+                ys, xs = np.nonzero(lab == i)
+                y, x = ys[len(ys) // 2], xs[len(xs) // 2]
+                if 0 <= c2 - x < W:
+                    j = int(lab[y, c2 - x])
+                    if j > 1 and j not in ids and abs(st[j][4] - st[i][4]) < max(30, 0.3 * st[i][4]) and j not in miss:
+                        miss.append(j)
+            if miss:
+                bad_all += 1
+                print(f"{name}: {k} 좌우 한쪽만 — 맞은편 칸 {miss}")
     print("ok" if not bad_all else f"{bad_all}개 그림 어긋남")
     sys.exit(1 if bad_all else 0)
 
