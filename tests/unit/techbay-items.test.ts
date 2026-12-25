@@ -104,3 +104,20 @@ describe("도장 없이 판금·램프 받침(대표 2026-12-24 88라6343)", () 
     expect(parseLine(1, "", "앞 범퍼 찍힘 - 판금 후 도색").method).toBe("partial");
   });
 });
+
+describe("좌우만 적은 조각·같은 부위 한 줄(대표 2026-12-25 69나5372)", () => {
+  const t = "운, 조 사이드스커트 상단 피스 구멍 + 사이드스커트 프레임 하단 부식으로 구멍 손상 - 판금";
+  it("'운,'을 버리지 않고 다음 조각과 합쳐 양쪽으로 읽는다", () => {
+    const p = parseLine(1, "판금/도색", t);
+    expect(p.items.map((i) => i.part).sort()).toEqual(["l_sill", "r_sill"]);
+  });
+  it("같은 부위가 손상 종류만 다르게 두 번 나오면 한 줄(무거운 종류)로", () => {
+    const p = parseLine(1, "판금/도색", t);
+    expect(p.items).toHaveLength(2);
+    expect(p.items.every((i) => i.kind === "R")).toBe(true);
+  });
+  it("앞 조각의 좌우는 그대로 이어진다", () => {
+    const p = parseLine(1, "판금/도색", "좌측 앞도어, 뒷도어 찌그러짐 판금");
+    expect(p.items.map((i) => i.part).sort()).toEqual(["l_f_door", "l_r_door"]);
+  });
+});

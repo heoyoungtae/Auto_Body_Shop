@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
 import { addDamagePhoto, addPhoto, confirmDiagnosis, removeDamagePhoto, removeDamage, removePhoto, reopenDiagnosis, reopenIntake, saveDamage, settleTechbayGap, saveIntake, signIntake, startRepair, TechbayCheckNeeded, type DamageInput, type IntakeInput } from "@/modules/repair/service";
 import { parseCells } from "@/modules/repair/body-map";
+import { relinkDamage, removeEmptyDamage } from "@/modules/repair/damage-relink";
 import { addDamageForLine, addNewPartLine, lineToPart, createEstimate, setSheetGrade, issueEstimate, moveLineDamage, moveLineOrder, removeLine, rerateEstimate, reviewEstimate, reviseEstimate, discardRevision, saveEstimateHeader, saveLine, submitEstimate, syncEstimateWithDiagnosis } from "@/modules/repair/estimate";
 import { clearAosEstimate, importAosEstimate, uploadAosEstimate } from "@/modules/repair/aos-estimate";
 import { approveInStore, recordInsurerApproval, sendApprovalLink, partnerApproveOn, recordPartnerApproval } from "@/modules/repair/estimate-approval";
@@ -236,6 +237,28 @@ export async function damageAction(form: FormData) {
     redirect(errorUrl(back + "#diagnosis", userMessage(e)));
   }
   redirect(noticeUrl(back, form.get("intent") === "remove" ? "진단 줄을 지웠습니다" : "진단을 저장했습니다") + "#diagnosis");
+}
+
+/** 번호 잇기만 바로잡기(대표 2026-12-25): 견적·작업 단계에서 진단 줄의 부위·맡은 요청만 고친다(재승인 없음), 견적 줄 없는 번호 지우기 */
+export async function relinkDamageAction(form: FormData) {
+  const user = await requireUser(rolesFor("diag.confirm"));
+  const id = String(form.get("id") ?? "");
+  const damageId = String(form.get("damageId") ?? "");
+  const remove = form.get("intent") === "remove";
+  try {
+    await withLock(await getDb(), repairOrder, id, async (tx) => {
+      if (remove) return removeEmptyDamage(tx, user, id, damageId);
+      await relinkDamage(tx, user, id, damageId, {
+            part: String(form.get("part") ?? ""),
+            view: String(form.get("view") ?? "") || null,
+            cells: parseCells(String(form.get("cells") ?? "")),
+        ...(form.get("reqField") ? { reqNos: form.getAll("reqNos").map(Number) } : {}),
+      });
+    });
+  } catch (e) {
+    redirect(errorUrl(`/repairs/${id}#diagnosis`, userMessage(e)));
+  }
+  redirect(noticeUrl(`/repairs/${id}`, remove ? "빈 진단 번호를 지웠습니다" : "번호 잇기를 고쳤습니다") + "#diagnosis");
 }
 
 /** 테크베이 요청 중 진단에 빠진 줄: 진단 줄로 넣기 / 기타 요구 맞음으로 닫기(대표 질문 2026-12-01) */

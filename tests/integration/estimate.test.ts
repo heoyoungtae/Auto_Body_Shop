@@ -23,6 +23,7 @@ import { listNewParts, listStoppedParts, newPartProblem, settleNewPart } from "@
 import { loadAliases, standardSubName } from "@/modules/repair/sub-names";
 import { loadSubParts } from "@/modules/repair/sub-parts";
 import { lineMismatches } from "@/modules/repair/line-damage";
+import { relinkDamage, removeEmptyDamage } from "@/modules/repair/damage-relink";
 import { TINY_PNG, TINY_WEBP } from "../fixtures/tiny-images";
 
 beforeAll(() => {
@@ -316,6 +317,19 @@ describe("견적(STD-03)", () => {
       // 견적에서 더한 번호를 아무 줄도 안 쓰면 지운다(대표 2026-12-03 "번호가 없어졌는데 차 그림에 남아 있다"). 진단에서 찍은 번호는 그대로
       expect(mv?.removed).toEqual([r.seq]);
       expect((await listDamage(db, roId)).length).toBe(before);
+      // 번호 잇기만 고치기(대표 2026-12-25): 부위·맡은 요청만, 금액·견적 줄 그대로, 파츠가 바뀌면 막음, 줄 있는 번호는 못 지움
+      {
+        expect((await db.select().from(repairOrder).where(eq(repairOrder.id, roId)))[0].status).toBe("estimating");
+        await expect(relinkDamage(db, advisor(), roId, door.id, { part: "r_f_door" })).rejects.toThrow("공장장");
+        expect(await relinkDamage(db, boss(), roId, door.id, { part: "r_f_door", reqNos: [2, 1, 2] }, now)).toBe(true);
+        const d2 = (await listDamage(db, roId)).find((d) => d.id === door.id)!;
+        expect([d2.part, d2.reqNos, d2.view]).toEqual(["r_f_door", [1, 2], viewsOf("r_f_door")[0]]);
+        expect((await getEstimate(db, r2.id)).totalWon).toBe(e.totalWon);
+        const bumper = (await listDamage(db, roId)).find((d) => d.part === "f_bumper")!;
+        await expect(relinkDamage(db, boss(), roId, bumper.id, { part: "hood" })).rejects.toThrow("진단 다시 열기");
+        await expect(removeEmptyDamage(db, boss(), roId, door.id)).rejects.toThrow("견적 줄");
+        await relinkDamage(db, boss(), roId, door.id, { part: "l_f_door", reqNos: [] }, now);
+      }
       // 줄 순서: 번호순으로 모이고, 발급한 견적도 ▲▼·번호순 정렬(대표 2026-12-03)
       const seqOk = async () => {
         const ls = (await getEstimate(db, r2.id)).lines;
