@@ -181,3 +181,12 @@ cp OUT/avante-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
+
+## 경계선과 주름선
+
+손으로 짚은 선 자료(`…-lines.txt`)에서 줄 앞에 `= ` 를 붙이면 그 선은 **주름선**(부품 경계가 아니라 판이 꺾인 곳)입니다. 대칭(`one `·`~ `)보다 먼저 씁니다(`= ~ 10,20 30,40`).
+
+- 주름선은 경계선 굵기의 70%·진하기 45%로 그립니다(`traced_lines.py` 의 `FOLD_W`·`FOLD_OP`, 2026-12-25 싼타페 DM 시안으로 정함). 값만 바꾸고 다시 만들면 모든 차에 적용됩니다.
+- 선으로 그리는 차(카니발·엑센트·아반떼)는 SVG 에 `data-fold` 선이 따로 들어가고, 채운 모양 차(그랜저)는 주름선 자리를 가리개(mask)로 가리고 가는 주름선을 옅게 다시 그립니다.
+- 부위 칸·차 모양·유리·램프 자리는 주름선을 나누기 전과 똑같습니다. `rast.cjs` 가 주름선을 예전처럼 경계선과 같은 선으로 찍어 `glass-lamp.py` 가 같은 칸을 셉니다.
+- 그릴·램프 테두리, 문·후드·범퍼 사이 틈은 경계선이므로 `= ` 를 붙이지 않습니다.

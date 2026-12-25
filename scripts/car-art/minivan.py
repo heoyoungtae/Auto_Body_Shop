@@ -13,6 +13,8 @@ from scipy import ndimage as ndi
 from scipy.interpolate import Akima1DInterpolator, splprep, splev
 from shapely.geometry import Polygon, box as rect, Point
 from shapely.ops import unary_union
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from traced_lines import Fold, split, fold_prefix, FOLD_W, FOLD_OP  # noqa: E402  주름선('= ')
 
 BP = os.path.dirname(os.path.abspath(__file__))
 OUT, TS = sys.argv[1], sys.argv[2]
@@ -131,6 +133,7 @@ def load():
             m = (0 if q[1][:2] == 'mx' else 1, float(q[1][3:])) if len(q) > 1 else None
             out[v] = []
             continue
+        fold, ln = fold_prefix(ln)
         one = ln.startswith('one ')
         ax = None if one else m
         soft = ln.startswith('~ ')
@@ -146,10 +149,11 @@ def load():
                     cur = cur[-1:]
             if len(cur) > 1:
                 path += beziers(cur, ax, soft)
-        out[v].append(path)
+        kind = Fold if fold else list
+        out[v].append(kind(path))
         if ax:
             i, c = ax
-            out[v].append([tuple(np.array([c - z[0], z[1]] if i == 0 else [z[0], c - z[1]]) for z in seg) for seg in path])
+            out[v].append(kind([tuple(np.array([c - z[0], z[1]] if i == 0 else [z[0], c - z[1]]) for z in seg) for seg in path]))
     for c in WHEELS:
         out['side'] += wheel(*c)
     return out
@@ -160,11 +164,13 @@ def svg(paths, box, out):
 
     def f(p):  # 좌표는 픽셀 가운데 기준 → 네모 왼쪽 위에서 잰 값 × K
         return ' '.join(f'{(z + 0.5 - o) * K:.1f}'.removesuffix('.0') for z, o in zip(p, (x0, y0)))
-    d = []
-    for path in paths:
-        d.append('M' + f(path[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in path) + ('Z' if np.allclose(path[0][0], path[-1][3]) else ''))
+    def d(ps):
+        return '\n'.join('M' + f(path[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in path) + ('Z' if np.allclose(path[0][0], path[-1][3]) else '') for path in ps)
+    edge, fold = split(paths)
     open(out, 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {(x1 - x0) * K} {(y1 - y0) * K}" preserveAspectRatio="none">\n'
-                         f'<path fill="none" stroke="#000" stroke-width="{WIDTH * K:g}" stroke-linecap="round" stroke-linejoin="round" d="' + '\n'.join(d) + '"/>\n</svg>\n')
+                         f'<path fill="none" stroke="#000" stroke-width="{WIDTH * K:g}" stroke-linecap="round" stroke-linejoin="round" d="' + d(edge) + '"/>\n'
+                         + (f'<path data-fold="1" fill="none" stroke="#000" stroke-opacity="{FOLD_OP}" stroke-width="{WIDTH * K * FOLD_W:g}" stroke-linecap="round" stroke-linejoin="round" d="' + d(fold) + '"/>\n' if fold else '')
+                         + '</svg>\n')
 
 
 def silhouette(paths, box):

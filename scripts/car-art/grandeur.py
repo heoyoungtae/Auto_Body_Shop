@@ -264,17 +264,26 @@ def wheel_paths(c, R, r, n, kind):
     return out
 
 
+FOLDS = {}  # 면 → (경계선만, 주름선만, 가는 주름선) 그림(load 와 같은 자리로 자름). 주름선이 없으면 None
+
+
 def traced(view, w, h):
     """손으로 짚은 선(grandeur-lines.txt) → U배 선 그림. 없으면 None(자동으로 뽑음)"""
     import sys as _s
     _s.path.insert(0, BP)
-    from traced_lines import read, raster
+    from traced_lines import read, raster, split, FOLD_W
     sec = read(os.path.join(BP, 'grandeur-lines.txt')).get(f'{MODE}-{view}')
     if not sec:
         return None
     if view == 'side':
         for c, R, r, n, kind in TRACED_WHEELS:
             sec = sec + wheel_paths(c, R, r, n, kind)
+    edge, fold = split(sec)
+    # 주름선('= ')은 선 그림(실루엣·SVG 모양)에는 예전처럼 같이 그리고, SVG 가리개(mask)로 가늘고 옅게 보이게 한다
+    # (대표 2026-12-25 "꺾인 것을 선으로 나타낸 것은 경계선과 달라야"). 가리개를 빼면 예전 그림과 같아서 glass-lamp.py 칸이 그대로다
+    er = raster(edge, w, h, U, width=1.0, val=60)
+    ff = raster(fold, w, h, U, width=1.0, val=60)
+    FOLDS[view] = tuple(Image.fromarray(z) for z in (er, ff, raster(fold, w, h, U, width=FOLD_W, val=60))) if fold else None
     return Image.fromarray(raster(sec, w, h, U, width=1.0, val=60))
 
 
@@ -285,7 +294,10 @@ def load(view):
         # 손으로 짚은 선: 위 모습 HG 는 돌린 원본에서 짚었으므로 다시 돌리지 않는다
         m = np.array(tr) < THR
         ys, xs = np.where(m)
-        return tr.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+        cb = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
+        if FOLDS.get(view) is not None:
+            FOLDS[view] = tuple(z.crop(cb) for z in FOLDS[view])
+        return tr.crop(cb)
     full = Image.open(os.path.join(BP, SRC)).convert('RGB')
     d = ImageDraw.Draw(full)
     for e in erase:
@@ -336,7 +348,7 @@ def silhouette(im, thr):
     return filled[4:-4, 4:-4]
 
 
-def trace_svg(im, out, thr, k):
+def potrace_svg(im, out, thr, k):
     w, h = im.size
     big = im.resize((w * k, h * k), Image.LANCZOS)
     bw = big.point(lambda v: 0 if v < thr else 255).convert('1')
@@ -344,7 +356,30 @@ def trace_svg(im, out, thr, k):
     bw.save(pbm)
     subprocess.run(['potrace', '-s', '-o', out + '.svg', '--turdsize', str(2 * k), '--alphamax', '1.2', '--opttolerance', '1.0', '-u', '1', pbm], check=True)
     os.remove(pbm)
-    s = open(out + '.svg').read()
+    return open(out + '.svg').read()
+
+
+def trace_svg(im, out, thr, k, fold=None):
+    """선 그림 → 채운 모양 SVG. fold = (경계선만, 주름선만, 가는 주름선) 그림이면 주름선 자리를 가리개로 가늘고 옅게(traced_lines.FOLD_W·FOLD_OP)"""
+    s = potrace_svg(im, out, thr, k)
+    if fold is not None:
+        from traced_lines import FOLD_OP
+        e, f, c = (np.array(z) < thr for z in fold)
+        g = re.search(r'<g ([^>]*)>(.*?)</g>', s, flags=re.S)
+        tf = re.search(r'transform="[^"]*"', g.group(1)).group(0)
+
+        def shapes(m, name):
+            t = potrace_svg(Image.fromarray(np.where(m, 0, 255).astype(np.uint8)), out + name, thr, k)
+            os.remove(out + name + '.svg')
+            return re.search(r'<g [^>]*>(.*?)</g>', t, flags=re.S).group(1)
+        # 가리개로 감출 곳: 주름선 둘레(조금 넓게, 경계선 자리는 빼고). 그 위에 가는 주름선(경계선 자리는 빼고)을 옅게 다시 그린다
+        hide = shapes(ndi.binary_dilation(f, iterations=2) & ~ndi.binary_dilation(e), '-hide')
+        core = shapes(c & ~e, '-core')
+        W, H = (z * k for z in im.size)
+        mask = (f'<mask id="fold" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}">'
+                f'<rect width="{W}" height="{H}" fill="#fff"/><g {tf} fill="#000">{hide}</g></mask>\n')
+        s = s.replace(g.group(0), mask + '<g mask="url(#fold)">' + g.group(0) + '</g>\n'
+                      + f'<g data-fold="1" {tf} fill="#000000" fill-opacity="{FOLD_OP}" stroke="none">{core}</g>')
     s = re.sub(r'<\?xml.*?\?>\s*', '', s)
     s = re.sub(r'<!DOCTYPE.*?>\s*', '', s, flags=re.S)
     s = re.sub(r'<metadata>.*?</metadata>\s*', '', s, flags=re.S)
@@ -407,7 +442,8 @@ for v, im in ims.items():
     W, Hh = w * sc, h * sc
     x = (fw - W) / 2
     y = (fh - Hh) / 2 if v == 'top' else GROUND - Hh
-    trace_svg(im, f'{OUT}/{NAME}-{v}', THR, K)
+    fd = FOLDS.get(v)
+    trace_svg(im, f'{OUT}/{NAME}-{v}', THR, K, fd)  # 주름선이 있으면 가리개로 가늘고 옅게
     im.save(f'{OUT}/{NAME}-{v}.png')
     L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(silhouette(im, THR), sc, x, y), 'px': [w, h]}
 print('scale', round(s, 3), round(se, 3), {v: (L[v]['x'], L[v]['y'], L[v]['w'], L[v]['h']) for v in L})

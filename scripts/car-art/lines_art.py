@@ -4,12 +4,16 @@
   [면] 또는 [면 mx=합] / [면 my=합]  — 좌우/위아래 대칭이면 절반만 적고 뒤집는다(one 으로 시작한 줄은 대칭 안 함)
   x,y x,y ...   한 줄 = 선 하나. 점을 지나는 매끈한 곡선, ! 붙은 점에서 꺾음
   ~ ...         완만하게 휘는 줄(고르게 편 스플라인)
+  = ...         주름선(한 판 안에서 꺾인 자리) — 경계선보다 가늘고 옅게(traced_lines.FOLD_W·FOLD_OP). 맨 앞에 붙인다(= one ~ …)
   o x,y,r       동그라미
   wheel cx,cy,R,r,살 수,두 줄 살 사이 각도   — 바퀴(타이어·휠 테·안쪽 테·허브·살)
 좌표 = 면마다 원본에서 자른 네모 안 픽셀.
 """
 import numpy as np
 from scipy.interpolate import Akima1DInterpolator, splprep, splev
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from traced_lines import Fold, split, fold_prefix, FOLD_W, FOLD_OP  # noqa: E402
 
 SLACK = float(__import__("os").environ.get("SLACK", 0.22))  # 짚은 점에서 벗어나도 되는 폭(원본 px)
 
@@ -106,6 +110,7 @@ def parse(path):
         if ln.startswith('wheel '):
             out[v] += wheel(*map(float, ln[6:].split(',')))
             continue
+        fold, ln = fold_prefix(ln)
         one = ln.startswith('one ')
         ax = None if one else m
         ln = ln[4:] if one else ln
@@ -124,10 +129,11 @@ def parse(path):
                 p += beziers(cur, ax, soft)
         if not p:
             continue
-        out[v].append(p)
+        kind = Fold if fold else list
+        out[v].append(kind(p))
         if ax:
             i, c = ax
-            out[v].append([tuple(np.array([c - z[0], z[1]] if i == 0 else [z[0], c - z[1]]) for z in seg) for seg in p])
+            out[v].append(kind([tuple(np.array([c - z[0], z[1]] if i == 0 else [z[0], c - z[1]]) for z in seg) for seg in p]))
     return out
 
 
@@ -137,9 +143,13 @@ def svg(paths, bb, K, width, out):
 
     def f(p):
         return ' '.join(f'{(z + 0.5 - o) * K:.1f}'.removesuffix('.0') for z, o in zip(p, (x0, y0)))
-    d = ['M' + f(p[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in p) + ('Z' if np.allclose(p[0][0], p[-1][3]) else '') for p in paths]
+    def d(ps):
+        return '\n'.join('M' + f(p[0][0]) + ''.join('C' + ' '.join(f(z) for z in seg[1:]) for seg in p) + ('Z' if np.allclose(p[0][0], p[-1][3]) else '') for p in ps)
+    edge, fold = split(paths)
     open(out, 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {(x1 - x0) * K} {(y1 - y0) * K}" preserveAspectRatio="none">\n'
-                         f'<path fill="none" stroke="#000" stroke-width="{width * K:.2f}" stroke-linecap="round" stroke-linejoin="round" d="' + '\n'.join(d) + '"/>\n</svg>\n')
+                         f'<path fill="none" stroke="#000" stroke-width="{width * K:.2f}" stroke-linecap="round" stroke-linejoin="round" d="' + d(edge) + '"/>\n'
+                         + (f'<path data-fold="1" fill="none" stroke="#000" stroke-opacity="{FOLD_OP}" stroke-width="{width * K * FOLD_W:.2f}" stroke-linecap="round" stroke-linejoin="round" d="' + d(fold) + '"/>\n' if fold else '')
+                         + '</svg>\n')
 
 
 def raster(paths, size, q=1, width=1.0):
