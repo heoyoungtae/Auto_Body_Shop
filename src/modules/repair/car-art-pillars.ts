@@ -2875,7 +2875,7 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      ],
      "6": [
       16.2,
-      88.8
+      96.2
      ]
     },
     "l_f_fender": {
