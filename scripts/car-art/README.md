@@ -162,9 +162,10 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 ## 아반떼(CN7·CN7 부분변경)
 
 원본: hyundai-avante-cn7.png(2021, 빨간 차), hyundai-avante-cn7fl.png(2024 부분변경, 회색 차) — 대표가 올린 현대 아반떼 도면(2026-12-25). 저장소에는 넣지 않습니다.
-선은 그랜저와 같은 방법(2배로 키워 두 문턱, 끊긴 끝 잇기, 차 둘레 한 줄, 선을 따라 부드럽게 다시 그림 `smooth_draw`)으로 뽑고, 바퀴는 원과 바큇살로 새로 그립니다.
-빨간 차는 밝기 대비가 약해 빨강 채널로 선을 찾습니다. 부위는 세단(sedan)과 같고, 경계는 `avante-cn7-zones.json`·`avante-cn7fl-zones.json`, 필러(A·B·C)는 `pillar-zones.json` 의 avante_cn7·avante_cn7fl.
-유리·전조등·후미등·바퀴 자리는 스크립트가 OUT/avante-*-glass-lamp.json 으로 내고, 그 값을 glass-lamp.json 에 넣습니다.
+선은 카니발처럼 확대한 원본에서 경계선마다 지나는 점을 짚어 둔 자료(`avante-cn7-lines.txt`·`avante-cn7fl-lines.txt`)를 매끈한 곡선으로 그립니다
+(대표 "후드와 범퍼, 그릴 등 경계선을 제대로 그려라", "부위별 경계선들이 끊기면 안되지"). 앞·뒤·위 모습은 절반만 적고 대칭으로 뒤집습니다. 바퀴는 원본에서 잰 원과 휜 살.
+부위는 세단(sedan)과 같고, 경계는 `avante-cn7-zones.json`·`avante-cn7fl-zones.json`, 필러(A·B·C)는 `pillar-zones.json` 의 avante_cn7·avante_cn7fl.
+유리·전조등·후미등·바퀴 자리는 스크립트가 원본에서 찾아 OUT/avante-*-glass-lamp.json 으로 내고, 그 값을 glass-lamp.json 에 넣습니다.
 
 ```
 python3 -I avante.py cn7 OUT ../../src/modules/repair/car-art-avante-cn7.ts
