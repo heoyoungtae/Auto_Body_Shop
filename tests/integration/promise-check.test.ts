@@ -85,6 +85,19 @@ describe("약속 점검", () => {
     expect(v.promises.find((p) => p.key === "wo_open_done")?.open).toBe(1);
   });
 
+  it("칸이 다 끝난 지시서는 10분이 지나도 열려 있으면 어긋남(대표 2026-12-25)", async () => {
+    const woId = await setup();
+    const endAt = async (min: number) => {
+      const t = new Date(now.getTime() - min * 60_000);
+      await db.update(workStep).set({ startedAt: t, endedAt: t }).where(eq(workStep.workOrderId, woId));
+    };
+    await endAt(9);
+    expect(await runPromiseCheck(db, now)).toContain("어긋남 0건");
+    await endAt(10);
+    expect(await runPromiseCheck(db, now)).toMatch(/새로 1/);
+    expect((await promiseView(db)).open[0].check).toBe("wo_open_done");
+  });
+
   it("대표가 아니면 설정을 못 바꾼다", async () => {
     await expect(savePromiseCfg(db, boss(), { off: [], ask: true }, now)).rejects.toThrow("대표만");
   });

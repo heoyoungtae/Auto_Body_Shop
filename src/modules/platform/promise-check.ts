@@ -18,7 +18,7 @@ export const PROMISES = [
   { key: "cell_plan", label: "진행 중 테크베이 차의 공정 칸은 지금 규칙의 칸 계획과 같다", why: "공정 칸 확인 띠를 차 한 대씩이 아니라 모든 차에(46라1614·88어1294 등)" },
   { key: "cell_stat", label: "진행 중 차의 칸 구분(관제만·차체 따라감·판 수)은 지금 규칙으로 다시 매긴 값과 같다", why: "규칙을 바꾸고 칸을 다시 매기지 않던 빈틈(관제만 26칸)" },
   { key: "app_dup", label: "한 지시서에 같은 파츠·같은 작업·같은 견적 줄의 앱 칸은 하나다", why: "같은 일 칸이 둘 생기던 버그(88어1294 부품 칸)" },
-  { key: "wo_open_done", label: "칸이 다 끝난 작업 지시서는 2시간 안에 닫힌다", why: "지시서가 안 닫히던 버그(30너3763)" },
+  { key: "wo_open_done", label: "칸이 다 끝난 작업 지시서는 바로 닫힌다", why: "지시서가 안 닫히던 버그(30너3763)" },
 ] as const;
 export type PromiseKey = (typeof PROMISES)[number]["key"];
 const KEYS = PROMISES.map((p) => p.key) as readonly string[];
@@ -26,8 +26,8 @@ export const promiseLabel = (k: string) => PROMISES.find((p) => p.key === k)?.la
 
 /** 끝난 지시서 가운데 '마지막 승인 견적' 약속을 볼 기간 */
 export const DONE_DAYS = 30;
-/** 칸이 다 끝나고 이만큼 지나도 열린 지시서 */
-export const OPEN_DONE_HOURS = 2;
+/** 칸이 다 끝나고 이만큼(분) 지나도 열려 있으면 어긋남. 닫는 일은 1분마다 한다(closeDoneWorkTick). 10분은 대표 2026-12-25 확인 */
+export const OPEN_DONE_MIN = 10;
 
 const CFG_KEY = "server.promise_check";
 export type PromiseCfg = { off: PromiseKey[]; ask: boolean };
@@ -143,7 +143,7 @@ export async function checkAppDup(db: Db, wos: Wo[]): Promise<Finding[]> {
   return out;
 }
 
-/** 칸이 모두 끝났는데 2시간 넘게 열린 지시서(1분마다 닫는 장치가 있으니 남아 있으면 빈틈) */
+/** 칸이 모두 끝났는데 10분 넘게 열린 지시서(1분마다 닫는 장치가 있으니 남아 있으면 빈틈) */
 export async function checkOpenDone(db: Db, wos: Wo[], now: Date): Promise<Finding[]> {
   const ids = wos.filter(open).map((w) => w.id);
   if (!ids.length) return [];
@@ -156,7 +156,7 @@ export async function checkOpenDone(db: Db, wos: Wo[], now: Date): Promise<Findi
   for (const r of rows) {
     if (!r.n || r.left) continue;
     const last = new Date(r.last);
-    if (now.getTime() - last.getTime() < OPEN_DONE_HOURS * 3_600_000) continue;
+    if (now.getTime() - last.getTime() < OPEN_DONE_MIN * 60_000) continue;
     const w = wos.find((x) => x.id === r.wo)!;
     out.push({ check: "wo_open_done", target: w.id, label: labelOf(w), detail: `칸 ${r.n}개 모두 끝(마지막 ${seoulDateTime(last)})인데 지시서가 열려 있음`, href: href(w) });
   }
