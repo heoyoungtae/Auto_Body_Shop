@@ -159,7 +159,12 @@ export function workMapRows(
     const d0 = dms[0];
     const smallKind = ls.map((l) => lineKey(l, l.damageId ? dmOf.get(l.damageId)?.part : null, opts.small).split(":")[1]).find(Boolean) ?? null;
     // 램프·그릴·미러는 손상 부위가 바로 그 부품이면 차 그림 구역을 쓴다
-    const ownZone = !!d0 && ((smallKind === "lamp" && /_(head|tail)lamp$/.test(d0.part)) || (smallKind === "grille" && d0.part === "grille") || (smallKind === "mirror" && /_mirror$/.test(d0.part)));
+    // 범퍼 파츠 줄에 범퍼 진단이면 범퍼째 떼는 것: '뒷범퍼,리어램프 탈부착'처럼 램프 낱말이 같이 있어도 범퍼 구역(대표 2026-12-25 뒷범퍼가 작은 네모·램프 그림으로 나옴)
+    const bumperRow =
+      /범퍼/.test(part) &&
+      /^[fr]_bumper$/.test(d0?.part ?? "") &&
+      ls.some((l) => /^RI-bumper/.test(l.laborCode ?? "") || /^\s*(앞|뒷|뒤|프론트|리어)\s*범퍼\s*(탈부착|[,·/+])/.test(l.name));
+    const ownZone = !!d0 && (bumperRow || (smallKind === "lamp" && /_(head|tail)lamp$/.test(d0.part)) || (smallKind === "grille" && d0.part === "grille") || (smallKind === "mirror" && /_mirror$/.test(d0.part)));
     const small = !!smallKind && !ownZone;
     const mapPart = detach && d0 && !small ? d0.part : null;
     let name = body ? "차체" : d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : part;

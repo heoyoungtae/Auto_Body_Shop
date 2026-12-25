@@ -105,6 +105,22 @@ export function PinIcon({ shape, color, size = 14 }: { shape?: PinShape; color: 
   );
 }
 /** view 를 주면 그 면의 칸만, 안 주면 부위가 나오는 모든 면을 옅게 칠한다. cells 가 비면 부위 전체 */
+/** 떼어 낸 부위(범퍼 등) 자리에서 바퀴(타이어·휠)를 빼는 덮개. 오려 낸 모양(cut)이 없는 차형은 부위 구역이 바퀴까지 덮어
+ *  앞범퍼를 떼면 바퀴까지 떨어진 것처럼 보였다(대표 2026-12-25 "앞범퍼인데 바퀴까지 떨어졌네"). 선화의 타이어·휠 모양(ART_MASK)을 검게 뺀다. */
+export function WheelHole({ id, art }: { id: string; art: { img: string; x: number; y: number; w: number; h: number } }) {
+  const m = ART_MASK[art.img];
+  if (!m) return null;
+  return (
+    <mask id={id} maskUnits="userSpaceOnUse" x={-2000} y={-2000} width={6000} height={6000}>
+      <rect x={-2000} y={-2000} width={6000} height={6000} fill="white" />
+      <svg x={art.x} y={art.y} width={art.w} height={art.h} viewBox={`0 0 ${m.w} ${m.h}`} preserveAspectRatio="none" overflow="visible">
+        <path d={m.tire} fill="black" />
+        <path d={m.rim} fill="black" />
+      </svg>
+    </mask>
+  );
+}
+
 export type MapFill = { part: string; view?: View | null; cells: number[]; color: string; strength?: number; /** 빗금: 파츠를 떼어 낸 자리(차체). 선화 위에 덮어 그 부품 선을 가린다(작업 그림, 대표 2026-12-07) */ hatch?: boolean; /** 빗금을 부위 전체가 아니라 상자 안 작은 자리(비율 x,y,w,h)에만 — 도어캐치 등 작은 부품 뗀 자리 */ spot?: [number, number, number, number] };
 
 const FACES: ("all" | View)[] = ["all", "front", "left", "top", "right", "rear", "frame"];
@@ -236,6 +252,7 @@ export function CarMap({
             <rect width={5} height={5} className="cm-hatch-bg" />
             <line x1={0} y1={0} x2={0} y2={5} className="cm-hatch-line" />
           </pattern>
+          {VIEW_DEFS.map((v) => (v.view === "frame" ? null : <WheelHole key={`w-${v.view}`} id={`${uid}-wh-${v.view}`} art={v.art} />))}
           {VIEW_DEFS.map((v) => (
             <clipPath key={v.view} id={`${uid}-sil-${v.view}`}>
               <path d={v.silhouette} />
@@ -365,8 +382,10 @@ export function CarMap({
                     </g>
                   ) : (
                     <g clipPath={`url(#${uid}-p-${v.view}-${s.part})`}>
-                      <path d={s.d} fill={`url(#${uid}-hatch)`} />
-                      <path d={s.d} className="cm-hatch-edge" />
+                      <g mask={v.view !== "frame" && ART_MASK[v.art.img] ? `url(#${uid}-wh-${v.view})` : undefined}>
+                        <path d={s.d} fill={`url(#${uid}-hatch)`} />
+                        <path d={s.d} className="cm-hatch-edge" />
+                      </g>
                     </g>
                   );
                   return (
