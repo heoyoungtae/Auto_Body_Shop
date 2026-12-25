@@ -155,7 +155,7 @@ def both(m, c2):
     return m | f
 
 
-def well_of(g, cx, cy, R, lim=1.45):
+def well_of(g, cx, cy, R, lim=1.7):
     """옆모습 바퀴집(타이어와 휠 아치 사이 틈 = 펜더 안쪽 라이너): 타이어 위쪽 반원을 1도마다 바깥으로 훑어
     타이어 바깥선 → 틈 → 처음 만나는 선(휠 아치)까지. 짙은 회색으로 따로 칠한다(대표 2026-12-25 '펜더 부위로, 짙은 회색')"""
     from scipy.ndimage import median_filter, grey_closing
@@ -165,7 +165,7 @@ def well_of(g, cx, cy, R, lim=1.45):
     ds = []
     for a in angs:
         dx, dy = np.cos(a), np.sin(a)
-        st, hit, w0 = 0, 0, 0
+        st, hit, w0, first = 0, 0, 0, 0
         for rr in np.arange(R - 3, R * lim, 0.5):
             x, y = int(round(cx + dx * rr)), int(round(cy + dy * rr))
             if not (0 <= x < W and 0 <= y < H):
@@ -177,13 +177,14 @@ def well_of(g, cx, cy, R, lim=1.45):
                 st, w0 = 2, rr  # 틈 시작
             elif st == 2 and k:
                 if rr - w0 < R * 0.05:
-                    st = 1  # 너무 좁은 틈 = 타이어 접지면 줄무늬(지프·픽업) → 아직 타이어
+                    first = first or rr  # 좁은 틈: 타이어 접지면 줄무늬(지프·픽업)일 수도, 아치가 타이어에 붙은 차(그랜저)일 수도
+                    st = 1
                     continue
                 hit = rr  # 휠 아치
                 break
             elif st == 0 and rr > R + 3:
                 st, w0 = 2, R
-        ds.append(hit)
+        ds.append(hit or first)  # 더 바깥에 아치가 없으면 처음 좁은 틈이 아치
     ds = median_filter(np.array(ds, float), 7, mode="nearest")
     nz = ds[ds > R]
     if len(nz) > 10:
@@ -241,7 +242,7 @@ def main():
             cv2.circle(tire, (cx, cy), R, 1, -1)
             cv2.circle(rim, (cx, cy), r, 1, -1)
         for sp in s.get("spare", []):
-            # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어, 카니발은 바퀴 안쪽 검은 덮개
+            # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어
             if len(sp) == 4 and all(isinstance(x, int) for x in sp):
                 cv2.circle(tire, (sp[0], sp[1]), sp[2], 1, -1)
                 cv2.circle(rim, (sp[0], sp[1]), sp[3], 1, -1)
