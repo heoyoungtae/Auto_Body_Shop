@@ -115,6 +115,8 @@ export function applyWords(text: string, words: Word[]): { text: string; used: s
 }
 
 const SPLIT = /[,，/;]|및|그리고|&|\+/;
+/** 손상 종류 무게(앞이 무거움): 깨짐 > 부식 > 휠 긁힘 > 찌그러짐 > 긁힘 */
+const KIND_RANK: readonly ZoneKind[] = ["C", "R", "W", "D", "S"];
 
 /** 한 줄 → 부위·기호·방법. read 는 직원이 고쳐 적은 글(없으면 원문) */
 export function parseLine(no: number, type: string, text: string, opts: { read?: string; words?: Word[]; body?: BodyType; rules?: RuleOverrides | null } = {}): ParsedLine {
@@ -129,12 +131,16 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
   const issues: string[] = [];
   const ask = { side: false, fr: false };
   let side = "";
+  // 부위 없이 좌우만 적은 조각("운, 조 사이드스커트")의 쪽: 다음 조각의 쪽과 합친다(대표 2026-12-25 69나5372, 운전석이 버려지던 것)
+  let lone: "l" | "r" | "both" | null = null;
+  const word = (x: "l" | "r" | "both") => (x === "both" ? "양쪽 " : x === "l" ? "운전석 " : "조수석 ");
   for (const seg of line.split(SPLIT)) {
     if (!seg.trim()) continue;
+    const own = sideOf(compact(seg), rs.text);
+    const sd: "l" | "r" | "both" | null = lone && own && own !== lone ? "both" : (own ?? lone);
     // 앞 조각의 좌우는 이어진다("좌측 앞도어, 뒷도어")
-    const s = sideOf(compact(seg), rs.text) ? seg : `${side}${seg}`;
-    const sd = sideOf(compact(seg), rs.text);
-    if (sd) side = sd === "both" ? "양쪽 " : sd === "l" ? "운전석 " : "조수석 ";
+    const s = own && sd === own ? seg : sd ? `${word(sd)}${seg}` : `${side}${seg}`;
+    if (sd) side = word(sd);
     // 괄호(예: '뒤펜더(쿼터)')는 걷어 낸다. 부위 없이 작은 부품만 있으면('뒤 스키드플레이트') 그 부품이 붙는 큰 부위로 읽는다
     const sub = subIn(seg, rs);
     let r = partsIn(s.replace(/[()[\]]/g, " "), rs.text);
@@ -143,6 +149,12 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
       if (/운전석·조수석|어느 바퀴/.test(i)) ask.side = true;
       if (/앞·뒤|어느 바퀴/.test(i)) ask.fr = true;
     }
+    // 부위가 없는 조각이 좌우만 적었으면 다음 조각으로 넘긴다(그 조각의 '알 수 없음'은 세지 않음)
+    if (!r.parts.length && !r.issues.length && !sub && sd) {
+      lone = sd;
+      continue;
+    }
+    lone = null;
     issues.push(...r.issues);
     for (const p of r.parts) {
       if (opts.body && !viewsOf(p, opts.body).length) {
@@ -157,7 +169,11 @@ export function parseLine(no: number, type: string, text: string, opts: { read?:
       // 램프 줄의 '철판·받침'은 램프를 받치는 철판(브래킷): 세부 부위 브래킷, 램프를 떼고 고친다(대표 2026-12-24 포터II 리어램프)
       const lampBr = /_(head|tail)lamp$/.test(p) && !sub && ruleRe(rs.lampBracket).test(compact(seg));
       const extra = { ...(sub ? { sub } : lampBr ? { sub: "브래킷" } : {}), ...(lampBr ? { detach: true } : {}), ...(oneSide ? { side: oneSide } : {}), ...(req.scope === "part" ? { scope: "part" as const } : {}), ...(req.inner ? { inner: true } : {}), ...(req.detach ? { detach: true } : {}) };
-      if (!items.some((x) => x.part === p && x.kind === kind && x.sub === extra.sub)) items.push({ part: p, kind, ...extra });
+      // 한 요청 줄 안의 같은 부위(같은 작은 부품)는 진단 한 줄로: 손상 종류만 다르면 더 무거운 것을 남긴다
+      // (대표 2026-12-25 69나5372 '구멍 + 부식' → 조수석 사이드실이 두 번호로 갈라져 빈 번호에 '견적 작업항목 없음')
+      const twin = items.find((x) => x.part === p && x.sub === extra.sub);
+      if (!twin) items.push({ part: p, kind, ...extra });
+      else if (KIND_RANK.indexOf(kind) < KIND_RANK.indexOf(twin.kind)) twin.kind = kind;
     }
   }
   // 방법을 못 읽으면 진단 기준표 제안(손상 종류 → 판금·도장 등)으로 채우지 않고 직원이 고르게 한다
