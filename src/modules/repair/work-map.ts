@@ -159,7 +159,10 @@ export function workMapRows(
     const off = detach && !!dt?.startedAt && !asm?.endedAt;
     // 그림 자리: 작은 부품 낱말(가니쉬·캐치·램프 …)이 붙은 줄이면 차 그림에 따로 구역이 없다
     const d0 = dms[0];
-    const smallKind = ls.map((l) => lineKey(l, l.damageId ? dmOf.get(l.damageId)?.part : null, opts.small).split(":")[1]).find(Boolean) ?? null;
+    // 관제 파츠 이름이 작은 부품을 말하면(도어캐치·가니시·사이드미러) 그 이름으로, 아니면(기타 부품) 줄 이름으로(대표 2026-12-25 51루1411 도어캐치가 휠 그림)
+    const rscRow = !body && cs.some((c) => c.rsc);
+    const nameKind = rscRow ? (lineKey({ name: part }, null, opts.small).split(":")[1] ?? null) : null;
+    const smallKind = nameKind ?? ls.map((l) => lineKey(l, l.damageId ? dmOf.get(l.damageId)?.part : null, opts.small).split(":")[1]).find(Boolean) ?? null;
     // 램프·그릴·미러는 손상 부위가 바로 그 부품이면 차 그림 구역을 쓴다
     // 범퍼 파츠 줄에 범퍼 진단이면 범퍼째 떼는 것: '뒷범퍼,리어램프 탈부착'처럼 램프 낱말이 같이 있어도 범퍼 구역(대표 2026-12-25 뒷범퍼가 작은 네모·램프 그림으로 나옴)
     const bumperRow =
@@ -172,7 +175,7 @@ export function workMapRows(
     // 관제에 있는 파츠는 관제 파츠 이름(표준명으로 읽은 값) 그대로(대표 2026-12-15 '우리 앱 기준': 관제 파츠·작업 이름은 받는다,
     // 12-25 335부1065 앞범퍼·가니시가 진단 이름 '앞범퍼(클래딩)'으로 똑같이 보임). 이름만으론 모르는 파츠(기타 부품)는 맡은 요청 글을 붙인다.
     // 관제에 없는 우리 파츠(앱에만)는 예전처럼 진단 이름
-    const fromRsc = !body && cs.some((c) => c.rsc);
+    const fromRsc = rscRow;
     let name = body ? "차체" : fromRsc ? part : d0 && dms.length === 1 ? partName(d0.part, d0.subPart) : part;
     if (!body && !fromRsc && d0 && small && !name.includes(part.replace(/\s/g, "")) && part !== "기타 부품") name = `${name} ${part}`;
     // 세트 줄의 램프 파츠는 차 그림 번호(뒷범퍼) 이름 대신 램프 이름으로

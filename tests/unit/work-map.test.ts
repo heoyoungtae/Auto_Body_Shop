@@ -200,3 +200,24 @@ describe("관제 파츠 이름(대표 2026-12-15 우리 앱 기준, 12-25 335부
     expect(app[0].name).toBe("앞범퍼(클래딩)");
   });
 });
+
+describe("떼는 부품 그림(대표 2026-12-25 51루1411 휠하우스가 휠 그림)", () => {
+  const dm: WmDamage[] = [{ id: "d4", seq: 4, part: "l_f_fender", subPart: "클래딩" }];
+  const ls: WmLine[] = [{ id: "w", damageId: "d4", name: "운전석 앞 타이어,휠하우스 탈부착", category: "detach", laborCode: null }];
+  it("휠하우스 줄은 휠 그림이 아니고, 관제 도어캐치는 줄과 상관없이 캐치 그림", () => {
+    const rows = workMapRows(
+      [
+        cell("1", "기타 부품", "detach", ["w"], "done", { rsc: true }),
+        cell("2", "기타 부품", "assemble", ["w"], "wait", { rsc: true }),
+        cell("3", "도어캐치", "detach", ["w"], "done", { rsc: true }),
+        cell("4", "도어캐치", "assemble", ["w"], "wait", { rsc: true }),
+      ],
+      ls,
+      dm,
+      { detachKinds: DEFAULT_DETACH_KINDS },
+    );
+    const kinds = rows.filter((r) => !r.body).map((r) => [r.rscPart, r.smallKind]);
+    expect(kinds).toContainEqual(["도어캐치", "catch"]);
+    expect(kinds.find((k) => k[0] === "기타 부품")?.[1]).not.toBe("wheel");
+  });
+});

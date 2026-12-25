@@ -253,7 +253,7 @@ export async function savePartsTaskAction(form: FormData) {
             }
           : cur.ahead,
         small: form.has("small_catch")
-          ? Object.fromEntries(Object.keys(SMALL_WORDS).map((k) => [k, s(form, `small_${k}`).split(/[,·\n]/).map((w) => w.trim()).filter(Boolean)]))
+          ? Object.fromEntries([...Object.keys(SMALL_WORDS), "not"].map((k) => [k, s(form, `small_${k}`).split(/[,·\n]/).map((w) => w.trim()).filter(Boolean)]))
           : cur.small,
         hours: form.has("hoursOn")
           ? {
