@@ -12,6 +12,7 @@
   - 엑센트(해치백·세단): 대표가 올린 현대 엑센트 도면 — `accent.py` 로 따로 만듭니다(아래)
   - 그랜저(GN7·HG): 대표가 올린 현대 그랜저 도면 — `grandeur.py` 로 따로 만듭니다(아래)
   - 싼타페 CM·DM·TM·MX5, 팰리세이드: 대표가 올린 현대 도면 — `santafe.py` 로 따로 만듭니다(아래)
+  - 레이: 참고 그림을 보고 손으로 짚은 선(ray-lines.txt) — `ray.py` 로 따로 만듭니다(아래)
   - 아반떼(CN7·CN7 부분변경): 대표가 올린 현대 아반떼 도면 — `avante.py` 로 따로 만듭니다(아래). 아반떼 AD 도면은 위 세단(hyundai-elantra-2017)과 같아 따로 만들지 않습니다
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
@@ -209,3 +210,13 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 ## 예전 차형(손으로 짚은 선: 세단·SUV …)
 
 원본 hyundai-elantra-2017.png 를 build.py 가 면마다 자른 그림(sedan-*.png) 위에서 선을 손으로 짚은 자료가 `sedan-lines.txt` 입니다(쓰는 법은 `lines_art.py` 머리, `= ` 주름선). `python3 -I build.py OUT` 뒤에 `python3 -I sedan.py ../../public/car [차형]` 로 선 자료가 있는 차형(sedan-lines.txt·suv-lines.txt …) 그림을 다시 그립니다. 자리·크기(viewBox = 자른 그림 × 3)가 예전과 같아 부위 구역은 그대로이고, 유리 구역 번호·바퀴 자리는 `glass-lamp.json` 에 새 그림 기준으로 적었습니다.
+
+## 레이(ray.py)
+
+면 그림 ray-side/top/front/rear.png(저장소에는 넣지 않음)과 손으로 짚은 선 `ray-lines.txt`(좌표 = 면 그림 화소), 부위 경계 `ray-zones.json`. 부위는 해치백과 같습니다.
+
+```
+python3 -I ray.py OUT ../../src/modules/repair/car-art-ray.ts
+cp OUT/ray-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+```

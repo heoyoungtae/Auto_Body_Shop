@@ -32,6 +32,7 @@ const SHORT: Record<BodyType, string> = {
   sedan: "세단",
   hatch: "해치백",
   hatch3: "3도어",
+  ray: "레이",
   accent: "엑센트HB",
   accent_sedan: "엑센트",
   grandeur: "그랜저",

@@ -401,3 +401,22 @@ describe("진단 줄 자리·짐작 값(대표 2026-12-10)", () => {
     expect(isUnchecked({ checkedAt: new Date() })).toBe(false);
   });
 });
+
+describe("레이 차형(대표 2026-12-25)", () => {
+  it("해치백(레이)은 해치백과 같은 부위라 예전 그림 기록도 읽힌다", () => {
+    expect(partsOf("ray").map((p) => p.id).sort()).toEqual(partsOf("hatch").map((p) => p.id).sort());
+    for (const v of viewDefsOf("hatch")) {
+      const has = new Set(viewDefsOf("ray").find((x) => x.view === v.view)!.shapes.map((s) => s.part));
+      for (const sh of v.shapes) expect(has.has(sh.part), `ray ${v.view} ${sh.part}`).toBe(true);
+    }
+  });
+  it("레이 이름은 레이 그림, 다른 해치백은 그대로", () => {
+    expect(bodyOf({ maker: "기아", model: "더 뉴 기아 레이" })).toBe("ray");
+    expect(bodyOf({ maker: "기아", model: "레이 EV" })).toBe("ray");
+    expect(bodyOf({ maker: "기아", model: "모닝" })).toBe("hatch");
+    // 레이 차형 전에 저장한 낱말: 해치백의 '레이'는 빠지고 레이 낱말로 본다
+    const w = normBodyWords({ hatch: ["모닝", "레이"] });
+    expect(w.hatch).toEqual(["모닝"]);
+    expect(bodyGuess("레이", w)).toBe("ray");
+  });
+});

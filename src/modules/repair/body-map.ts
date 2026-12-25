@@ -16,6 +16,7 @@ import { SANTAFE_TM_ART } from "./car-art-santafe-tm";
 import { SANTAFE_MX5_ART } from "./car-art-santafe-mx5";
 import { SANTAFE_DM_ART } from "./car-art-santafe-dm";
 import { PALISADE_ART } from "./car-art-palisade";
+import { RAY_ART } from "./car-art-ray";
 import { AVANTE_CN7_ART } from "./car-art-avante-cn7";
 import { AVANTE_CN7FL_ART } from "./car-art-avante-cn7fl";
 import { PILLAR_ART } from "./car-art-pillars";
@@ -214,16 +215,16 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV", santafe_cm: "SUV(싼타페 CM)", santafe_dm: "SUV(싼타페 DM)", santafe_tm: "SUV(싼타페 TM)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", ray: "해치백(레이)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV", santafe_cm: "SUV(싼타페 CM)", santafe_dm: "SUV(싼타페 DM)", santafe_tm: "SUV(싼타페 TM)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
 /**
  * 차종 이름 → 차형 낱말(흔한 국산·수입 모델). 설정 › 견적 기준 › 차형·구분 낱말에서 고친다(대표 2026-12-04 "앱 안의 기준을 모두 설정으로").
- * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 엑센트 해치백 → 엑센트 세단 → 그랜저 HG(그랜저보다 먼저) → 그랜저 → 아반떼 CN7 부분변경(CN7보다 먼저) → 아반떼 CN7 → 쿠페 → 지프(SUV보다 먼저) → SUV → 해치백 → 3도어.
+ * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 엑센트 해치백 → 엑센트 세단 → 그랜저 HG(그랜저보다 먼저) → 그랜저 → 아반떼 CN7 부분변경(CN7보다 먼저) → 아반떼 CN7 → 쿠페 → 지프(SUV보다 먼저) → SUV → 레이(해치백보다 먼저) → 해치백 → 3도어.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_hg", "grandeur", "avante_cn7fl", "avante_cn7", "coupe", "jeep", "santafe_mx5", "santafe_tm", "santafe_dm", "santafe_cm", "palisade", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_hg", "grandeur", "avante_cn7fl", "avante_cn7", "coupe", "jeep", "santafe_mx5", "santafe_tm", "santafe_dm", "santafe_cm", "palisade", "suv", "ray", "hatch", "hatch3"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -259,8 +260,10 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   palisade: ["팰리세이드", "펠리세이드"],
   // 쿠페(2도어, 2026-12-10): 뒷도어가 없는 차
   coupe: ["쿠페", "투스카니", "티뷰론", "제네시스쿠페", "포르테쿱", "쿱", "머스탱", "카마로", "콜벳", "BRZ", "GR86", "MX-5", "Z4", "TT"],
+  // 레이(대표 2026-12-25 차형): 상자꼴 경차, 조수석 2열 슬라이딩 도어. 해치백보다 먼저 본다
+  ray: ["레이"],
   // 미니 5도어(F55)·클럽맨(F54·R55)은 문이 넷이라 해치백(3도어보다 먼저 본다)
-  hatch: ["i30", "i40", "벨로스터", "프라이드", "모닝", "레이", "스파크", "클리오", "골프", "폴로", "프리우스", "모델3P", "아이오닉", "왜건", "투어링", "에스테이트", "슈팅브레이크", "5도어", "클럽맨", "F55", "F54", "R55"],
+  hatch: ["i30", "i40", "벨로스터", "프라이드", "모닝", "스파크", "클리오", "골프", "폴로", "프리우스", "모델3P", "아이오닉", "왜건", "투어링", "에스테이트", "슈팅브레이크", "5도어", "클럽맨", "F55", "F54", "R55"],
   // 3도어 해치백(2026-12-15): 앞문만 있는 해치백. 미니 쿠퍼 3도어(R50·R53·R56·F56)가 대표(제조사 칸 '미니'도 함께 본다)
   hatch3: ["3도어", "미니", "MINI", "쿠퍼", "R50", "R53", "R56", "F56"],
 };
@@ -370,7 +373,7 @@ function coupeTop(top: ArtView): ArtView {
     });
   return { ...top, shapes: merged };
 }
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART, avante_cn7: AVANTE_CN7_ART, avante_cn7fl: AVANTE_CN7FL_ART, santafe_cm: SANTAFE_CM_ART, santafe_tm: SANTAFE_TM_ART, santafe_mx5: SANTAFE_MX5_ART, santafe_dm: SANTAFE_DM_ART, palisade: PALISADE_ART };
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART, avante_cn7: AVANTE_CN7_ART, avante_cn7fl: AVANTE_CN7FL_ART, santafe_cm: SANTAFE_CM_ART, santafe_tm: SANTAFE_TM_ART, santafe_mx5: SANTAFE_MX5_ART, santafe_dm: SANTAFE_DM_ART, palisade: PALISADE_ART, ray: RAY_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
