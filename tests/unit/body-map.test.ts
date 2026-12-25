@@ -272,7 +272,7 @@ describe("미니밴(카니발) 차형(대표 2026-12-24)", () => {
 });
 
 describe("싼타페 세대별·팰리세이드 차형(대표 2026-12-25)", () => {
-  const NEW = ["santafe_cm", "santafe_tm", "santafe_mx5", "palisade"] as const;
+  const NEW = ["santafe_cm", "santafe_tm", "santafe_mx5", "santafe_dm", "palisade"] as const;
   it("SUV 와 같은 부위(A~D필러·뒷문·뒷유리)를 가져 예전 SUV 그림 기록도 읽힌다", () => {
     const suv = partsOf("suv").map((p) => p.id).sort();
     for (const b of NEW) expect(partsOf(b).map((p) => p.id).sort()).toEqual(suv);
@@ -294,7 +294,8 @@ describe("싼타페 세대별·팰리세이드 차형(대표 2026-12-25)", () =>
     expect(bodyOf({ maker: "현대", model: "싼타페 TM" })).toBe("santafe_tm");
     expect(bodyOf({ maker: "현대", model: "싼타페 CM" })).toBe("santafe_cm");
     expect(bodyOf({ maker: "현대", model: "싼타페" })).toBe("suv");
-    expect(bodyOf({ maker: "현대", model: "싼타페 더 프라임" })).toBe("suv");
+    expect(bodyOf({ maker: "현대", model: "싼타페 더 프라임" })).toBe("santafe_dm");
+    expect(bodyOf({ maker: "현대", model: "싼타페 DM" })).toBe("santafe_dm");
     expect(bodyOf({ maker: "현대", model: "더 뉴 팰리세이드" })).toBe("palisade");
     expect(bodyOf({ maker: "현대", model: "싼타페", modelBody: "santafe_tm" })).toBe("santafe_tm");
     // 팰리세이드 차형 전에 저장한 낱말: SUV 의 '팰리세이드'는 빠지고 팰리세이드 낱말로 본다

@@ -14,6 +14,7 @@ import { GRANDEUR_HG_ART } from "./car-art-grandeur-hg";
 import { SANTAFE_CM_ART } from "./car-art-santafe-cm";
 import { SANTAFE_TM_ART } from "./car-art-santafe-tm";
 import { SANTAFE_MX5_ART } from "./car-art-santafe-mx5";
+import { SANTAFE_DM_ART } from "./car-art-santafe-dm";
 import { PALISADE_ART } from "./car-art-palisade";
 import { AVANTE_CN7_ART } from "./car-art-avante-cn7";
 import { AVANTE_CN7FL_ART } from "./car-art-avante-cn7fl";
@@ -213,7 +214,7 @@ export const partName = (part: string, sub?: string | null) => (sub ? `${partLab
 // ── 그림 ─────────────────────────────────────────────
 
 /** 차형. 그림(실루엣·부위 경계)이 차형마다 다르고, 부위 id 는 같이 쓴다(화물차·픽업만 적재함 부위가 있음) */
-export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV", santafe_cm: "SUV(싼타페 CM)", santafe_tm: "SUV(싼타페 TM)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
+export const BODY_TYPES = { sedan: "세단", hatch: "해치백·왜건", hatch3: "해치백(3도어)", accent: "해치백(엑센트)", accent_sedan: "세단(엑센트)", grandeur: "세단(그랜저)", grandeur_hg: "세단(그랜저 HG)", avante_cn7: "세단(아반떼 CN7)", avante_cn7fl: "세단(아반떼 CN7 부분변경)", suv: "SUV", santafe_cm: "SUV(싼타페 CM)", santafe_dm: "SUV(싼타페 DM)", santafe_tm: "SUV(싼타페 TM)", santafe_mx5: "SUV(싼타페 MX5)", palisade: "SUV(팰리세이드)", jeep: "지프(각진 SUV)", minivan: "미니밴(카니발)", van: "승합", pickup: "픽업트럭", truck: "소형 화물(1톤)", coupe: "쿠페(2도어)" } as const;
 export type BodyType = keyof typeof BODY_TYPES;
 export const isBodyType = (s: string | null | undefined): s is BodyType => !!s && s in BODY_TYPES;
 
@@ -222,7 +223,7 @@ export const isBodyType = (s: string | null | undefined): s is BodyType => !!s &
  * 이 차례대로 보고 처음 걸린 차형을 쓴다: 세단(예외) → 픽업(1톤 화물보다 먼저, '픽업트럭'이 '트럭'에 걸리지 않게) → 화물 → 미니밴(승합보다 먼저) → 승합 → 엑센트 해치백 → 엑센트 세단 → 그랜저 HG(그랜저보다 먼저) → 그랜저 → 아반떼 CN7 부분변경(CN7보다 먼저) → 아반떼 CN7 → 쿠페 → 지프(SUV보다 먼저) → SUV → 해치백 → 3도어.
  * 낱말은 띄어쓰기 없이 적고(이름의 띄어쓰기는 무시), 영문·숫자 두 글자 이하(X5·Q7)는 뒤에 다른 글자가 붙으면 안 걸린다. 모르면 null(세단으로 그림)
  */
-export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_hg", "grandeur", "avante_cn7fl", "avante_cn7", "coupe", "jeep", "santafe_mx5", "santafe_tm", "santafe_cm", "palisade", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
+export const BODY_WORD_ORDER = ["sedan", "pickup", "truck", "minivan", "van", "accent", "accent_sedan", "grandeur_hg", "grandeur", "avante_cn7fl", "avante_cn7", "coupe", "jeep", "santafe_mx5", "santafe_tm", "santafe_dm", "santafe_cm", "palisade", "suv", "hatch", "hatch3"] as const satisfies readonly BodyType[];
 export type BodyWords = Record<(typeof BODY_WORD_ORDER)[number], string[]>;
 const range = (pre: string, from: number, to: number, post = "") => Array.from({ length: to - from + 1 }, (_, i) => `${pre}${from + i}${post}`);
 export const DEFAULT_BODY_WORDS: BodyWords = {
@@ -249,9 +250,10 @@ export const DEFAULT_BODY_WORDS: BodyWords = {
   avante_cn7fl: ["아반떼CN7FL", "아반떼CN7부분변경", "CN7FL", "CN7부분변경", "더뉴아반떼CN7", "더뉴아반떼(CN7"],
   avante_cn7: ["아반떼CN7", "아반떼(CN7", "CN7", "올뉴아반떼", "아반떼N"],
   // 싼타페·팰리세이드 세대별 그림(대표 2026-12-25 도면). 보통은 차종 표(설정 › 차종) 세대 줄의 차형을 쓰고, 표에 안 이어진 차만 이 낱말로 본다.
-  // 세대가 이름에 없는 '싼타페'는 SUV 기본 그림(TM 처음 모양 도면). DM(3세대)은 도면이 없어 SUV
+  // 세대가 이름에 없는 '싼타페'는 SUV 기본 그림(TM 처음 모양 도면). DM(3세대, 부분변경 '싼타페 더 프라임')은 12-25 도면으로 따로 그림
   santafe_mx5: ["디올뉴싼타페", "싼타페MX5", "싼타페(MX5)"],
   santafe_tm: ["더뉴싼타페", "싼타페TM", "싼타페(TM)"],
+  santafe_dm: ["싼타페DM", "싼타페(DM)", "싼타페더프라임", "더프라임싼타페"],
   santafe_cm: ["싼타페CM", "싼타페(CM)", "더스타일싼타페", "싼타페더스타일"],
   // 팰리세이드 1세대(LX2) 그림. 2세대(LX3, 2025~)는 차종 표 줄이 SUV
   palisade: ["팰리세이드", "펠리세이드"],
@@ -368,7 +370,7 @@ function coupeTop(top: ArtView): ArtView {
     });
   return { ...top, shapes: merged };
 }
-const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART, avante_cn7: AVANTE_CN7_ART, avante_cn7fl: AVANTE_CN7FL_ART, santafe_cm: SANTAFE_CM_ART, santafe_tm: SANTAFE_TM_ART, santafe_mx5: SANTAFE_MX5_ART, palisade: PALISADE_ART };
+const ART: Record<BodyType, ArtBody> = { ...CAR_ART, pickup: PICKUP_ART, coupe: { ...COUPE_ART, top: coupeTop(CAR_ART.sedan.top) }, hatch3: HATCH3_ART, jeep: JEEP_ART, minivan: MINIVAN_ART, accent: ACCENT_ART, accent_sedan: ACCENT_SEDAN_ART, grandeur: GRANDEUR_ART, grandeur_hg: GRANDEUR_HG_ART, avante_cn7: AVANTE_CN7_ART, avante_cn7fl: AVANTE_CN7FL_ART, santafe_cm: SANTAFE_CM_ART, santafe_tm: SANTAFE_TM_ART, santafe_mx5: SANTAFE_MX5_ART, santafe_dm: SANTAFE_DM_ART, palisade: PALISADE_ART };
 const defsCache = new Map<BodyType, ViewDef[]>();
 export function viewDefsOf(body: BodyType = "sedan"): ViewDef[] {
   const hit = defsCache.get(body);
