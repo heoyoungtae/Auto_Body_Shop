@@ -194,6 +194,8 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   // 그랜저 IG 차형이 생기기 전(2026-12-25)에 저장한 낱말: 그랜저 HG 의 IG 낱말은 그랜저 IG 로 옮긴다(IG 를 먼저 보므로 설정 화면에서 헷갈리지 않게)
   // 캐스퍼 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '캐스퍼'는 캐스퍼로 옮긴다
   if (d && !("casper" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.casper.includes(x));
+  // 티볼리 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '티볼리'는 '티볼리에어'로 바꾼다(SUV를 먼저 보므로 그대로 두면 모든 티볼리가 SUV)
+  if (d && !("tivoli" in d)) w.suv = w.suv.map((x) => (x === "티볼리" ? "티볼리에어" : x));
   if (d && !("grandeur_ig" in d)) w.grandeur_hg = w.grandeur_hg.filter((x) => !DEFAULT_BODY_WORDS.grandeur_ig.includes(x));
   return w;
 };

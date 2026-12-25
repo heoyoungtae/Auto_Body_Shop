@@ -42,6 +42,7 @@ const SHORT: Record<BodyType, string> = {
   k7_yg: "K7 YG",
   k7_premier: "K7프리미어",
   casper: "캐스퍼",
+  tivoli: "티볼리",
   avante_cn7: "아반떼CN7",
   avante_cn7fl: "아반떼CN7FL",
   suv: "SUV",

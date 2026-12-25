@@ -117,7 +117,7 @@ const toMap = (v: ViewDef, x: number, y: number) => ({ x: v.x + (v.flip ? v.w - 
 const faceBox = (v: ViewDef) => [v.x - 14, v.y - 30, v.w + 28, v.h + 40];
 
 /** 출처 글을 적지 않는 차형(대표가 올린 도면) */
-const NO_CREDIT = new Set<string>(["minivan", "accent", "accent_sedan", "grandeur", "grandeur_hg", "grandeur_ig", "sonata_lf", "k7_yg", "k7_premier", "casper", "avante_cn7", "avante_cn7fl", "santafe_cm", "santafe_tm", "santafe_mx5", "santafe_dm", "palisade", "ray"]);
+const NO_CREDIT = new Set<string>(["minivan", "accent", "accent_sedan", "grandeur", "grandeur_hg", "grandeur_ig", "sonata_lf", "k7_yg", "k7_premier", "casper", "tivoli", "avante_cn7", "avante_cn7fl", "santafe_cm", "santafe_tm", "santafe_mx5", "santafe_dm", "palisade", "ray"]);
 
 export function CarMap({
   pins = [],

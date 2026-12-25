@@ -475,3 +475,17 @@ describe("K7 YG·K7 프리미어·캐스퍼 차형(대표 2026-12-25)", () => {
     expect(bodyGuess("캐스퍼", w)).toBe("casper");
   });
 });
+
+describe("티볼리 차형(대표 2026-12-25)", () => {
+  it("SUV와 같은 부위, 운영 차 이름으로 그림을 고른다", () => {
+    expect(partsOf("tivoli").map((p) => p.id).sort()).toEqual(partsOf("suv").map((p) => p.id).sort());
+    for (const m of ["티볼리", "티볼리 아머", "베리 뉴 티볼리"]) expect(bodyOf({ maker: "쌍용", model: m }), m).toBe("tivoli");
+    // 긴 티볼리 에어는 SUV 그림, 차종 표 줄이 티볼리여도
+    expect(bodyOf({ model: "티볼리 에어" })).toBe("suv");
+    expect(bodyOf({ model: "티볼리 에어", modelBody: "tivoli" })).toBe("suv");
+    // 예전에 저장한 SUV 낱말의 '티볼리'는 '티볼리에어'로
+    const w = normBodyWords({ suv: ["투싼", "티볼리"] });
+    expect(w.suv).toEqual(["투싼", "티볼리에어"]);
+    expect(bodyGuess("베리 뉴 티볼리", w)).toBe("tivoli");
+  });
+});
