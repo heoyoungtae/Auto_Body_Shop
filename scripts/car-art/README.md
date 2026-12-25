@@ -122,19 +122,24 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 
 ## 미니밴(카니발)
 
-원본: kia-carnival.png — 대표가 올린 기아 카니발(KA4) 선화 한 장(위·앞·뒤·양옆, 2026-12-24). 저장소에는 넣지 않습니다.
-색 그림(유리 회색·램프 빨강·타이어 회색)이라 밝기로 선만 뽑고, 넓게 칠한 곳은 둘레와 진하기가 바뀌는 경계만 선으로 남깁니다.
+원본: 대표가 올린 기아 카니발(KA4) 선화 한 장(위·앞·뒤·양옆, 1550×732, 2026-12-24). 저장소에는 넣지 않습니다.
+원본 선이 1px 이라 자동으로 뽑으면 선이 빠지거나 울퉁불퉁해져, 원본을 확대해 선마다 좌표를 짚어 옮겼습니다(대표 2026-12-25 "원본으로 다시 선화하라").
+선 자료는 `minivan-lines.txt`(쓰는 법은 파일 머리), 바퀴는 원본 두 바퀴를 재어 `minivan.py` 의 `wheel()` 이 그립니다. 선을 고칠 때는 자료의 점만 고치면 됩니다.
 부위는 승합(van)과 같고(예전 승합 그림 기록 호환), 2열 슬라이딩 도어 = 뒷도어, 맨 뒤 세로 뒷문 = 트렁크·테일게이트. 경계는 `minivan-zones.json`.
 
 ```
 python3 -I minivan.py OUT ../../src/modules/repair/car-art-minivan.ts
 cp OUT/minivan-*.svg ../../public/car/
+python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
+node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
+```
+
 ## 엑센트(해치백·세단)
 
 원본: hyundai-accent-hb.png(5도어 해치백, 흰 차·옅은 회색 선), hyundai-accent-sd.png(4도어 세단, 빨간 차) — 대표가 올린 현대 엑센트 도면(2026-12-24). 저장소에는 넣지 않습니다.
-흐린 그림이라 둘레보다 어두운 가는 선을 진하게 만들고 가운데 줄만 남겨 뽑습니다(`pip install scikit-image`).
+흐린 저해상도 그림이라 선은 `smooth_lines.py` 로 매끈하게 뽑습니다(`pip install scikit-image skan`): 3배로 늘려 능선 필터(sato)·두 문턱으로 가는 선을 찾고, 칠한 면 경계를 더해 가까운 두 줄을 붙인 뒤 뼈대 → 줄 조각으로 나눠 짧은 가지를 버리고, 끊긴 끝을 같은 방향끼리 잇고, 줄마다 좌표를 고르게 해 같은 굵기로 다시 그립니다. 부위 경계·실루엣은 예전 선 그림으로 만들어 값이 바뀌지 않습니다.
 부위는 해치백(hatch)·세단(sedan)과 같고(예전 그림 기록 호환), 경계는 `accent-zones.json`·`accent-sedan-zones.json`.
-해치백 뒷도어 유리는 선이 끊겨 도어와 한 구역이라 `glass-lamp.json` 에 `{"raw": 다각형}` 으로 직접 칠합니다.
+(`glass-lamp.json` 의 `{"raw": 다각형}` 은 선이 끊겨 구역이 합쳐진 유리를 직접 칠할 때 씁니다.)
 
 ```
 python3 -I accent.py hb OUT ../../src/modules/repair/car-art-accent.ts

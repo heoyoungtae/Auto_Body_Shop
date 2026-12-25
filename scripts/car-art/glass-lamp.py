@@ -199,7 +199,7 @@ def main():
             cv2.circle(tire, (cx, cy), R, 1, -1)
             cv2.circle(rim, (cx, cy), r, 1, -1)
         for sp in s.get("spare", []):
-            # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어
+            # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어, 카니발은 바퀴 안쪽 검은 덮개
             if len(sp) == 4 and all(isinstance(x, int) for x in sp):
                 cv2.circle(tire, (sp[0], sp[1]), sp[2], 1, -1)
                 cv2.circle(rim, (sp[0], sp[1]), sp[3], 1, -1)

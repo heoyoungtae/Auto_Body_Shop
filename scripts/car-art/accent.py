@@ -18,6 +18,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
+import cv2
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import smooth_lines
+import lines_art  # noqa: E402
 from shapely.geometry import Polygon, box as rect, Point
 from shapely.ops import unary_union
 
@@ -40,12 +44,16 @@ CFG = {
                'side': ((62, 30, 1268, 442), [((904, 4, 964, 50), 'white')], None),
                'top': ((58, 635, 1270, 1190), [((878, 902, 932, 922), 'fill')], None),
                'front': ((1370, 34, 1898, 442), [((1633, 22, 1649, 42), 'white'), ((1622, 250, 1668, 280), 'fill')], None),
-               'rear': ((1370, 690, 1898, 1110), [((1632, 676, 1652, 712), 'white'), ((1596, 800, 1670, 852), 'fill')], None)}},
+               'rear': ((1370, 690, 1925, 1110), [((1632, 676, 1652, 712), 'white'), ((1596, 800, 1670, 852), 'fill')], None)}},
 }[MODE]
 NAME = CFG['name']
 SRC = CFG['src']
 SPEC = CFG['spec']
 THR = 200
+# 원본대로 선화(그랜저와 같은 방법): 메우기 없음(아주 작은 거품 12px²만), 잡티만 버림, 24px·40도 안 끊긴 끝 잇기, 가우스 5px(끝 2σ 되돌림)
+FAITHFUL = dict(hole=12, close=0, min_spur=3, min_len=12, gap=24, gap_angle=40, sigma=5, sigma_max=5, speck=18, ring=36, ease=True)
+# 옆모습 바퀴(잘라 낸 옆모습 원본 픽셀: 중심·타이어 반지름·휠 테 반지름, 밝기 단면으로 잰 값)와 살 모양
+WHEELS = {'hb': ([(189, 287, 73, 47), (793, 287, 73, 47)], 10, 9), 'sd': ([(218, 321, 86, 65), (934, 322, 86, 64)], 10, 0)}[MODE]
 BH, BH_MIN = (9, 14) if MODE == 'hb' else (13, 10)
 HOLLOW = {'side': 2, 'top': 2, 'front': 2, 'rear': 2}
 K = 3
@@ -97,28 +105,36 @@ def load(view):
         # 빨간 차체(4)·진한 빨강 램프(5)·회색(타이어·필러)·밝은 유리
         redm = ndi.median_filter(red.astype(np.uint8), 5).astype(bool)
         band = np.where(redm, np.where(mb < 85, 5, 4), np.digitize(mb, [130, 180, THR]))
-    band = np.where(fill, band, 9)
-    edge = np.zeros_like(fill)
-    for dy, dx in ((0, 1), (1, 0)):
-        diff = band[dy:, dx:] != band[:band.shape[0] - dy, :band.shape[1] - dx]
-        edge[dy:, dx:] |= diff
-        edge[:band.shape[0] - dy, :band.shape[1] - dx] |= diff
-    edge &= fill
+
+    def edges(band):
+        band = np.where(fill, band, 9)
+        edge = np.zeros_like(fill)
+        for dy, dx in ((0, 1), (1, 0)):
+            diff = band[dy:, dx:] != band[:band.shape[0] - dy, :band.shape[1] - dx]
+            edge[dy:, dx:] |= diff
+            edge[:band.shape[0] - dy, :band.shape[1] - dx] |= diff
+        return edge & fill
+    edge = edges(band)
+    # 매끈한 선용 경계: 세단 휠 살(회색 무늬)은 크게 흐려 테·타이어 경계만(벌집 모양 선 막음)
+    edge2 = edge if MODE == 'hb' else edges(np.where(redm, np.where(mb < 85, 5, 4), np.digitize(ndi.median_filter(blur, 11), [130, THR])))
     # 흐린 선은 굵다: 가운데 줄(뼈대)만 남기고 고르게 3px 로
     if MODE == 'hb':
         thin = ndi.binary_dilation(skeletonize(ndi.binary_closing(dark & ~fill, iterations=1)), structure=np.ones((3, 3)))
         line = (thin & ~fill) | edge
+        allow = ~fill
     else:
         # 가는 선은 빨간 차체 위에서만 본다(타이어·휠의 회색 무늬는 띠 경계만)
         near_red = ndi.binary_dilation(redm, iterations=4)
         thin = ndi.binary_dilation(skeletonize(ndi.binary_closing(thinsrc & fill & near_red, iterations=1)), structure=np.ones((3, 3)))
         line = thin | edge
+        allow = fill & near_red
     lab, n = ndi.label(line, structure=np.ones((3, 3)))
     if n:
         sizes = ndi.sum(line, lab, range(1, n + 1))
         line = np.isin(lab, [i + 1 for i, sz in enumerate(sizes) if sz >= 12])
     a = np.where(line, np.minimum(a, 90), 255).astype(np.uint8)
     im = Image.fromarray(a)
+    assert op is None  # 매끈한 선은 뒤집지 않은 그림 기준
     if op is not None:
         im = im.transpose(op)
     m = np.array(im) < THR
@@ -132,7 +148,41 @@ def load(view):
     bb = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)
     g = np.array(im)
     g[~ndi.binary_dilation(keep, iterations=1)] = 255
-    return Image.fromarray(g).crop(bb)
+    # 매끈한 선(smooth_lines.py): 능선 필터로 찾은 가는 선 + 칠한 면 경계 → 줄로 바꿔 다듬어 다시 그림.
+    # 구역·실루엣은 위의 예전 그림(같은 테두리 bb)으로 만들어 부위 경계 값이 바뀌지 않게 한다
+    up = lambda m: cv2.resize(m.astype(np.uint8), (m.shape[1] * K, m.shape[0] * K), interpolation=cv2.INTER_NEAREST).astype(bool)
+    near = up(ndi.binary_dilation(keep_full(keep, bb, a.shape), iterations=2))
+    # 원본에 그어진 가는 선(능선 가운데 줄) + 칠한 면 경계(살짝 메움)
+    if MODE == 'hb':
+        rid = smooth_lines.ridge_nms(orig, K, clip=200, lo=1.0, hi=4.0)
+    else:
+        # 빨간 차체 위 선은 대비가 작아 능선 필터가 잔무늬까지 잡음 → 그랜저 HG 처럼 black-hat 두 문턱
+        rid = smooth_lines.blackhat_lines(orig, K, allow=allow, lo=3, hi=7)
+    if MODE == 'hb':
+        # 흰 차: 그랜저 GN7 과 같은 넓은 면만(진한 회색 필러·타이어·그릴, 그릴 그물 같은 무늬 회색, 빨간 램프)의 테두리.
+        # 옅은 유리 테두리는 원본에 그어진 선(능선)으로 이미 잡힘(겹치면 사다리)
+        from skimage.morphology import remove_small_objects
+        Lm = ndi.median_filter(orig, 7)
+        cls = np.zeros(orig.shape, np.uint8)
+        cls[remove_small_objects(ndi.binary_opening(ndi.median_filter(orig, 15) < 190, iterations=3), max_size=2500)] = 1
+        cls[remove_small_objects(ndi.binary_opening(Lm < 160, iterations=2), max_size=150)] = 2
+        cls[remove_small_objects(ndi.median_filter(red.astype(np.uint8), 5).astype(bool), max_size=40)] = 3
+        edge2 = np.zeros(cls.shape, bool)
+        for dy, dx in ((0, 1), (1, 0)):
+            d_ = cls[dy:, dx:] != cls[:cls.shape[0] - dy, :cls.shape[1] - dx]
+            edge2[dy:, dx:] |= d_
+    ed = cv2.morphologyEx(smooth_lines.ridge_edges(edge2, K).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)).astype(bool)
+    mask = (ndi.binary_dilation(rid) | ed) & near
+    sl2 = (slice(bb[1] * K, bb[3] * K), slice(bb[0] * K, bb[2] * K))
+    wl = [(cx - bb[0], cy - bb[1], R, r) for cx, cy, R, r in WHEELS[0]] if view == 'side' else []
+    BB[view] = tuple(int(z) for z in bb)
+    return Image.fromarray(g).crop(bb), (mask[sl2], wl)
+
+
+def keep_full(keep, bb, shape):
+    m = np.zeros(shape, bool)
+    m[bb[1]:bb[3], bb[0]:bb[2]] = keep[bb[1]:bb[3], bb[0]:bb[2]]
+    return m
 
 
 def silhouette(im, thr):
@@ -147,13 +197,12 @@ def silhouette(im, thr):
     return filled[4:-4, 4:-4]
 
 
-def trace_svg(im, out, thr, k):
-    w, h = im.size
-    big = im.resize((w * k, h * k), Image.LANCZOS)
+def trace_svg(hi, out, thr, k):
+    big = Image.fromarray(hi)
     bw = big.point(lambda v: 0 if v < thr else 255).convert('1')
     pbm = out + '.pbm'
     bw.save(pbm)
-    subprocess.run(['potrace', '-s', '-o', out + '.svg', '--turdsize', str(2 * k), '--alphamax', '1.0', '--opttolerance', '0.6', '-u', '1', pbm], check=True)
+    subprocess.run(['potrace', '-s', '-o', out + '.svg', '--turdsize', str(2 * k), '--alphamax', '1.2', '--opttolerance', '1.0', '-u', '1', pbm], check=True)
     os.remove(pbm)
     s = open(out + '.svg').read()
     s = re.sub(r'<\?xml.*?\?>\s*', '', s)
@@ -201,7 +250,13 @@ def mask_path(mask, s, ox, oy):
 # ── 그림·배치(build.py 와 같은 규칙: 옆·위는 같은 배율, 앞·뒤는 따로, 바닥선 166) ──
 FRAME = {'side': (470, 170), 'top': (470, 200), 'front': (200, 170), 'rear': (200, 170)}
 GROUND = 166
-ims = {v: load(v) for v in SPEC}
+HI = {}
+ims = {}
+BB = {}
+_LP = os.path.join(BP, f'{NAME}-lines.txt')
+LINES = lines_art.parse(_LP) if os.path.exists(_LP) else {}
+for v in SPEC:
+    ims[v], HI[v] = load(v)
 sw, sh = ims['side'].size
 tw, th = ims['top'].size
 s = min(456 / sw, 156 / sh)
@@ -218,9 +273,40 @@ for v, im in ims.items():
     W, Hh = w * sc, h * sc
     x = (fw - W) / 2
     y = (fh - Hh) / 2 if v == 'top' else GROUND - Hh
-    trace_svg(im, f'{OUT}/{NAME}-{v}', THR, K)
+    # 선 굵기는 화면에서 옆모습과 같게(원본 배율이 면마다 달라서)
+    mk, wl = HI[v]
+    # 원본대로(그랜저와 같은 값): 메우기 없음, 잡티만 버림(외톨이 12·잔가지 3·작은 고리 36·덩어리 18 원본 px), 12px·35도 안 끝 잇기, 가우스 5px
+    hi = smooth_lines.draw_wheels(smooth_lines.clean(mk, K, width=1.1 * s / sc, **FAITHFUL), wl, K, width=1.1 * s / sc, spokes=WHEELS[1], twin=WHEELS[2])
+    if wl:
+        print('wheels(glass-lamp.json)', [[round(cx * K), round(cy * K), round(R * K), round(r * K)] for cx, cy, R, r in wl])
+    if os.environ.get('DRAFT'):
+        # 손으로 짚을 선 자료의 밑그림용: 자동으로 뽑은 선 그림과 자른 네모
+        Image.fromarray(hi).save(f"{os.environ['DRAFT']}/{NAME}-{v}.png")
+        json.dump(BB[v], open(f"{os.environ['DRAFT']}/{NAME}-{v}.json", 'w'))
+    if v in LINES:
+        # 손으로 짚은 선 자료(카니발과 같은 방법): 매끈한 곡선 SVG, 실루엣도 이 선으로
+        # 자른 네모 밖으로 몇 픽셀 나간 선(지붕·미러)이 있으면 그 쪽 네모만 넓힌다: 선이 잘리면 차 색이 그 칸에 안 찬다. 배율·자리는 그대로라 부위 구역이 안 움직인다
+        z = np.array([q for path in LINES[v] for seg in path for q in seg])
+        b0 = BB[v]
+        lo, hi_ = np.floor(z.min(0) - 1).astype(int), np.ceil(z.max(0) + 2).astype(int)
+        bb = (min(b0[0], int(lo[0])), min(b0[1], int(lo[1])), max(b0[2], int(hi_[0])), max(b0[3], int(hi_[1])))
+        x, y = x - (b0[0] - bb[0]) * sc, y - (b0[1] - bb[1]) * sc
+        wl = [(cx + b0[0] - bb[0], cy + b0[1] - bb[1], R, r) for cx, cy, R, r in wl]
+        w, h = bb[2] - bb[0], bb[3] - bb[1]
+        W, Hh = w * sc, h * sc
+        lines_art.svg(LINES[v], bb, K, 1.0 * s / sc, f'{OUT}/{NAME}-{v}.svg')
+        full_ = lines_art.raster(LINES[v], (bb[2] + 4, bb[3] + 4), 1, 1.0)
+        sil_full = silhouette(Image.fromarray(full_), 235)[bb[1]:bb[3], bb[0]:bb[2]]
+    else:
+        trace_svg(hi, f'{OUT}/{NAME}-{v}', 128, K)
+        # 실루엣(부위를 자르는 차 테두리)은 새 선 그림으로: 예전 흐린 그림의 타이어는 크고 어긋나 차 색이 타이어 밖으로 삐져나왔다
+        small = Image.fromarray(hi).resize(im.size, Image.BOX)
+    sil = sil_full if v in LINES else silhouette(small, 235)
+    yy, xx = np.mgrid[:h, :w]
+    for cx, cy, R, r in wl:
+        sil |= (xx - cx) ** 2 + (yy - cy) ** 2 <= (R + 0.5) ** 2
     im.save(f'{OUT}/{NAME}-{v}.png')
-    L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(silhouette(im, THR), sc, x, y), 'px': [w, h]}
+    L[v] = {'x': round(x, 1), 'y': round(y, 1), 'w': round(W, 1), 'h': round(Hh, 1), 'sil': mask_path(sil, sc, x, y), 'px': [w, h]}
 print('scale', round(s, 3), round(se, 3), {v: (L[v]['x'], L[v]['y'], L[v]['w'], L[v]['h']) for v in L})
 json.dump(L, open(f'{OUT}/{NAME}-layout.json', 'w'))
 
