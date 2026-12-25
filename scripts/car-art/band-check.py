@@ -43,9 +43,28 @@ def main():
                     continue  # 아치 띠가 아닌 큰 판
                 if (i in trim) != want:
                     bad.append(int(i))
-        if bad:
+        # 가니시 띠 안에 남은 차 색 조각(문턱·범퍼 아래·띠 끝): 둘레의 80% 넘게 가니시·바퀴집인 작은 칸
+        dark = trim | well
+        other = set(x for k in ("glass", "lamp", "tail") for x in s.get(k, []) if isinstance(x, int))
+        inwheel = np.zeros((H, W), bool)
+        for cx, cy, R, _r in s["wheels"]:
+            inwheel |= np.hypot(xx - cx, yy - cy) < R * 1.02
+        k9 = np.ones((9, 9), np.uint8)
+        sliver = []
+        for i in range(2, len(st)):
+            a = st[i][4]
+            if a < 60 or a > H * W * 0.002 or i in dark or i in other:
+                continue
+            cm = (lab == i).astype(np.uint8)
+            if (inwheel & (cm > 0)).sum() > a * 0.5:
+                continue
+            L = lab[(cv2.dilate(cm, k9) > 0) & (cm == 0)]
+            L = L[(L > 1) & (L != i)]
+            if len(L) and np.isin(L, list(dark)).mean() > 0.8:
+                sliver.append(int(i))
+        if bad or sliver:
             bad_all += 1
-            print(f"{name}: arch={s['arch']} 어긋난 칸 {sorted(set(bad))}")
+            print(f"{name}: arch={s['arch']} 어긋난 칸 {sorted(set(bad))} 가니시 사이 차 색 조각 {sliver}")
     print("ok" if not bad_all else f"{bad_all}개 그림 어긋남")
     sys.exit(1 if bad_all else 0)
 
