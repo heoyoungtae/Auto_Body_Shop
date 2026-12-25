@@ -239,8 +239,53 @@ def smooth_draw(sk, sigma=SIGMA, width=2):
     return out
 
 
+TRACED_WHEELS = {  # 손으로 짚은 그림의 옆모습 바퀴(자른 네모 좌표: 가운데·타이어·휠 반지름, 살 수·살 모양)
+    'gn': [((246, 287), 92, 66, 20, 'thin'), ((990, 287), 92, 66, 20, 'thin')],
+    'hg': [((258, 299), 96, 62, 10, 'wedge'), ((996, 299), 96, 62, 10, 'wedge')],
+}[MODE]
+
+
+def wheel_paths(c, R, r, n, kind):
+    """바퀴: 타이어·휠 테·허브는 정확한 원, 살은 원본 살 수대로(GN7 가는 살 20개, HG 쐐기 살 10개)"""
+    from traced_lines import circle, beziers
+    cx, cy = c
+    out = [circle(cx, cy, z) for z in ((R, r, r * 0.93, r * 0.26, r * 0.12) if kind == 'thin' else (R, r, r * 0.95, r * 0.22, r * 0.1))]
+    for k in range(n):
+        t = np.radians(90 + k * 360 / n)
+        if kind == 'thin':
+            a, b = (cx + r * 0.26 * np.cos(t), cy - r * 0.26 * np.sin(t)), (cx + r * 0.93 * np.cos(t + 0.05), cy - r * 0.93 * np.sin(t + 0.05))
+            out.append(beziers([a, b]))
+        else:
+            for sgn in (-1, 1):
+                t0, t1 = t + sgn * np.radians(7), t + sgn * np.radians(6)
+                a = (cx + r * 0.22 * np.cos(t0), cy - r * 0.22 * np.sin(t0))
+                b = (cx + r * 0.95 * np.cos(t1), cy - r * 0.95 * np.sin(t1))
+                out.append(beziers([a, b]))
+    return out
+
+
+def traced(view, w, h):
+    """손으로 짚은 선(grandeur-lines.txt) → U배 선 그림. 없으면 None(자동으로 뽑음)"""
+    import sys as _s
+    _s.path.insert(0, BP)
+    from traced_lines import read, raster
+    sec = read(os.path.join(BP, 'grandeur-lines.txt')).get(f'{MODE}-{view}')
+    if not sec:
+        return None
+    if view == 'side':
+        for c, R, r, n, kind in TRACED_WHEELS:
+            sec = sec + wheel_paths(c, R, r, n, kind)
+    return Image.fromarray(raster(sec, w, h, U, width=1.0, val=60))
+
+
 def load(view):
     box, erase, op = SPEC[view]
+    tr = traced(view, box[2] - box[0], box[3] - box[1])
+    if tr is not None:
+        # 손으로 짚은 선: 위 모습 HG 는 돌린 원본에서 짚었으므로 다시 돌리지 않는다
+        m = np.array(tr) < THR
+        ys, xs = np.where(m)
+        return tr.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
     full = Image.open(os.path.join(BP, SRC)).convert('RGB')
     d = ImageDraw.Draw(full)
     for e in erase:
