@@ -202,7 +202,9 @@ def main():
                 # 바퀴집(타이어와 휠아치 사이 틈이 아래로 열려 그림 바깥이 된 곳, K7 앞바퀴): 타이어 둘레를 타이어 색으로 메움(문턱 쪽 틈 포함)
                 w = np.zeros_like(tire)
                 cv2.circle(w, (cx, cy), int(R * s["well"]), 1, -1)
-                w[cy + int(R * 0.85):] = 0  # 바닥(타이어 아래 끝) 근처는 두지 않음
+                # 차체 아래선(바퀴 양옆 문턱·범퍼 아래 끝) 위쪽만: 그 아래는 타이어 원만 남김
+                ys = [np.flatnonzero(body[:, x]).max() for x in (cx - int(R * 1.3), cx + int(R * 1.3)) if 0 <= x < W and body[:, x].any()]
+                w[min(ys) if ys else cy:] = 0
                 tire |= w & (1 - body)
         for sp in s.get("spare", []):
             # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어, 카니발은 바퀴 안쪽 검은 덮개
