@@ -298,7 +298,7 @@ for v, fn in (('side', side_shapes), ('top', top_shapes), ('front', front_shapes
     V[v] = {'img': f'/car/hatch3-{v}.svg', 'x': g['x'], 'y': g['y'], 'w': g['w'], 'h': g['h'], 'sil': g['sil'], 'shapes': fn(P[v], sil_poly(g['sil']))}
 
 head = '''// 자동 생성 파일(scripts/car-art/hatch3.py) — 직접 고치지 말 것.
-// 3도어 해치백 그림: GetOutlines(getoutlines.com) 무료 도면 2007 Mini Cooper S(R56, CC BY 4.0)를 선화로 바꾼 것. 안테나·엠블럼은 지웠다.
+// 3도어 해치백 그림(선화). 안테나·엠블럼은 지웠다.
 // 면 좌표와 "s_" 규칙은 car-art-data.ts 와 같다. 해치백과 같은 부위 id 에서 뒷도어만 없다.
 import type { ArtBody } from "./car-art-data";
 

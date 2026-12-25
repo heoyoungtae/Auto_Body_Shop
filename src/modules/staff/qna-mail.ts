@@ -9,6 +9,7 @@ import { loadShopInfo } from "@/modules/platform/shop";
 import { MAIL_FILES_BYTES, type Mail, type MailFile, sendMail } from "@/modules/platform/smtp";
 import { readStored } from "@/modules/platform/storage";
 import { QNA_KIND_LABEL, qnaKindOfPath } from "./qna-files";
+import { QNA_AUTO_ASKER } from "./qna";
 
 const MIME: Record<string, string> = {
   jpg: "image/jpeg",
@@ -64,11 +65,11 @@ export async function mailQuestion(db: Db, id: string, send: typeof sendMail = s
   const cfg = await devMailLogin(db);
   if (!cfg) return "off";
   try {
-    const [r] = await db.select({ q: staffQuestion, asker: appUser.name }).from(staffQuestion).innerJoin(appUser, eq(appUser.id, staffQuestion.askerId)).where(eq(staffQuestion.id, id));
+    const [r] = await db.select({ q: staffQuestion, asker: appUser.name }).from(staffQuestion).leftJoin(appUser, eq(appUser.id, staffQuestion.askerId)).where(eq(staffQuestion.id, id));
     if (!r) throw new Error("질문을 찾지 못했습니다");
     const shop = (await loadShopInfo(db)).name.trim() || APP_SHORT_NAME;
     const files = await Promise.all(r.q.photos.map(async (path) => ({ path, bytes: await readStored(path) })));
-    await send(cfg.login, questionMail(r.q, r.asker, shop, files, cfg.from, cfg.to));
+    await send(cfg.login, questionMail(r.q, r.asker ?? QNA_AUTO_ASKER, shop, files, cfg.from, cfg.to));
     await noteDevMail(db, true, null);
     return "sent";
   } catch (e) {

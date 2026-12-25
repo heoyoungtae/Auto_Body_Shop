@@ -12,10 +12,12 @@ const ARTS: Record<string, Art> = {
   grille: { vb: "0 0 120 52", body: ["M10,10 L110,10 L102,44 L18,44 Z"], line: ["M14,18 L106,18", "M15,26 L104,26", "M17,34 L102,34"] },
   emblem: { vb: "0 0 120 52", body: ["M60,8 C88,8 104,16 104,26 C104,36 88,44 60,44 C32,44 16,36 16,26 C16,16 32,8 60,8 Z"], line: ["M60,14 C82,14 94,20 94,26 C94,32 82,38 60,38 C38,38 26,32 26,26 C26,20 38,14 60,14 Z"] },
   spoiler: { vb: "0 0 120 48", body: ["M6,22 C40,10 84,10 114,16 L112,24 C84,20 40,22 8,30 Z", "M34,24 L40,24 L42,40 L32,40 Z", "M84,20 L90,20 L92,38 L82,38 Z"] },
+  // 기타 부품(이름만으론 어떤 부품인지 모름): 볼트 구멍 있는 판 조각
+  other: { vb: "0 0 120 48", body: ["M10,12 L110,12 Q114,12 114,16 L114,32 Q114,36 110,36 L10,36 Q6,36 6,32 L6,16 Q6,12 10,12 Z"], line: ["M22,24 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0", "M98,24 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"] },
   wheel: { vb: "0 0 64 64", body: ["M32,4 a28,28 0 1,0 0.01,0 Z"], line: ["M32,14 a18,18 0 1,0 0.01,0 Z", "M32,26 a6,6 0 1,0 0.01,0 Z", "M32,14 L32,26 M49,26 L38,30 M43,47 L36,37 M21,47 L28,37 M15,26 L26,30"] },
 };
 /** 관제 파츠 이름으로 짐작(견적 줄에 낱말이 없을 때) */
-const BY_RSC: Record<string, string> = { 가니시: "garnish", 도어캐치: "catch", 사이드미러: "mirror" };
+const BY_RSC: Record<string, string> = { 가니시: "garnish", 도어캐치: "catch", 사이드미러: "mirror", "기타 부품": "other" };
 export const smallArtKind = (kind: string | null, rscPart: string) => (kind && ARTS[kind] ? kind : (BY_RSC[rscPart] ?? null));
 
 export function SmallPartArt({ kind, color, width = 150 }: { kind: string; color: string; width?: number }) {

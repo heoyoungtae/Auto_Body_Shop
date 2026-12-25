@@ -70,9 +70,10 @@ export function rscTagsOf(p: LinkPayload | null | undefined) {
 /**
  * 관제 파츠마다 그 파츠가 맡은 요청의 승인 견적 줄(대표 2026-12-14 전수 점검: 같은 요청이면 파츠 이름이 달라도 같은 일).
  * 업체 주문 payload.rscPartItems(파츠→관제 요청)·checked.lines[].rsc(관제 요청→요N)·손상 req_nos(요N→견적 줄)로 잇는다.
- * 요청을 맡지 않은 파츠(떼고 남은 차체 등)·짝이 없는 것은 넣지 않는다(짐작으로 잇지 않음)
+ * 요청을 맡지 않은 파츠(떼고 남은 차체 등)·짝이 없는 것은 넣지 않는다(짐작으로 잇지 않음).
+ * est = 이 견적의 줄로(없으면 지시서 견적). 새 견적으로 계획할 때 꼭 준다
  */
-export async function rscPartLines(db: Db, wo: string, ro: string, partIds: readonly number[]): Promise<Map<number, string[]>> {
+export async function rscPartLines(db: Db, wo: string, ro: string, partIds: readonly number[], est?: string | null): Promise<Map<number, string[]>> {
   const out = new Map<number, string[]>();
   if (!partIds.length) return out;
   const { techbayOrderOfRo } = await import("./item-link-store");
@@ -85,7 +86,7 @@ export async function rscPartLines(db: Db, wo: string, ro: string, partIds: read
   for (const part of new Set(partIds)) {
     const items = p.rscPartItems?.[String(part)];
     if (!items?.length) continue;
-    const ls = await linesForRscPart(db, wo, ro, items.map(String), byItem);
+    const ls = await linesForRscPart(db, wo, ro, items.map(String), byItem, est);
     if (ls?.length) out.set(part, ls);
   }
   return out;

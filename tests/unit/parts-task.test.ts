@@ -16,6 +16,7 @@ import {
   lineTag,
   partRows,
   planCells,
+  namedOffLines,
   type LearnSample,
 } from "@/modules/repair/parts-task";
 
@@ -97,6 +98,12 @@ describe("파츠×작업", () => {
     const grille = planCells(two, DEFAULT_PARTS_TASK, [{ id: 1, name: "앞범퍼", lineIds: ids }, { id: 2, name: "기타 부품", lineIds: ids }, { id: 3, name: "차체", lineIds: [] }]);
     expect(grille.filter((c) => c.rscPart === 1).map((c) => c.process).sort()).toEqual(["assemble", "detach", "paint", "parts"]);
     expect(grille.find((c) => c.rscPart === 2 && c.process === "parts")?.lineIds).toEqual(["r"]);
+    // 요청을 맡지 않은 관제 앞범퍼(가니시를 떼려고 둠): '앞범퍼 탈부착'만 앞범퍼, 클래딩 줄은 요청 파츠 가니시에(대표 2026-12-25 335부1065)
+    const clad = [line("a", "앞범퍼 탈부착", "bumper", "", 30, "f_bumper"), line("c", "앞범퍼(클래딩) 탈부착", "detach", "", 20, "f_bumper"), line("p", "앞범퍼(클래딩) 도장", "spot", "", 60, "f_bumper"), line("x", "현대 쏘나타 (DN8) 앞범퍼 클래딩", "part", "", 0, "f_bumper")];
+    const cl = planCells(clad, DEFAULT_PARTS_TASK, [{ id: 5, name: "앞범퍼", lineIds: [] }, { id: 6, name: "가니시", lineIds: clad.map((l) => l.id) }, { id: 7, name: "차체", lineIds: [] }]);
+    expect(cl.filter((c) => c.rscPart === 5).map((c) => [c.process, c.lineIds])).toEqual([["detach", ["a"]], ["assemble", ["a"]]]);
+    expect([...new Set(cl.filter((c) => c.rscPart === 6).flatMap((c) => c.lineIds))].sort()).toEqual(["c", "p", "x"]);
+    expect(cl.find((c) => c.rscPart === 6 && c.process === "parts")?.lineIds).toEqual(["x"]);
     // '가니쉬'(표준 이름 가니시) 교환 줄은 설정 낱말에 '가니시'만 있어도 판 통째 교환이 아님 → 문짝 도장은 샌딩·도장(180조6020)
     const gCfg = { ...DEFAULT_PARTS_TASK, small: { ...DEFAULT_PARTS_TASK.small, garnish: ["가니시"] } };
     const door = planCells([line("p", "조수석 앞도어 도장", "paint", "", 60, "r_f_door"), line("g", "조수석 앞도어 가니쉬 (도장O)", "part", "", 0, "r_f_door")], gCfg, [{ id: 1, name: "가니시", lineIds: ["p", "g"] }, { id: 2, name: "차체", lineIds: [] }]);
@@ -469,5 +476,60 @@ describe("뒷범퍼/리어램프 세트 줄(대표 2026-12-24 55가7729): 세트
     const cs = planCells([set], DEFAULT_PARTS_TASK, [{ id: 1, name: "뒷범퍼", lineIds: ["s"] }, { id: 2, name: "차체", lineIds: [] }]);
     expect(cs.some((c) => c.part === "기타 부품")).toBe(false);
     expect(cs.filter((c) => c.part === "뒷범퍼").map((c) => c.process).sort()).toEqual(["assemble", "detach"]);
+  });
+});
+
+describe("51루1411 휠하우스·맡은 줄 없는 파츠(대표 2026-12-25 '진행')", () => {
+  it("'휠하우스'·'휠가이드'는 휠(바퀴)로 보지 않는다, 휠은 그대로", () => {
+    expect(lineKey({ name: "운전석 앞 타이어,휠하우스 탈부착" }, "l_f_fender")).toBe("l_f_fender");
+    expect(lineKey({ name: "기아 디 올 뉴 니로 EV 운전석 앞 휠하우스 커버" }, "l_f_fender")).toBe("l_f_fender");
+    expect(lineKey({ name: "운전석 앞휀다 휠가이드 탈부착" }, "l_f_fender")).toBe("l_f_fender");
+    expect(lineKey({ name: "운전석 앞휠 칠날림" }, "l_f_wheel")).toBe("l_f_wheel:wheel");
+    // 설정에서 '작은 부품 아닌 말'을 비우면 예전처럼
+    expect(lineKey({ name: "휠하우스 커버" }, "l_f_fender", { ...DEFAULT_PARTS_TASK.small, not: [] })).toBe("l_f_fender:wheel");
+  });
+  const D: Record<string, string> = { "1": "f_bumper", "2": "f_bumper", "4": "l_f_fender", "5": "l_f_fender", "6": "l_f_door", "7": "l_r_door" };
+  const L: [string, string, string, string][] = [
+    ["a1", "1", "bumper", "앞범퍼 탈부착"],
+    ["b1", "2", "detach", "앞범퍼(클래딩) 탈부착"],
+    ["b2", "2", "spot", "앞범퍼 부분 도장"],
+    ["b4", "2", "part", "기아 디 올 뉴 니로 EV 앞범퍼 클래딩"],
+    ["b5", "2", "detach", "전방 중앙 언더커버 고정키 분실 - 재장착"],
+    ["d1", "4", "detach", "운전석 앞 타이어,휠하우스 탈부착"],
+    ["d2", "4", "spot", "운전석 앞펜더(클래딩) 도장"],
+    ["e1", "5", "part", "기아 디 올 뉴 니로 EV 운전석 앞 휠하우스 커버"],
+    ["f1", "6", "spot", "운전석 앞도어(클래딩) 도장"],
+  ];
+  const lines = L.map(([id, d, category, name]) => ({ id, category, name, laborMinutes: 0, damageId: "d" + d, key: lineKey({ name }, D[d]) }));
+  const refs = [
+    { id: 17, name: "기타 부품", lineIds: [] },
+    { id: 19, name: "기타 부품", lineIds: ["f1"] },
+    { id: 20, name: "기타 부품", lineIds: ["d1", "d2"] },
+    { id: 21, name: "앞범퍼", lineIds: ["b1", "b2", "b4", "b5"] },
+    { id: 22, name: "차체", lineIds: [] },
+    { id: 23, name: "도어캐치", lineIds: [] },
+    { id: 24, name: "기타 부품", lineIds: ["e1"] },
+    { id: 25, name: "기타 부품", lineIds: [] },
+  ];
+  it("요청 없는 도어캐치·견적 줄 없는 기타 부품은 남의 떼는 줄을 받지 않고, 차체는 그 차 떼는 줄 전부", () => {
+    const cs = planCells(lines, DEFAULT_PARTS_TASK, refs);
+    for (const id of [17, 23, 25]) {
+      const mine = cs.filter((c) => c.rscPart === id);
+      expect(mine.map((c) => c.process).sort()).toEqual(["assemble", "detach"]);
+      expect(mine.flatMap((c) => c.lineIds)).toEqual([]);
+    }
+    expect(cs.find((c) => c.rscPart === 22 && c.process === "detach")!.lineIds.sort()).toEqual(["a1", "b1", "b4", "b5", "d1", "e1"]);
+  });
+  it("요청 없는 도어캐치는 캐치 줄만, 범퍼는 범퍼 낱말 줄도", () => {
+    const ls = [
+      { id: "c", category: "detach", name: "조수석 뒷도어 캐치/트림 탈부착", key: lineKey({ name: "조수석 뒷도어 캐치/트림 탈부착" }, "r_r_door") },
+      { id: "f", category: "bumper", name: "앞범퍼 탈부착", key: "f_bumper" },
+      { id: "r", category: "detach", name: "뒷범퍼,리어램프 탈부착", key: "r_taillamp" },
+      { id: "p", category: "spot", name: "조수석 뒷도어 도장", key: "r_r_door" },
+    ];
+    expect(namedOffLines("도어캐치", ls, DEFAULT_PARTS_TASK)).toEqual(["c"]);
+    expect(namedOffLines("뒷범퍼", ls, DEFAULT_PARTS_TASK)).toEqual(["r"]);
+    expect(namedOffLines("기타 부품", ls, DEFAULT_PARTS_TASK)).toEqual([]);
+    expect(namedOffLines("차체", ls, DEFAULT_PARTS_TASK)).toEqual([]);
   });
 });

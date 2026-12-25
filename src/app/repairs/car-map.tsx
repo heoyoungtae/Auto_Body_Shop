@@ -132,9 +132,6 @@ const toMap = (v: ViewDef, x: number, y: number) => ({ x: v.x + (v.flip ? v.w - 
 /** 한 면만 볼 때 보이는 범위 [x, y, 너비, 높이] */
 const faceBox = (v: ViewDef) => [v.x - 14, v.y - 30, v.w + 28, v.h + 40];
 
-/** 출처 글을 적지 않는 차형(대표가 올린 도면) */
-const NO_CREDIT = new Set<string>(["minivan", "accent", "accent_sedan", "grandeur", "grandeur_hg", "grandeur_ig", "sonata_lf", "k7_yg", "k7_premier", "casper", "tivoli", "trax_crossover", "trax", "seltos", "k8", "tucson_nx4", "avante_cn7", "avante_cn7fl", "santafe_cm", "santafe_tm", "santafe_mx5", "santafe_dm", "palisade", "ray"]);
-
 export function CarMap({
   pins = [],
   fills = [],
@@ -460,20 +457,6 @@ export function CarMap({
           });
         })()}
       </svg>
-      {/* 대표가 올린 도면으로 만든 그림(미니밴·엑센트·그랜저·아반떼·싼타페·팰리세이드)은 출처 글을 적지 않는다(대표 2026-12-25 "도면 출처 뺄 것") */}
-      {!NO_CREDIT.has(body) && (
-        <p className="mt-0.5 text-right text-[10px] leading-tight text-[var(--muted)]">
-          도면{" "}
-          <a href="https://getoutlines.com" target="_blank" rel="noopener noreferrer" className="underline">
-            GetOutlines
-          </a>{" "}
-          ·{" "}
-          <a href="https://creativecommons.org/licenses/by/4.0/deed.ko" target="_blank" rel="noopener noreferrer" className="underline">
-            CC BY 4.0
-          </a>{" "}
-          · 선화로 바꿈·엠블럼 지움
-        </p>
-      )}
     </div>
   );
 }

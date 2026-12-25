@@ -381,3 +381,27 @@ export const lawArticle = pgTable(
   },
   (t) => [uniqueIndex("law_article_uq").on(t.versionId, t.jo)],
 );
+
+/**
+ * 약속 점검(대표 2026-12-25 "빈틈과 헛점, 버그를 찾아 단단한 앱으로"): 늘 지켜져야 할 약속(promise-check.ts)에 어긋난 것.
+ * 매일 새벽 점검이 찾으면 줄을 더하고, 다음 점검에서 안 보이면 resolved_at 을 채운다. 새로 생긴 것은 개발자 Q&A 로 자동으로 묻는다(question_id)
+ */
+export const promiseFinding = pgTable(
+  "promise_finding",
+  {
+    id: id(),
+    /** 약속 열쇠(PROMISES) */
+    check: text("check").notNull(),
+    /** 무엇이 어긋났는지(작업 지시서 id 등) */
+    target: text("target").notNull(),
+    /** 차량번호·전표 번호 */
+    label: text("label").notNull(),
+    detail: text("detail").notNull(),
+    href: text("href"),
+    firstSeen: timestamp("first_seen", { withTimezone: true }).notNull().defaultNow(),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    questionId: uuid("question_id"),
+  },
+  (t) => [index("promise_finding_open_idx").on(t.check, t.target)],
+);

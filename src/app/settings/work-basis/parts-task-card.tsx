@@ -506,6 +506,7 @@ export function PartsTaskCard({
               {Object.keys(SMALL_WORDS).map((k) => (
                 <TextField key={k} help="wb.smallWords" label={SMALL_LABEL[k] ?? k} name={`small_${k}`} defaultValue={(cfg.small[k] ?? []).join(", ")} placeholder="찾지 않음" />
               ))}
+              <TextField help="wb.smallNot" label="작은 부품 아닌 말" name="small_not" defaultValue={(cfg.small.not ?? []).join(", ")} placeholder="없음" />
             </div>
           </Card>
           <SubmitButton>저장</SubmitButton>

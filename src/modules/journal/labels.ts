@@ -47,6 +47,7 @@ export const ENTITY: Record<string, { noun: string; area: Area; href: string }> 
   five_s_zone: { noun: "5S 구역", area: "설비·현장", href: "/five-s" },
   suggestion: { noun: "개선 제안", area: "설비·현장", href: "/suggestions" },
   staff_question: { noun: "개발자 Q&A", area: "인사", href: "/qna" },
+  promise_check: { noun: "약속 점검", area: "설정", href: "/settings/server#promise" },
   corr_doc: { noun: "수발신 문서", area: "품질", href: "/corr" },
   purchase_order: { noun: "발주", area: "구매·재고", href: "/purchases" },
   purchase_receipt: { noun: "입고", area: "구매·재고", href: "/purchases" },
@@ -119,6 +120,8 @@ export const SKIP_ACTIONS = new Set([
   "portal.read",
   // 개발자 Q&A: Claude 가 열쇠로 질문을 읽어 간 기록(사람 업무 아님)
   "qna.claude_read",
+  // 앱이 스스로 개발자에게 물은 기록(약속 점검, 사람 업무 아님)
+  "qna.auto_ask",
   // 상품화 앱 주문 상태가 저절로 바뀐 기록·매일 연결 점검(자동 작업)
   "portal.state",
   "techbay.health",
@@ -422,6 +425,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "qna.claude_answer": "개발자 Q&A 답 등록",
   "qna.claude_draft": "개발자 Q&A 답 준비 중",
   "qna.settings": "개발자 Q&A 설정 변경",
+  "promise.settings": "약속 점검 설정 변경",
+  "promise.run": "약속 점검 지금 점검",
   "corr.receive": "받은 문서 접수",
   "corr.update": "수발신 문서 고침",
   "corr.close": "받은 문서 처리 끝",
@@ -599,6 +604,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "server.dev_mail": "개발자 메일 설정",
   "server.dev_key_auth_failed": "개발자 열쇠 발급 비밀번호 틀림",
   "server.dev_query": "개발자 창구 조회",
+  "server.dev_photo": "개발자 창구 차 사진 받기",
   "setting.revert_point_auth_failed": "설정 시점 되돌리기 비밀번호 틀림",
   "security.block": "접속 주소 차단",
   "security.unblock": "접속 주소 차단 풀기",

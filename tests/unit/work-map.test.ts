@@ -174,3 +174,52 @@ describe("뒷범퍼,리어램프 탈부착 줄은 범퍼째 떼는 것", () => {
     expect(r.name).toBe("뒷범퍼");
   });
 });
+
+describe("관제 파츠 이름(대표 2026-12-15 우리 앱 기준, 12-25 335부1065)", () => {
+  const dm: WmDamage[] = [{ id: "c1", seq: 1, part: "f_bumper", subPart: "클래딩" }];
+  const ls: WmLine[] = [
+    { id: "a", damageId: "c1", name: "앞범퍼 탈부착", category: "bumper", laborCode: null },
+    { id: "c", damageId: "c1", name: "앞범퍼(클래딩) 탈부착", category: "detach", laborCode: null },
+    { id: "p", damageId: "c1", name: "앞범퍼(클래딩) 도장", category: "spot", laborCode: null },
+  ];
+  it("관제에 있는 파츠는 진단 이름이 아니라 관제 이름, 앱에만 파츠는 진단 이름", () => {
+    const rows = workMapRows(
+      [
+        cell("1", "앞범퍼", "detach", ["a"], "done", { rsc: true }),
+        cell("2", "앞범퍼", "assemble", ["a"], "wait", { rsc: true }),
+        cell("3", "가니시", "detach", ["c"], "done", { rsc: true }),
+        cell("4", "가니시", "paint", ["p"], "wait", { rsc: true }),
+        cell("5", "가니시", "assemble", ["c"], "wait", { rsc: true }),
+      ],
+      ls,
+      dm,
+      { detachKinds: DEFAULT_DETACH_KINDS },
+    );
+    expect(rows.filter((r) => !r.body).map((r) => r.name).sort()).toEqual(["가니시", "앞범퍼"]);
+    const app = workMapRows([cell("1", "앞범퍼", "detach", ["c"], "done"), cell("2", "앞범퍼", "assemble", ["c"], "wait")], ls, dm, { detachKinds: DEFAULT_DETACH_KINDS });
+    expect(app[0].name).toBe("앞범퍼(클래딩)");
+  });
+});
+
+describe("떼는 부품 그림(대표 2026-12-25 51루1411 휠하우스가 휠 그림)", () => {
+  const dm: WmDamage[] = [{ id: "d4", seq: 4, part: "l_f_fender", subPart: "클래딩" }];
+  const ls: WmLine[] = [{ id: "w", damageId: "d4", name: "운전석 앞 타이어,휠하우스 탈부착", category: "detach", laborCode: null }];
+  it("휠하우스 줄은 휠 그림이 아니고, 관제 도어캐치는 줄과 상관없이 캐치 그림", () => {
+    const rows = workMapRows(
+      [
+        cell("1", "기타 부품", "detach", ["w"], "done", { rsc: true }),
+        cell("2", "기타 부품", "assemble", ["w"], "wait", { rsc: true }),
+        cell("3", "도어캐치", "detach", ["w"], "done", { rsc: true }),
+        cell("4", "도어캐치", "assemble", ["w"], "wait", { rsc: true }),
+      ],
+      ls,
+      dm,
+      { detachKinds: DEFAULT_DETACH_KINDS },
+    );
+    const kinds = rows.filter((r) => !r.body).map((r) => [r.rscPart, r.smallKind]);
+    expect(kinds).toContainEqual(["도어캐치", "catch"]);
+    expect(kinds.find((k) => k[0] === "기타 부품")?.[1]).not.toBe("wheel");
+    // 관제 기타 부품은 판(펜더)째 뗀 그림이 아니다
+    expect(rows.find((r) => r.rscPart === "기타 부품")?.mapPart).toBeNull();
+  });
+});

@@ -90,6 +90,9 @@ export const QNA_TONE: Record<QnaStatus, "neutral" | "ok" | "warn" | "danger" | 
 export const QNA_SOURCE: Record<string, string> = { claude: "개발자 답", declined: "답하지 않음" };
 /** 답 번호: 질문 번호 + '-A'(대표 2026-12-24 "질문번호와 대답번호도") */
 export const qnaAnswerNo = (docNo: string) => `${docNo}-A`;
+/** 앱이 스스로 올린 질문의 묻는 이 이름(묻는 직원 없음, 개발자만 봄) */
+export const QNA_AUTO_ASKER = "앱 자동 점검";
+export const QNA_AUTO_TOPIC = "자동 점검";
 
 /** 거를 낱말이 들어 있으면 그 낱말(띄어쓰기 무시) */
 export function blockedWord(words: string[], ...texts: string[]) {
@@ -166,6 +169,20 @@ export async function askQuestion(db: Db, actor: Actor, input: AskInput, now = n
   return { id: r.id, docNo, blocked: !!blocked };
 }
 
+/**
+ * 앱이 스스로 개발자에게 묻는다(대표 2026-12-25 "개발자에게 묻기 자동 보내기"): 묻는 직원 없음(asker 비움) → 직원 화면 어디에도 안 보이고
+ * Claude 창구(1시간마다)와 개발자 메일로만 간다. 약속 점검이 새로 어긋난 것을 찾으면 부른다. 거를 낱말은 보지 않는다(앱이 쓴 글)
+ */
+export async function autoQuestion(db: Db, input: { title: string; body: string; screen?: string; urgent?: boolean }, now = new Date()) {
+  const docNo = await nextDocNo(db, "QA", now);
+  const [r] = await db
+    .insert(staffQuestion)
+    .values({ docNo, askerId: null, topic: QNA_AUTO_TOPIC, title: clean(input.title, 80), body: clean(input.body, 3000), screen: clean(input.screen, 200) || null, urgent: !!input.urgent, status: "waiting", createdAt: now, updatedAt: now })
+    .returning({ id: staffQuestion.id });
+  await writeAudit(db, { actorId: null, action: "qna.auto_ask", entityType: "staff_question", entityId: docNo, after: { title: input.title } });
+  return { id: r.id, docNo };
+}
+
 /** 질문한 사람이 답 전까지 첨부를 붙인다(최대 6개, 대표 2026-12-24 "다른 파일도 받아라"·"한글HWP도"). 칸 이름은 예전대로 photos */
 export async function addQuestionFile(db: Db, actor: Actor, id: string, bytes: Uint8Array, name: string) {
   const q = await row(db, id);
@@ -216,7 +233,7 @@ export async function listQuestions(db: Db, actor: Actor, f: QnaFilter) {
 export async function getQuestion(db: Db, actor: Actor, id: string) {
   const q = await row(db, id);
   if (!canSeeQuestion(actor, q)) throw new QnaError("질문한 사람만 볼 수 있는 질문입니다");
-  const [u] = await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, q.askerId));
+  const [u] = q.askerId ? await db.select({ name: appUser.name }).from(appUser).where(eq(appUser.id, q.askerId)) : [{ name: QNA_AUTO_ASKER }];
   const parent = q.parentId ? await row(db, q.parentId).catch(() => null) : null;
   const children = await db.select({ id: staffQuestion.id, docNo: staffQuestion.docNo, title: staffQuestion.title, status: staffQuestion.status, askerId: staffQuestion.askerId, shared: staffQuestion.shared }).from(staffQuestion).where(eq(staffQuestion.parentId, q.id));
   return { q, askerName: u?.name ?? "-", parent: parent && canSeeQuestion(actor, parent) ? parent : null, children: children.filter((c) => canSeeQuestion(actor, c)) };
@@ -231,11 +248,11 @@ export async function claudeInbox(db: Db, key: QnaKey, now = new Date()) {
   const rows = await db
     .select({ q: staffQuestion, asker: appUser.name })
     .from(staffQuestion)
-    .innerJoin(appUser, eq(appUser.id, staffQuestion.askerId))
+    .leftJoin(appUser, eq(appUser.id, staffQuestion.askerId))
     .where(inArray(staffQuestion.status, ["waiting", "review"]))
     .orderBy(desc(staffQuestion.urgent), staffQuestion.createdAt)
     .limit(50);
-  const askerIds = [...new Set(rows.map((r) => r.q.askerId))];
+  const askerIds = [...new Set(rows.map((r) => r.q.askerId).filter((x): x is string => !!x))];
   const roles = askerIds.length ? await db.select({ u: userRole.userId, r: userRole.role }).from(userRole).where(inArray(userRole.userId, askerIds)) : [];
   const parentIds = rows.map((r) => r.q.parentId).filter(Boolean) as string[];
   const parents = parentIds.length ? await db.select().from(staffQuestion).where(inArray(staffQuestion.id, parentIds)) : [];
@@ -244,7 +261,7 @@ export async function claudeInbox(db: Db, key: QnaKey, now = new Date()) {
     .from(staffQuestion)
     .where(and(eq(staffQuestion.answerBasis, "답하지 않음: 거를 낱말"), gte(staffQuestion.createdAt, new Date(now.getTime() - 7 * 86_400_000))));
   await writeAudit(db, { actorId: null, action: "qna.claude_read", entityType: "staff_question", entityId: null, after: { key: key.label, n: rows.length } });
-  const roleOf = (u: string) => roles.filter((r) => r.u === u).map((r) => r.r as Role);
+  const roleOf = (u: string | null) => roles.filter((r) => r.u === u).map((r) => r.r as Role);
   const one = ({ q, asker }: (typeof rows)[number]) => {
     const p = parents.find((x) => x.id === q.parentId);
     return {
@@ -258,8 +275,10 @@ export async function claudeInbox(db: Db, key: QnaKey, now = new Date()) {
       body: q.body,
       screen: q.screen,
       askedAt: q.createdAt.toISOString(),
+      /** 앱이 스스로 올린 질문(약속 점검 등, 묻는 직원 없음). 직원에게 답하는 질문이 아니라 개발자가 살펴 고칠 일 */
+      auto: !q.askerId,
       asker: {
-        name: asker,
+        name: asker ?? QNA_AUTO_ASKER,
         roles: roleOf(q.askerId).map((r) => ROLE_LABEL[r] ?? r),
         /** 이 직원이 할 수 있는 업무(권한표). 여기 없는 업무는 답하지 않는다 */
         perms: PERM_KEYS.filter((k) => can({ roles: roleOf(q.askerId) }, k)).map((k) => PERMS[k].label),
@@ -312,7 +331,7 @@ export async function claudeAnswer(db: Db, key: QnaKey, id: string, input: { ans
     if (!(why in QNA_DECLINE)) throw new QnaError("decline 은 security·privacy·scope·decision 가운데 하나입니다");
     const cfg = await loadQnaConfig(db);
     await done({ status: "declined", answer: cfg.declineText[why], answerBasis: `답하지 않음: ${QNA_DECLINE[why]}`, answerSource: "declined", answeredAt: now }, "qna.decline", { why, note });
-    await notifyUser(db, q.askerId, `답이 왔습니다(${qnaAnswerNo(q.docNo)}): ${q.title}`, `qna-answer-${q.id}-${now.getTime()}`, `/qna/${q.id}`, { always: true });
+    if (q.askerId) await notifyUser(db, q.askerId, `답이 왔습니다(${qnaAnswerNo(q.docNo)}): ${q.title}`, `qna-answer-${q.id}-${now.getTime()}`, `/qna/${q.id}`, { always: true });
     return { status: "declined" as const, answerNo: qnaAnswerNo(q.docNo) };
   }
   const answer = clean(input.answer, 6000);
@@ -324,6 +343,6 @@ export async function claudeAnswer(db: Db, key: QnaKey, id: string, input: { ans
   }
   await done({ status: "answered", answer, answerBasis: basis, answerSource: "claude", answeredAt: now, shared: !!input.shared }, "qna.claude_answer", { shared: !!input.shared });
   // 묻고 기다리는 사람이 꼭 받아야 하는 알림이라 작업자 알림 거르기를 건너뛴다
-  await notifyUser(db, q.askerId, `답이 왔습니다(${qnaAnswerNo(q.docNo)}): ${q.title}`, `qna-answer-${q.id}-${now.getTime()}`, `/qna/${q.id}`, { always: true });
+  if (q.askerId) await notifyUser(db, q.askerId, `답이 왔습니다(${qnaAnswerNo(q.docNo)}): ${q.title}`, `qna-answer-${q.id}-${now.getTime()}`, `/qna/${q.id}`, { always: true });
   return { status: "answered" as const, answerNo: qnaAnswerNo(q.docNo) };
 }

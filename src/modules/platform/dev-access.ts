@@ -2,6 +2,7 @@
 // 대표가 설정 › 서버에서 개발자 열쇠를 발급·회수한다. 열쇠를 가진 쪽은 /api/dev/query 로 조회(SELECT)만 할 수 있다.
 // 지키는 것: 쓰기 불가(읽기 전용 트랜잭션 + 조회 권한만 가진 DB 역할), 비밀 칸·로그인 표는 못 봄, 문장 하나만,
 // 쓸 때마다 감사 기록, 열쇠마다 하루 첫 사용은 대표 알림, 만료일 지나면 저절로 못 씀.
+// 같은 열쇠로 차 사진 보기(/api/dev/photo, 대표 2026-12-25 "따로 고쳐라")도 한다: 차 사진 폴더의 사진·동영상만, 받을 때마다 감사 기록.
 // 같은 열쇠로 개발자 Q&A 창구(/api/qna/)도 쓴다(대표 2026-12-24 "토큰을 하나로 통합"): 질문 읽기·답 넣기·그 창구 설정만, 다른 자료는 여전히 읽기만.
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
@@ -11,6 +12,7 @@ import type { Role } from "@/modules/auth/roles";
 import { writeAudit } from "./audit";
 import { UserError } from "./errors";
 import { notifyRole } from "./notify";
+import { readStored } from "./storage";
 import { checkPassword } from "./server-vault";
 import { GMAIL, type SmtpLogin, validMailAddr } from "./smtp";
 
@@ -267,6 +269,7 @@ export function resetDevRoleCache() {
   roleAt = 0;
   superUser = null;
   minute.clear();
+  photoMinute.clear();
 }
 
 const rowsOf = (r: unknown): Record<string, unknown>[] => (Array.isArray(r) ? r : ((r as { rows?: Record<string, unknown>[] })?.rows ?? []));
@@ -314,4 +317,58 @@ export async function runDevQuery(db: Db, key: DevKey, raw: string, ip: string |
   await notifyRole(db, "owner", `개발자 창구를 썼습니다(${key.label}). 본인이 발급한 열쇠가 아니면 설정 › 서버 › 개발자 창구에서 회수하세요`, `dev-use:${key.id}:${day}`, "/settings/server#dev").catch(() => {});
   if (error) throw new UserError(`조회 오류: ${error}`);
   return { rows, rowCount: rows.length, truncated, ms };
+}
+
+// ── 차 사진 보기(읽기만, 대표 2026-12-25) ──
+// DB 에는 사진 경로만 있고 파일은 서버 디스크에 있어 조회 창구로는 못 받았다. 차 사진 폴더의 사진·동영상만 열고,
+// 직원 서류·계약서·서명·증빙 등 다른 폴더는 열지 않는다.
+/** 열 수 있는 차 사진 폴더: 수리 건(입고·진단·출고검사), 작업 지시서(작업·테크베이 결과보고서), 작업장 결과보고서, 테크베이 요청 사진 */
+export const DEV_PHOTO_DIRS = ["ro", "wo", "report", "tb-req"] as const;
+const DEV_PHOTO_EXT = /\.(jpg|jpeg|webp|png|mp4)$/;
+/** 열쇠 하나가 1분에 받을 수 있는 사진 수 */
+export const DEV_PHOTO_PER_MIN = 120;
+const photoMinute = new Map<string, { at: number; n: number }>();
+
+/** 차 사진 경로인지. 맞으면 다듬은 경로, 아니면 까닭 */
+export async function checkDevPhoto(db: Db, raw: string): Promise<{ ok: true; rel: string } | { ok: false; why: string }> {
+  const rel = String(raw ?? "").trim().replace(/^\/+/, "").replace(/^api\/files\//, "").toLowerCase();
+  if (!rel || rel.length > 300 || rel.includes("..") || rel.includes("\\") || !/^[a-z0-9][a-z0-9/_.-]*$/.test(rel)) return { ok: false, why: "잘못된 파일 경로입니다" };
+  const top = rel.split("/")[0];
+  if (!(DEV_PHOTO_DIRS as readonly string[]).includes(top)) return { ok: false, why: `차 사진 폴더(${DEV_PHOTO_DIRS.join("·")})의 파일만 받을 수 있습니다` };
+  if (!DEV_PHOTO_EXT.test(rel)) return { ok: false, why: "사진·동영상(jpg·webp·png·mp4)만 받을 수 있습니다" };
+  // 고객 인수·입고 서명 그림은 같은 수리 건 폴더에 있으므로 따로 막는다
+  if (rel.endsWith(".png")) {
+    const sig = rowsOf(
+      await db.execute(sql`SELECT 1 AS x FROM repair_order WHERE signature_path = ${rel} UNION ALL SELECT 1 FROM repair_statement WHERE signature = ${rel} LIMIT 1`),
+    );
+    if (sig.length) return { ok: false, why: "서명 그림은 받을 수 없습니다" };
+  }
+  return { ok: true, rel };
+}
+
+/** 차 사진 하나 받기. 쓸 때마다 감사 기록, 열쇠마다 하루 첫 사용은 대표 알림(조회와 같은 알림 하나) */
+export async function readDevPhoto(db: Db, key: DevKey, raw: string, ip: string | null, now = new Date()) {
+  const t = now.getTime();
+  const m = photoMinute.get(key.id);
+  if (m && t - m.at < 60_000) {
+    if (m.n >= DEV_PHOTO_PER_MIN) throw new UserError(`1분에 ${DEV_PHOTO_PER_MIN}장까지만 받을 수 있습니다`);
+    m.n++;
+  } else photoMinute.set(key.id, { at: t, n: 1 });
+  const c = await checkDevPhoto(db, raw);
+  let bytes: Buffer | null = null;
+  let error: string | null = c.ok ? null : c.why;
+  if (c.ok) {
+    try {
+      bytes = await readStored(c.rel);
+    } catch {
+      error = "없는 파일입니다";
+    }
+  }
+  const d = await load(db);
+  await save(db, { ...d, keys: (d.keys ?? []).map((x) => (x.id === key.id ? { ...x, lastAt: now.toISOString(), lastIp: ip, uses: (x.uses ?? 0) + 1 } : x)) }, null);
+  await writeAudit(db, { actorId: null, action: "server.dev_photo", entityType: "app_config", entityId: KEY, after: { key: key.label, path: String(raw ?? "").slice(0, 300), ...(bytes ? { bytes: bytes.length } : {}), ...(error ? { error } : {}) }, ip });
+  const day = new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+  await notifyRole(db, "owner", `개발자 창구를 썼습니다(${key.label}). 본인이 발급한 열쇠가 아니면 설정 › 서버 › 개발자 창구에서 회수하세요`, `dev-use:${key.id}:${day}`, "/settings/server#dev").catch(() => {});
+  if (!c.ok || !bytes) throw new UserError(error ?? "받지 못했습니다");
+  return { rel: c.rel, bytes };
 }
