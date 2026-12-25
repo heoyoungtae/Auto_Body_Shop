@@ -86,6 +86,8 @@ export const JOBS: Record<string, JobFn> = {
   law_watch: async (db, _today, now) => (await checkLaws(db, now)).message,
   /** 매일 03:00: 새 파일 바이러스 검사, 일요일은 전체 다시 검사(백신이 있는 미니 PC 만) */
   virus_scan: async (db, _today, now) => virusSweep(db, now),
+  /** 매일 05:30: 약속 점검(늘 지켜져야 할 약속에 어긋난 것 모으기, 새로 생기면 개발자 Q&A 로 자동으로 묻기) */
+  promise_check: async (db, _today, now) => (await import("./promise-check")).runPromiseCheck(db, now),
   reminders: async (db, _today, now) => `${await sendReminders(db, now)} · ${await carbookAlertsJob(db, now)} · ${await noticeNotifyJob(db, now)}`,
 };
 

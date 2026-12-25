@@ -244,3 +244,26 @@ export async function submitStandbyTunnelAction(form: FormData) {
   }
   redirect(noticeUrl("/settings/server#standby", "토큰을 넣었습니다. 서버가 1분 안에 가져가 저장하고, 몇 분 안에 대기 서버가 standby 주소에 붙습니다"));
 }
+
+// 약속 점검(대표 2026-12-25): 볼 약속·개발자 Q&A 자동으로 묻기 저장, 지금 점검
+export async function savePromiseAction(form: FormData) {
+  const user = await requireUser(["owner"]);
+  try {
+    const { PROMISES, savePromiseCfg } = await import("@/modules/platform/promise-check");
+    const on = new Set(form.getAll("on").map(String));
+    await savePromiseCfg(await getDb(), user, { off: PROMISES.map((p) => p.key).filter((k) => !on.has(k)), ask: form.get("ask") === "1" });
+  } catch (e) {
+    redirect(errorUrl("/settings/server#promise", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#promise", "약속 점검 설정을 저장했습니다"));
+}
+export async function runPromiseAction() {
+  const user = await requireUser(["owner"]);
+  let msg = "";
+  try {
+    msg = await (await import("@/modules/platform/promise-check")).runPromiseNow(await getDb(), user);
+  } catch (e) {
+    redirect(errorUrl("/settings/server#promise", userMessage(e)));
+  }
+  redirect(noticeUrl("/settings/server#promise", msg));
+}

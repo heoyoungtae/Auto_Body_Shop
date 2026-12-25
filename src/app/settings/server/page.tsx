@@ -5,7 +5,7 @@ import { requireUser } from "../../_lib/session";
 import { CheckGroup, NumberField, PasswordField, RadioRow, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, Notice, PageTitle, Panels, fmtTime } from "../../_ui";
-import { blockIpAction, cancelVaultAction, revokeDevKeyAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, setStandbyDetectAction, setStandbyManagerAction, submitStandbyTunnelAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
+import { blockIpAction, cancelVaultAction, revokeDevKeyAction, runPromiseAction, savePromiseAction, confirmRecoveryAction, requestModeAction, requestRebootAction, requestRollbackAction, requestStandbyAction, setStandbyDetectAction, setStandbyManagerAction, submitStandbyTunnelAction, requestUpdateAction, requestVaultAction, setAutoUpdateAction, setGeoBlockAction, unblockIpAction, allowIpAction, disallowIpAction } from "./actions";
 import { loadPolicy } from "@/modules/platform/policy";
 import { vaultView } from "@/modules/platform/server-vault";
 import { VaultReveal } from "./_vault-reveal";
@@ -26,6 +26,10 @@ import { fmtBps, fmtBytes, fmtValue } from "./_fmt";
 import type { Sample } from "@/modules/platform/server-ops";
 import { errorCountToday } from "@/modules/platform/error-log";
 import { josa } from "@/modules/platform/josa";
+import { promiseView, promiseLabel } from "@/modules/platform/promise-check";
+
+/** 약속 점검 어긋남 처음 보이는 줄 수(남은 줄은 더보기) */
+const PROMISE_FIRST = 8;
 
 const PLACE: Record<string, string> = { home: "대표 자택", shop: "공업사", cloud: "클라우드" };
 /** 업데이트 이력 처음 보이는 줄 수(휴대폰 1열). PC 에서는 옆 패널 바닥까지 늘어난 만큼 더 보인다 */
@@ -84,6 +88,7 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
   const reboot = owner ? await rebootView(db) : null;
   const standby = owner ? await standbyView(db, Date.now()) : null;
   const devKeys = owner ? await devKeysView(db) : null;
+  const promise = owner ? await promiseView(db) : null;
   const sbHost = standbyHost(st?.siteHost ?? "");
   const tr = v.traffic;
   const now = Date.now();
@@ -805,6 +810,48 @@ export default async function ServerSettingsPage({ searchParams }: { searchParam
                     </li>
                   ))}
                 </ul>
+              )}
+            </div>
+          </Card>
+      )}
+      {owner && promise && (
+          <Card id="promise" title="약속 점검" help={{ kind: "panel", id: "server.promise" }}>
+            <div className="space-y-3 text-sm">
+              <p className="text-xs text-[var(--muted)]">
+                매일 새벽 5시 30분에 점검합니다.
+                {promise.last && ` 마지막 ${fmtTime(promise.last.at)}${promise.last.ok === false ? " · 실패" : ""}`}
+                {` · 지금 어긋남 ${promise.open.length}건 · 바로잡혀 닫힌 것 ${promise.closed}건`}
+              </p>
+              <form action={savePromiseAction} className="space-y-2">
+                <CheckGroup
+                  help="server.promiseOn"
+                  name="on"
+                  options={promise.promises.map((p) => ({ value: p.key, label: p.open ? `${p.label} — 지금 ${p.open}건` : p.label }))}
+                  defaultChecked={promise.promises.filter((p) => p.on).map((p) => p.key)}
+                />
+                <CheckGroup help="server.promiseAsk" name="ask" options={[{ value: "1", label: "새로 어긋난 것은 개발자 Q&A 로 자동으로 묻기" }]} defaultChecked={promise.cfg.ask ? ["1"] : []} />
+                <div className="flex flex-wrap gap-2">
+                  <SubmitButton>저장</SubmitButton>
+                </div>
+              </form>
+              <form action={runPromiseAction}>
+                <SubmitButton variant="secondary">지금 점검</SubmitButton>
+              </form>
+              {promise.open.length > 0 && (
+                <>
+                  <ul className="divide-y divide-[var(--line)] rounded-md border border-[var(--line)]">
+                    {promise.open.map((f, i) => (
+                      <li key={f.id} data-more={i >= PROMISE_FIRST ? "" : undefined} hidden={i >= PROMISE_FIRST} className="px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          {f.href ? <Link href={f.href} className="font-semibold underline">{f.label}</Link> : <b>{f.label}</b>}
+                          <span className="text-xs text-[var(--muted)]">{promiseLabel(f.check)} · {fmtTime(f.firstSeen)}부터{f.asked ? " · 개발자에게 물음" : ""}</span>
+                        </div>
+                        <div className="text-xs">{f.detail}</div>
+                      </li>
+                    ))}
+                  </ul>
+                  {promise.open.length > PROMISE_FIRST && <MoreRows hidden={promise.open.length - PROMISE_FIRST} />}
+                </>
               )}
             </div>
           </Card>
