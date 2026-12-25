@@ -205,3 +205,7 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 - 선으로 그리는 차(카니발·엑센트·아반떼)는 SVG 에 `data-fold` 선이 따로 들어가고, 채운 모양 차(그랜저)는 주름선 자리를 가리개(mask)로 가리고 가는 주름선을 옅게 다시 그립니다.
 - 부위 칸·차 모양·유리·램프 자리는 주름선을 나누기 전과 똑같습니다. `rast.cjs` 가 주름선을 예전처럼 경계선과 같은 선으로 찍어 `glass-lamp.py` 가 같은 칸을 셉니다.
 - 그릴·램프 테두리, 문·후드·범퍼 사이 틈은 경계선이므로 `= ` 를 붙이지 않습니다.
+
+## 예전 차형(손으로 짚은 선: 세단·SUV …)
+
+원본 hyundai-elantra-2017.png 를 build.py 가 면마다 자른 그림(sedan-*.png) 위에서 선을 손으로 짚은 자료가 `sedan-lines.txt` 입니다(쓰는 법은 `lines_art.py` 머리, `= ` 주름선). `python3 -I build.py OUT` 뒤에 `python3 -I sedan.py ../../public/car [차형]` 로 선 자료가 있는 차형(sedan-lines.txt·suv-lines.txt …) 그림을 다시 그립니다. 자리·크기(viewBox = 자른 그림 × 3)가 예전과 같아 부위 구역은 그대로이고, 유리 구역 번호·바퀴 자리는 `glass-lamp.json` 에 새 그림 기준으로 적었습니다. 화물은 원본이 작아 ×6(sedan.py SCALE). 쿠페(coupe.py)·픽업 등 따로 만든 차형도 선 자료가 생기면 sedan.py 가 그림(SVG)만 대신 그리고, 부위 구역 TS 는 예전 스크립트 것을 그대로 씁니다 — 예전 스크립트를 다시 돌려 SVG 를 덮어쓰지 마세요.
