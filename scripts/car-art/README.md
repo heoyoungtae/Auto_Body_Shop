@@ -11,6 +11,7 @@
   - 미니밴(카니발): 대표가 올린 기아 카니발 선화 — `minivan.py` 로 따로 만듭니다(아래)
   - 엑센트(해치백·세단): 대표가 올린 현대 엑센트 도면 — `accent.py` 로 따로 만듭니다(아래)
   - 그랜저(GN7·HG): 대표가 올린 현대 그랜저 도면 — `grandeur.py` 로 따로 만듭니다(아래)
+  - 싼타페 CM·TM·MX5, 팰리세이드: 대표가 올린 현대 도면 — `santafe.py` 로 따로 만듭니다(아래)
   - 아반떼(CN7·CN7 부분변경): 대표가 올린 현대 아반떼 도면 — `avante.py` 로 따로 만듭니다(아래). 아반떼 AD 도면은 위 세단(hyundai-elantra-2017)과 같아 따로 만들지 않습니다
 - 원본 그림은 저장소에 넣지 않습니다. 위 이름의 무료 PNG/GIF 를 받아 스크립트와 같은 폴더에 두고 돌립니다.
 
@@ -162,6 +163,19 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 python3 -I grandeur.py gn OUT ../../src/modules/repair/car-art-grandeur.ts
 python3 -I grandeur.py hg OUT ../../src/modules/repair/car-art-grandeur-hg.ts
 cp OUT/grandeur-*.svg ../../public/car/
+```
+
+## 싼타페 세대별·팰리세이드
+
+대표가 올린 도면(2026-12-25)으로 SUV 와 같은 부위의 그림을 세대별로 만듭니다. 원본은 저장소에 넣지 않습니다(프로젝트 파일 santafe-body/).
+`santafe.py` 가 선화·실루엣·부위 구역(`santafe-*-zones.json`, `palisade-zones.json`)과 함께 유리·후미등·바퀴 자리(`OUT/*-glass-lamp.json`)도 만듭니다. 그 항목을 `glass-lamp.json` 에 옮긴 뒤 아래를 차례로 돌립니다.
+
+```
+python3 -I santafe.py cm  OUT ../../src/modules/repair/car-art-santafe-cm.ts    # hyundai-santafe-2006.png
+python3 -I santafe.py tm  OUT ../../src/modules/repair/car-art-santafe-tm.ts    # hyundai-santafe-2021.png
+python3 -I santafe.py mx5 OUT ../../src/modules/repair/car-art-santafe-mx5.ts   # hyundai-santafe-2023.png
+python3 -I santafe.py pal OUT ../../src/modules/repair/car-art-palisade.ts      # hyundai-palisade-2019.png
+cp OUT/santafe-*-*.svg OUT/palisade-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
