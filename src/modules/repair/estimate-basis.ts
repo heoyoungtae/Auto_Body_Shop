@@ -196,6 +196,10 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   if (d && !("casper" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.casper.includes(x));
   // 티볼리 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '티볼리'는 '티볼리에어'로 바꾼다(SUV를 먼저 보므로 그대로 두면 모든 티볼리가 SUV)
   if (d && !("tivoli" in d)) w.suv = w.suv.map((x) => (x === "티볼리" ? "티볼리에어" : x));
+  // 셀토스 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '셀토스'는 셀토스로 옮긴다
+  if (d && !("seltos" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.seltos.includes(x));
+  // 트랙스·트랙스 크로스오버 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '트랙스'는 트랙스·트랙스 크로스오버로 옮긴다(SUV를 먼저 보므로 그대로 두면 모든 트랙스가 SUV)
+  if (d && !("trax" in d)) w.suv = w.suv.filter((x) => x !== "트랙스" && !DEFAULT_BODY_WORDS.trax_crossover.includes(x));
   if (d && !("grandeur_ig" in d)) w.grandeur_hg = w.grandeur_hg.filter((x) => !DEFAULT_BODY_WORDS.grandeur_ig.includes(x));
   return w;
 };

@@ -211,10 +211,10 @@ node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/mo
 
 원본 hyundai-elantra-2017.png 를 build.py 가 면마다 자른 그림(sedan-*.png) 위에서 선을 손으로 짚은 자료가 `sedan-lines.txt` 입니다(쓰는 법은 `lines_art.py` 머리, `= ` 주름선). `python3 -I build.py OUT` 뒤에 `python3 -I sedan.py ../../public/car [차형]` 로 선 자료가 있는 차형(sedan-lines.txt·suv-lines.txt …) 그림을 다시 그립니다. 자리·크기(viewBox = 자른 그림 × 3)가 예전과 같아 부위 구역은 그대로이고, 유리 구역 번호·바퀴 자리는 `glass-lamp.json` 에 새 그림 기준으로 적었습니다. 화물은 원본이 작아 ×6(sedan.py SCALE). 쿠페(coupe.py)·픽업 등 따로 만든 차형도 선 자료가 생기면 sedan.py 가 그림(SVG)만 대신 그리고, 부위 구역 TS 는 예전 스크립트 것을 그대로 씁니다 — 예전 스크립트를 다시 돌려 SVG 를 덮어쓰지 마세요.
 
-## 참고 그림을 보고 새로 그린 차형(traced_car.py: 레이·그랜저 IG·쏘나타 LF·캐스퍼·K7 YG·K7 프리미어·티볼리)
+## 참고 그림을 보고 새로 그린 차형(traced_car.py: 레이·그랜저 IG·쏘나타 LF·캐스퍼·K7 YG·K7 프리미어·티볼리·투싼 NX4·K8·셀토스·트랙스·트랙스 크로스오버)
 
 모드마다 면 그림 `<이름>-side/top/front/rear.png`(저장소에는 넣지 않음)과 손으로 짚은 선 `<이름>-lines.txt`(좌표 = 면 그림 화소), 부위 경계 `<이름>-zones.json`.
-레이(ray, 해치백과 같은 부위), 그랜저 IG(ig → grandeur-ig, 세단과 같은 부위), 쏘나타 LF(lf → sonata-lf, 세단과 같은 부위), 캐스퍼(casper, SUV와 같은 부위), K7 YG(k7 → k7-yg)·K7 프리미어(k7p → k7-premier, 세단과 같은 부위), 티볼리(tivoli, SUV와 같은 부위, 2020 그림을 전 연식에). K7 앞바퀴처럼 바퀴집 틈이 그림 바깥으로 열린 차는 glass-lamp.json 에 "well" 을 둡니다.
+레이(ray, 해치백과 같은 부위), 그랜저 IG(ig → grandeur-ig, 세단과 같은 부위), 쏘나타 LF(lf → sonata-lf, 세단과 같은 부위), 캐스퍼(casper, SUV와 같은 부위), K7 YG(k7 → k7-yg)·K7 프리미어(k7p → k7-premier, 세단과 같은 부위), 티볼리(tivoli, SUV와 같은 부위, 2020 그림을 전 연식에), 투싼 NX4(nx4 → tucson-nx4)·셀토스(seltos, 2023 부분변경 그림을 전 연식에)·트랙스 1세대(trax, 2017 부분변경 그림)·트랙스 크로스오버(trc → trax-crossover, SUV와 같은 부위), K8(k8, 세단과 같은 부위). 옆모습 바퀴집(타이어와 휠 아치 사이)은 glass-lamp.py 가 모든 차형에서 찾아 mask "well"(짙은 회색)로 칠하고, tire-zones.py 가 그 자리를 앞펜더·뒤펜더 부위로 넣습니다. 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩)은 glass-lamp.json 의 "trim"(구역 번호, --label 로 고름)에 적으면 mask "trim"(짙은 회색)으로 칠합니다. 부위는 그대로이고 그림 색만 다릅니다(투싼 NX4·셀토스·트랙스·트랙스 크로스오버, 실제 차 사진 보고 고름).
 
 ```
 python3 -I traced_car.py ray OUT ../../src/modules/repair/car-art-ray.ts && cp OUT/ray-*.svg ../../public/car/
@@ -224,6 +224,22 @@ python3 -I traced_car.py casper OUT ../../src/modules/repair/car-art-casper.ts &
 python3 -I traced_car.py k7 OUT ../../src/modules/repair/car-art-k7-yg.ts && cp OUT/k7-yg-*.svg ../../public/car/
 python3 -I traced_car.py k7p OUT ../../src/modules/repair/car-art-k7-premier.ts && cp OUT/k7-premier-*.svg ../../public/car/
 python3 -I traced_car.py tivoli OUT ../../src/modules/repair/car-art-tivoli.ts && cp OUT/tivoli-*.svg ../../public/car/
+python3 -I traced_car.py nx4 OUT ../../src/modules/repair/car-art-tucson-nx4.ts && cp OUT/tucson-nx4-*.svg ../../public/car/
+python3 -I traced_car.py k8 OUT ../../src/modules/repair/car-art-k8.ts && cp OUT/k8-*.svg ../../public/car/
+python3 -I traced_car.py seltos OUT ../../src/modules/repair/car-art-seltos.ts && cp OUT/seltos-*.svg ../../public/car/
+python3 -I traced_car.py trax OUT ../../src/modules/repair/car-art-trax.ts && cp OUT/trax-*.svg ../../public/car/
+python3 -I traced_car.py trc OUT ../../src/modules/repair/car-art-trax-crossover.ts && cp OUT/trax-crossover-*.svg ../../public/car/
 python3 -I pillars.py ../../src/modules/repair/car-art-pillars.ts
 node rast.cjs /tmp/car-png && python3 -I glass-lamp.py /tmp/car-png ../../src/modules/repair/car-art-mask.ts
 ```
+
+## 타이어·빈틈 정리(tire-zones.py, 2026-12-25)
+차형 TS 를 어느 스크립트로든 다시 만들면 맨 끝에 한 번 돌린다(모든 차형 공통):
+```
+node rast.cjs /tmp/car-png
+cd ../../src/modules/repair
+python3 -I ../../../scripts/car-art/tire-zones.py --png /tmp/car-png $(ls car-art-*.ts | grep -v -e mask -e frame -e pillars -e cut)
+```
+- 앞·뒷모습 타이어(car-art-mask.ts)를 범퍼 칸에서 빼 바퀴 칸으로.
+- 차 모양(sil)을 선화 바깥선까지 넓히고, 앞·뒤·위 모습에서 어느 부위에도 안 든 빈틈을 가장 많이 맞닿은 부위에 붙인다(바퀴는 맨 나중, 앞·뒤는 범퍼 먼저).
+- 예전 차형(세단·해치백·SUV·승합·화물·픽업)은 화면 범퍼가 CUT_ZONES 모양이다: CUT_ZONES 비움 → 위 명령 → `npx tsx scripts/car-art/dump-views.ts > /tmp/views.json` → `python3 -I cut-zones.py /tmp/views.json ../../src/modules/repair/car-art-cut-zones.ts` → car-art-data.ts·car-art-pickup.ts 에 위 명령 한 번 더 → pillars.py.

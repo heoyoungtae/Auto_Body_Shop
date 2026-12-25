@@ -155,6 +155,49 @@ def both(m, c2):
     return m | f
 
 
+def well_of(g, cx, cy, R, lim=1.7):
+    """옆모습 바퀴집(타이어와 휠 아치 사이 틈 = 펜더 안쪽 라이너): 타이어 위쪽 반원을 1도마다 바깥으로 훑어
+    타이어 바깥선 → 틈 → 처음 만나는 선(휠 아치)까지. 짙은 회색으로 따로 칠한다(대표 2026-12-25 '펜더 부위로, 짙은 회색')"""
+    from scipy.ndimage import median_filter, grey_closing
+    H, W = g.shape
+    ink = g < 170
+    angs = np.deg2rad(np.arange(155, 385.5, 1.0))  # 위쪽 반원 + 양옆 25도 아래(아치가 문턱·범퍼 끝까지 내려옴)
+    ds = []
+    for a in angs:
+        dx, dy = np.cos(a), np.sin(a)
+        st, hit, w0, first = 0, 0, 0, 0
+        for rr in np.arange(R - 3, R * lim, 0.5):
+            x, y = int(round(cx + dx * rr)), int(round(cy + dy * rr))
+            if not (0 <= x < W and 0 <= y < H):
+                break
+            k = ink[y, x]
+            if st == 0 and k:
+                st = 1  # 타이어 바깥선
+            elif st == 1 and not k:
+                st, w0 = 2, rr  # 틈 시작
+            elif st == 2 and k:
+                if rr - w0 < R * 0.05:
+                    first = first or rr  # 좁은 틈: 타이어 접지면 줄무늬(지프·픽업)일 수도, 아치가 타이어에 붙은 차(그랜저)일 수도
+                    st = 1
+                    continue
+                hit = rr  # 휠 아치
+                break
+            elif st == 0 and rr > R + 3:
+                st, w0 = 2, R
+        ds.append(hit or first)  # 더 바깥에 아치가 없으면 처음 좁은 틈이 아치
+    ds = median_filter(np.array(ds, float), 7, mode="nearest")
+    nz = ds[ds > R]
+    if len(nz) > 10:
+        med = np.median(nz)
+        ds = np.minimum(ds, med * 1.06)  # 주유구 등 튀어나온 곳
+    ds = grey_closing(ds, size=41, mode="nearest")  # 사이 선(펜더 플레어 줄)에 걸려 빠진 곳
+    m = np.zeros(g.shape, np.uint8)
+    pts = [(cx + np.cos(a) * max(d, R), cy + np.sin(a) * max(d, R)) for a, d in zip(angs, ds)]
+    cv2.fillPoly(m, [np.array(pts + [(cx, cy)], np.int32)], 1)
+    cv2.circle(m, (cx, cy), R, 0, -1)
+    return m
+
+
 def path(m):
     cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     ds = []
@@ -198,35 +241,45 @@ def main():
             # 옆모습 바퀴: 선화의 타이어 원·휠 원에 맞춘 원(부위 구역의 바퀴 원은 대략이라 타이어 밖으로 넘치거나 모자랐다, 대표 2026-12-16)
             cv2.circle(tire, (cx, cy), R, 1, -1)
             cv2.circle(rim, (cx, cy), r, 1, -1)
-            if s.get("well"):
-                # 바퀴집(타이어와 휠아치 사이 틈이 아래로 열려 그림 바깥이 된 곳, K7 앞바퀴): 타이어 둘레를 타이어 색으로 메움(문턱 쪽 틈 포함)
-                w = np.zeros_like(tire)
-                cv2.circle(w, (cx, cy), int(R * s["well"]), 1, -1)
-                # 차체 아래선(바퀴 양옆 문턱·범퍼 아래 끝) 위쪽만: 그 아래는 타이어 원만 남김
-                ys = [np.flatnonzero(body[:, x]).max() for x in (cx - int(R * 1.3), cx + int(R * 1.3)) if 0 <= x < W and body[:, x].any()]
-                w[min(ys) if ys else cy:] = 0
-                tire |= w & (1 - body)
         for sp in s.get("spare", []):
-            # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어, 카니발은 바퀴 안쪽 검은 덮개
+            # 뒷문에 단 스페어 타이어(지프, 2026-12-19): [cx,cy,R,r] 은 뒷모습 원(타이어·휠), 다각형은 옆에서 본 타이어
             if len(sp) == 4 and all(isinstance(x, int) for x in sp):
                 cv2.circle(tire, (sp[0], sp[1]), sp[2], 1, -1)
                 cv2.circle(rim, (sp[0], sp[1]), sp[3], 1, -1)
             else:
                 tire |= from_poly(lab, sp) | cv2.fillPoly(np.zeros_like(tire), [np.array(sp, np.int32)], 1)
-        body = body | tire
+        well = np.zeros_like(tire)
+        if name.endswith("-side"):
+            for cx, cy, R, r in s.get("wheels", []):
+                wi = well_of(g, cx, cy, R)
+                # 아치 아래 양옆(타이어와 범퍼·문턱 끝 사이가 그림 바깥으로 열린 곳): 차체 아래선 위쪽까지 메움
+                yy, xx = np.mgrid[:H, :W]
+                ring = ((xx - cx) ** 2 + (yy - cy) ** 2 <= (R * 1.4) ** 2) & (np.abs(xx - cx) <= R * 1.4)
+                ys = [np.flatnonzero(body[:, x]).max() for x in (cx - int(R * 1.3), cx + int(R * 1.3)) if 0 <= x < W and body[:, x].any()]
+                lo = np.zeros_like(tire)
+                lo[: (min(ys) if ys else cy)] = 1
+                cand = (ring & (body == 0) & (lo > 0)).astype(np.uint8)
+                n, lab2 = cv2.connectedComponents(cand, connectivity=4)
+                near = cv2.dilate(tire, np.ones((7, 7), np.uint8)) > 0
+                for i in set(np.unique(lab2[near & (cand > 0)])) - {0}:
+                    wi[lab2 == i] = 1  # 타이어에 맞닿은 조각만(범퍼 앞 허공은 빼고)
+                well |= wi & lo  # 차체 아래선 아래(땅)는 빼고
+            well &= 1 - tire
+        body = body | tire | well
         if not name.endswith("-side"):
             tire = both((tires(body) & body) | legs(g, body), mirror_c(g)) | tire
             body = body | tire
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail")}}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail", "trim")}}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
             "// 만든 파일: scripts/car-art/glass-lamp.py (glass-lamp.json). 손으로 고치지 말 것.\n"
             "// 차 그림을 차 색으로 칠할 때 유리·전조등·후미등 자리는 차 색을 빼고 원래 옅은 색으로 덮는다(대표 2026-12-16).\n"
             "// body=차 전체 모양(선화 바깥을 뺀 곳). 좌표는 선화 그림(public/car/*.svg) viewBox 기준.\n"
-            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; glass: string; lamp: string; tail: string };\n\n"
+            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; /** 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩) — 짙은 회색 */ trim: string; lamp: string; tail: string };\n\n"
             f"export const ART_MASK: Record<string, ArtMask> = {{\n{body},\n}};\n"
         )
 
 
-main()
+if __name__ == "__main__":
+    main()

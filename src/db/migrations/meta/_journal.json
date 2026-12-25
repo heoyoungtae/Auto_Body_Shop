@@ -1345,6 +1345,13 @@
       "when": 1796915520000,
       "tag": "0191_cladding_to_req6_51ru1411",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1796915580000,
+      "tag": "0192_tucson_k8_seltos_trax_body",
+      "breakpoints": true
     }
   ]
 }

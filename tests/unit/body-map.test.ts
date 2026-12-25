@@ -190,7 +190,7 @@ describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "k8" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -487,5 +487,29 @@ describe("티볼리 차형(대표 2026-12-25)", () => {
     const w = normBodyWords({ suv: ["투싼", "티볼리"] });
     expect(w.suv).toEqual(["투싼", "티볼리에어"]);
     expect(bodyGuess("베리 뉴 티볼리", w)).toBe("tivoli");
+  });
+});
+
+describe("투싼 NX4·K8·셀토스·트랙스·트랙스 크로스오버 차형(대표 2026-12-25)", () => {
+  it("세단·SUV와 같은 부위", () => {
+    for (const [b, base] of [["k8", "sedan"], ["tucson_nx4", "suv"], ["seltos", "suv"], ["trax", "suv"], ["trax_crossover", "suv"]] as [BodyType, BodyType][])
+      expect(partsOf(b).map((p) => p.id).sort(), b).toEqual(partsOf(base).map((p) => p.id).sort());
+  });
+  it("운영 차 이름으로 그림을 고른다", () => {
+    for (const m of ["디 올 뉴 투싼 (NX4)", "디 올 뉴 투싼 하이브리드 (NX4)"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("tucson_nx4");
+    expect(bodyOf({ maker: "현대", model: "투싼" })).toBe("suv");
+    expect(bodyOf({ maker: "기아", model: "K8" })).toBe("k8");
+    expect(bodyOf({ maker: "기아", model: "셀토스" })).toBe("seltos");
+    for (const m of ["트랙스", "더 뉴 트랙스"]) expect(bodyOf({ maker: "쉐보레", model: m }), m).toBe("trax");
+    expect(bodyOf({ maker: "쉐보레", model: "트랙스 크로스오버" })).toBe("trax_crossover");
+    // 차종 표 줄을 따른다
+    expect(bodyOf({ model: "트랙스", modelBody: "trax_crossover" })).toBe("trax_crossover");
+  });
+  it("예전에 저장한 SUV 낱말의 셀토스·트랙스는 새 차형으로", () => {
+    const w = normBodyWords({ suv: ["투싼", "셀토스", "트랙스"] });
+    expect(w.suv).toEqual(["투싼"]);
+    expect(bodyGuess("셀토스", w)).toBe("seltos");
+    expect(bodyGuess("더 뉴 트랙스", w)).toBe("trax");
+    expect(bodyGuess("트랙스 크로스오버", w)).toBe("trax_crossover");
   });
 });
