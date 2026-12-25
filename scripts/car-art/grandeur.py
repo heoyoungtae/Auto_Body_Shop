@@ -17,7 +17,7 @@ import cv2
 from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize, remove_small_objects, remove_small_holes, closing, disk
-from skimage.filters import apply_hysteresis_threshold
+from skimage.filters import apply_hysteresis_threshold, sato
 from skimage.draw import line as draw_line, circle_perimeter
 from scipy.spatial import cKDTree
 from shapely.geometry import Polygon, box as rect, Point
@@ -32,14 +32,14 @@ CFG = {
     # 5세대 HG(수출명 아제라, 2011~2016): 갈색으로 칠한 차에 진한 선. 위 모습은 앞이 오른쪽이라 180° 돌린다(앞 왼쪽·위쪽 조수석)
     'hg': {'src': 'hyundai-azera-2012.png', 'name': 'grandeur-hg', 'const': 'GRANDEUR_HG_ART', 'title': '세단(그랜저 HG)', 'what': '현대 그랜저 HG(아제라 2012)', 'note': '세단(sedan)과 같은 부위 id',
            'spec': {
-               'side': ((38, 30, 1328, 426), [((40, 30, 470, 88), 'white'), ((975, 44, 1000, 62), 'white')], None),
+               'side': ((38, 30, 1328, 432), [((40, 30, 470, 88), 'white'), ((975, 44, 1000, 62), 'white')], None),
                'top': ((38, 1030, 1330, 1600), [], Image.Transpose.ROTATE_180),
-               'front': ((1372, 498, 1945, 879), [((1628, 708, 1690, 744), 'fill')], None),
+               'front': ((1372, 498, 1945, 897), [((1628, 708, 1690, 744), 'fill')], None),
                'rear': ((1372, 1105, 1945, 1503), [((1632, 1218, 1686, 1248), 'fill'), ((1648, 1118, 1668, 1138), 'fill')], None)}},
     # 7세대 GN7(2022~): 흰 차에 회색 선
     'gn': {'src': 'hyundai-grandeur-2023.png', 'name': 'grandeur', 'const': 'GRANDEUR_ART', 'title': '세단(그랜저)', 'what': '현대 그랜저 GN7(2023)', 'note': '세단(sedan)과 같은 부위 id',
            'spec': {
-               'side': ((35, 120, 1330, 500), [((982, 124, 1008, 142), 'white')], None),
+               'side': ((35, 120, 1330, 505), [((982, 124, 1008, 142), 'white')], None),
                'top': ((35, 660, 1338, 1222), [((60, 915, 86, 965), 'fill')], None),
                'front': ((1390, 120, 1955, 505), [((1650, 280, 1696, 304), 'fill')], None),
                'rear': ((1395, 740, 1952, 1124), [((1653, 864, 1699, 892), 'fill'), ((1560, 908, 1790, 932), 'fill'), ((1665, 752, 1687, 772), 'fill')], None)}},
@@ -51,10 +51,14 @@ THR = 200
 U = 2   # 원본을 2배로 키워서 선을 뽑는다(흐린 원본의 가는 선이 끊기지 않게)
 K = 2   # potrace 전에 한 번 더 키우는 배율
 # 가는 선 찾기 문턱(둘레보다 어두운 정도, 낮음·높음): 낮은 문턱 선도 높은 문턱 선에 이어져 있으면 살린다(끊긴 점선이 되지 않게)
-HYST = {'hg': (5, 12), 'gn': (8, 20)}[MODE]
+RIDGE = {'hg': (2.0, 5.0), 'gn': (1.5, 4.0)}[MODE]  # 능선 세기 두 문턱(낮음·높음): 높은 곳에 이어진 낮은 곳까지 살림
 # 옆모습 바퀴(원본 좌표 중심·타이어 반지름·휠 반지름): GN7 휠 무늬는 흐려 뭉개지므로 원으로 새로 그린다
+RIDGE_CLIP = {'hg': 125, 'gn': 200}[MODE]  # 둘레 대비 밝기 아래 끝(이보다 진한 곳은 같은 세기로 봄)
+SPECK = 18        # 이보다 작은 외톨이 덩어리는 잡티(원본 px)
+LINK = 12         # 끊긴 선 끝 잇는 거리(원본 px)
+MIN_PIECE, MIN_SPUR = 12, 3  # 버릴 외톨이 조각·잔가지 길이(원본 px): 짧게 잡아 원본 선을 빼먹지 않게
 SIGMA = 5 * U  # 줄 좌표 고르게 펴는 정도(키운 그림 픽셀)
-WHEELS = {'gn': [(282, 408, 96, 70), (1014, 408, 96, 70)]}.get(MODE, [])
+WHEELS = {'gn': [(282, 408, 93, 68), (1014, 408, 93, 68)]}.get(MODE, [])
 
 
 def link_ends(sk, D=30, ang=40):
@@ -90,14 +94,40 @@ def link_ends(sk, D=30, ang=40):
     return out
 
 
+def ridge_lines(L):
+    """밝기(U배) → 원본에 그려진 가는 선의 가운데 줄(참/거짓). 빠지는 선이 없게(대표 "원본으로 다시 선화하라. 생략된 선이 많네"):
+    1) 밝기 아래 끝을 자름(RIDGE_CLIP) → 타이어·필러 같은 진한 면이 옅은 선을 묻지 않게
+    2) 능선 필터(sato, 어두운 줄) 3) 선 가로 방향으로 양옆보다 센 곳만(가는 비최대 억제) → 나란한 두 줄이 붙어 사다리가 되지 않음
+    4) 두 문턱(높은 곳에 이어진 낮은 곳까지 살림)"""
+    import cv2
+    from skimage.feature import hessian_matrix
+    Ln = np.clip(L, RIDGE_CLIP, 255).astype(np.float32)
+    r = sato(Ln, sigmas=[0.8 * U, 1.2 * U], black_ridges=True).astype(np.float32)
+    Hrr, Hrc, Hcc = hessian_matrix(r, sigma=0.75 * U, order='rc', use_gaussian_derivatives=False)
+    l2 = (Hrr + Hcc - np.sqrt((Hrr - Hcc) ** 2 + 4 * Hrc ** 2)) / 2
+    vy, vx = Hrc, l2 - Hrr
+    n = np.hypot(vy, vx) + 1e-9
+    vy, vx = (vy / n).astype(np.float32), (vx / n).astype(np.float32)
+    H, W = r.shape
+    yy, xx = np.mgrid[:H, :W].astype(np.float32)
+    a1 = cv2.remap(r, xx + vx, yy + vy, cv2.INTER_LINEAR)
+    a2 = cv2.remap(r, xx - vx, yy - vy, cv2.INTER_LINEAR)
+    return apply_hysteresis_threshold(np.where((r >= a1) & (r >= a2), r, 0), *RIDGE)
+
+
 def lines_of(rgb, view):
     """색 그림 → 선(참/거짓). 둘레보다 어두운 가는 선(black-hat, 두 문턱) + 칠한 면(타이어·유리·램프·차체 색)의 경계.
     작은 구멍은 메워 겹선·점선이 한 줄이 되게 하고, 가운데 줄만 남겨 끊긴 끝을 이은 뒤 고른 굵기로 그린다"""
     a = rgb.astype(np.float32)
     L = a @ np.array([0.299, 0.587, 0.114], np.float32)
     sat = a.max(-1) - a.min(-1)
-    Ls = ndi.gaussian_filter(L, 1.0)
-    ridge = apply_hysteresis_threshold(ndi.grey_closing(Ls, size=(15, 15)) - Ls, *HYST)
+    if MODE == 'hg':
+        # HG: 갈색 차에 선이 차체보다 조금만 진하고 잔무늬가 많아 black-hat(둘레보다 어두운 정도) 두 문턱이 더 맞음
+        Ls = ndi.gaussian_filter(L, 1.0)
+        ridge = apply_hysteresis_threshold(ndi.grey_closing(Ls, size=(15, 15)) - Ls, 5, 12)
+        ridge = skeletonize(closing(ridge, disk(2)))
+    else:
+        ridge = ridge_lines(L)
     med = ndi.median_filter(L, 7)
     # 넓게 칠한 회색(타이어·필러·선루프): 테두리만 선으로, 속의 무늬는 버린다
     big = remove_small_objects(ndi.binary_opening((med < 150) & (sat < 25), iterations=4), max_size=400)
@@ -115,36 +145,55 @@ def lines_of(rgb, view):
             d = cls[dy:, dx:] != cls[:cls.shape[0] - dy, :cls.shape[1] - dx]
             edge[dy:, dx:] |= d
     else:
-        edge = big ^ ndi.binary_erosion(big, iterations=2)
-    line = closing(ridge | edge, disk(2))
-    line = remove_small_holes(line, max_size=400)
+        # GN7: 흰 차에 칠한 면(유리 옅은 회색·필러/몰딩/타이어 진한 회색·후미등 빨강)의 경계도 모두 선으로(대표 "원본으로 다시 선화하라. 생략된 선이 많네")
+        R, G = a[..., 0], a[..., 1]
+        Lm = ndi.median_filter(L, 7)
+        cls = np.zeros(L.shape, np.uint8)
+        # 넓은 면만: 유리(옅은 회색, 넓음)·진한 회색(필러·몰딩·타이어)·빨간 후미등. 차체의 옅은 그늘·가는 선은 면으로 치지 않음
+        glass = remove_small_objects(ndi.binary_opening((Lm < 240) & (Lm >= 160), iterations=4), max_size=3000)
+        dark = remove_small_objects(ndi.binary_opening(Lm < 160, iterations=2), max_size=150)
+        red = remove_small_objects((ndi.median_filter(R - G, 5)) > 30, max_size=40)
+        # 무늬 있는 회색 면(그릴 그물·범퍼 아래 검은 부분): 크게 뭉갠 밝기로 면을 잡아 테두리만
+        mesh = remove_small_objects(ndi.binary_opening(ndi.median_filter(L, 15) < 190, iterations=3), max_size=2500)
+        cls[mesh] = 1  # 그릴 그물 같은 회색 면
+        cls[dark] = 2  # 진한 면(필러·몰딩·타이어) 테두리
+        cls[red] = 3   # 빨간 후미등. 유리 테두리는 원본에 그어진 선(능선)으로 이미 잡힘
+        edge = np.zeros(cls.shape, bool)
+        for dy, dx in ((0, 1), (1, 0)):
+            d = cls[dy:, dx:] != cls[:cls.shape[0] - dy, :cls.shape[1] - dx]
+            edge[dy:, dx:] |= d
+    # 가는 선은 이미 가운데 줄(겹선이 붙지 않게 메우지 않음), 칠한 면 경계만 살짝 메움
+    line = ndi.binary_dilation(ridge) | closing(edge, disk(1))
     sk = skeletonize(line)
-    sk = remove_small_objects(sk, max_size=40, connectivity=2)
+    sk = remove_small_objects(sk, max_size=12 * U, connectivity=2)  # 점(잡티)만 버림
     for _ in range(2):
-        sk = link_ends(sk)
-    sk = remove_small_objects(sk, max_size=60, connectivity=2)
+        sk = link_ends(sk, D=LINK * U, ang=35)
+    # 작은 외톨이 덩어리(가로·세로 모두 원본 SPECK px 미만: 유리 반사·잡티 고리) 버림
+    lab, n = ndi.label(sk, structure=np.ones((3, 3)))
+    for i, sl in enumerate(ndi.find_objects(lab)):
+        if max(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) < SPECK * U:
+            sk[sl][lab[sl] == i + 1] = False
     return sk
 
 
 def wheel_art(sk, cx, cy, R, r):
-    """바퀴를 원으로 다시 그림: 타이어 원·휠 원·허브, 5갈래 두 줄 바큇살"""
+    """바퀴를 원본 휠 모양대로 다시 그림(원본이 흐려 선으로 뽑으면 뭉개짐): 타이어 원·휠 테 두 줄·허브 두 원,
+    GN7 원본 휠 = 가는 살 20개(허브에서 테까지)"""
     H, W = sk.shape
     yy, xx = np.ogrid[:H, :W]
     sk[(yy - cy) ** 2 + (xx - cx) ** 2 <= (R - 3) ** 2] = False
     def ring(rad):
         rr, cc = circle_perimeter(int(cy), int(cx), int(rad), shape=sk.shape)
         sk[rr, cc] = True
-    for rad in (R, r, r * 0.9, r * 0.22):
+    for rad in (R, r, r * 0.93, r * 0.26, r * 0.12):
         ring(rad)
-    for k in range(5):
-        t = np.radians(90 + k * 72)
-        for off in (-0.08, 0.08):
-            t0, t1 = t + off * 1.6, t + off * 0.45
-            p0 = (cy - r * 0.24 * np.sin(t0), cx + r * 0.24 * np.cos(t0))
-            p1 = (cy - r * 0.88 * np.sin(t1), cx + r * 0.88 * np.cos(t1))
-            rr, cc = draw_line(int(p0[0]), int(p0[1]), int(p1[0]), int(p1[1]))
-            ok = (rr >= 0) & (rr < H) & (cc >= 0) & (cc < W)
-            sk[rr[ok], cc[ok]] = True
+    for k in range(20):
+        t = np.radians(90 + k * 18)
+        p0 = (cy - r * 0.26 * np.sin(t), cx + r * 0.26 * np.cos(t))
+        p1 = (cy - r * 0.93 * np.sin(t + 0.06), cx + r * 0.93 * np.cos(t + 0.06))
+        rr, cc = draw_line(int(p0[0]), int(p0[1]), int(p1[0]), int(p1[1]))
+        ok = (rr >= 0) & (rr < H) & (cc >= 0) & (cc < W)
+        sk[rr[ok], cc[ok]] = True
     return sk
 
 
@@ -165,7 +214,8 @@ def smooth_draw(sk, sigma=SIGMA, width=2):
             p = g.path_coordinates(i)
             ln = np.hypot(*np.diff(p, axis=0).T).sum()
             ea, eb = nb[p[0][0], p[0][1]] <= 1, nb[p[-1][0], p[-1][1]] <= 1
-            if (ea and eb and ln < 14 * U) or ((ea != eb) and ln < 6 * U):
+            ring = np.hypot(*(p[0] - p[-1])) < 1.5 and len(p) > 2   # 작은 고리(잡티 점)
+            if (ea and eb and ln < MIN_PIECE * U) or ((ea != eb) and ln < MIN_SPUR * U) or (ring and ln < 3 * MIN_PIECE * U):
                 continue
             keep[p[:, 0], p[:, 1]] = True
         sk = skeletonize(keep)
@@ -189,8 +239,53 @@ def smooth_draw(sk, sigma=SIGMA, width=2):
     return out
 
 
+TRACED_WHEELS = {  # 바퀴도 grandeur-lines.txt 에 짚어 넣었으므로 비움(선 파일에 없는 그림만 여기서 원으로 그림)
+    'gn': [],
+    'hg': [],
+}[MODE]
+
+
+def wheel_paths(c, R, r, n, kind):
+    """바퀴: 타이어·휠 테·허브는 정확한 원, 살은 원본 살 수대로(GN7 가는 살 20개, HG 쐐기 살 10개)"""
+    from traced_lines import circle, beziers
+    cx, cy = c
+    out = [circle(cx, cy, z) for z in ((R, r, r * 0.93, r * 0.26, r * 0.12) if kind == 'thin' else (R, r, r * 0.95, r * 0.22, r * 0.1))]
+    for k in range(n):
+        t = np.radians(90 + k * 360 / n)
+        if kind == 'thin':
+            a, b = (cx + r * 0.26 * np.cos(t), cy - r * 0.26 * np.sin(t)), (cx + r * 0.93 * np.cos(t + 0.05), cy - r * 0.93 * np.sin(t + 0.05))
+            out.append(beziers([a, b]))
+        else:
+            for sgn in (-1, 1):
+                t0, t1 = t + sgn * np.radians(7), t + sgn * np.radians(6)
+                a = (cx + r * 0.22 * np.cos(t0), cy - r * 0.22 * np.sin(t0))
+                b = (cx + r * 0.95 * np.cos(t1), cy - r * 0.95 * np.sin(t1))
+                out.append(beziers([a, b]))
+    return out
+
+
+def traced(view, w, h):
+    """손으로 짚은 선(grandeur-lines.txt) → U배 선 그림. 없으면 None(자동으로 뽑음)"""
+    import sys as _s
+    _s.path.insert(0, BP)
+    from traced_lines import read, raster
+    sec = read(os.path.join(BP, 'grandeur-lines.txt')).get(f'{MODE}-{view}')
+    if not sec:
+        return None
+    if view == 'side':
+        for c, R, r, n, kind in TRACED_WHEELS:
+            sec = sec + wheel_paths(c, R, r, n, kind)
+    return Image.fromarray(raster(sec, w, h, U, width=1.0, val=60))
+
+
 def load(view):
     box, erase, op = SPEC[view]
+    tr = traced(view, box[2] - box[0], box[3] - box[1])
+    if tr is not None:
+        # 손으로 짚은 선: 위 모습 HG 는 돌린 원본에서 짚었으므로 다시 돌리지 않는다
+        m = np.array(tr) < THR
+        ys, xs = np.where(m)
+        return tr.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
     full = Image.open(os.path.join(BP, SRC)).convert('RGB')
     d = ImageDraw.Draw(full)
     for e in erase:
@@ -216,7 +311,7 @@ def load(view):
         body = np.isin(lab, [i + 1 for i, v in enumerate(sz) if v > sz.max() * 0.01])
     body = ndi.gaussian_filter(body.astype(np.float32), 3 * U) > 0.5  # 둘레 혹·톱니 없앰
     rim = body & ~ndi.binary_erosion(body)
-    near = ndi.binary_dilation(rim, iterations=11)
+    near = ndi.binary_dilation(rim, iterations=6)
     sk = (sk & ~near & body) | rim
     if view == 'side':
         for cx, cy, R, r in WHEELS:
