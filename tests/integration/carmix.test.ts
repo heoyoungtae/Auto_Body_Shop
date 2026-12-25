@@ -30,13 +30,13 @@ describe("차종·부위 분석", () => {
     expect(k.total).toBe(330_000);
     expect(k.imp).toBe(0);
     const body = r.body.tables.find((t) => t.key === "body")!;
-    expect(body.rows[0].cells.slice(0, 3)).toEqual(["SUV", 1, 100]);
+    expect(body.rows[0].cells.slice(0, 3)).toEqual(["SUV(싼타페 TM 전기형)", 1, 100]);
     const model = r.body.tables.find((t) => t.key === "model")!;
-    expect(model.rows[0].cells.slice(0, 4)).toEqual(["현대", "싼타페", "SUV", "국산"]);
+    expect(model.rows[0].cells.slice(0, 4)).toEqual(["현대", "싼타페", "SUV(싼타페 TM 전기형)", "국산"]);
     const part = r.body.tables.find((t) => t.key === "part")!;
     expect(part.rows.reduce((a, x) => a + (x.cells[1] as number), 0)).toBe(dmg.length);
     const heat = r.body.charts!.find((c) => c.key === "bodyParts")!;
-    expect(heat.cols).toEqual(["SUV"]);
+    expect(heat.cols).toEqual(["SUV(싼타페 TM 전기형)"]);
     expect(heat.grid!.reduce((a, r) => a + r[0], 0)).toBe(dmg.length);
     // 입고 건 기준: 아직 출고 전인 차도 승인 견적 금액으로 센다
     const two = await approvedRepair(db, ids, at("2026-11-12"));
