@@ -20,7 +20,8 @@ from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
 import cv2
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import smooth_lines  # noqa: E402
+import smooth_lines
+import lines_art  # noqa: E402
 from shapely.geometry import Polygon, box as rect, Point
 from shapely.ops import unary_union
 
@@ -174,6 +175,7 @@ def load(view):
     mask = (ndi.binary_dilation(rid) | ed) & near
     sl2 = (slice(bb[1] * K, bb[3] * K), slice(bb[0] * K, bb[2] * K))
     wl = [(cx - bb[0], cy - bb[1], R, r) for cx, cy, R, r in WHEELS[0]] if view == 'side' else []
+    BB[view] = tuple(int(z) for z in bb)
     return Image.fromarray(g).crop(bb), (mask[sl2], wl)
 
 
@@ -250,6 +252,9 @@ FRAME = {'side': (470, 170), 'top': (470, 200), 'front': (200, 170), 'rear': (20
 GROUND = 166
 HI = {}
 ims = {}
+BB = {}
+_LP = os.path.join(BP, f'{NAME}-lines.txt')
+LINES = lines_art.parse(_LP) if os.path.exists(_LP) else {}
 for v in SPEC:
     ims[v], HI[v] = load(v)
 sw, sh = ims['side'].size
@@ -274,10 +279,21 @@ for v, im in ims.items():
     hi = smooth_lines.draw_wheels(smooth_lines.clean(mk, K, width=1.1 * s / sc, **FAITHFUL), wl, K, width=1.1 * s / sc, spokes=WHEELS[1], twin=WHEELS[2])
     if wl:
         print('wheels(glass-lamp.json)', [[round(cx * K), round(cy * K), round(R * K), round(r * K)] for cx, cy, R, r in wl])
-    trace_svg(hi, f'{OUT}/{NAME}-{v}', 128, K)
-    # 실루엣(부위를 자르는 차 테두리)은 새 선 그림으로: 예전 흐린 그림의 타이어는 크고 어긋나 차 색이 타이어 밖으로 삐져나왔다
-    small = Image.fromarray(hi).resize(im.size, Image.BOX)
-    sil = silhouette(small, 235)
+    if os.environ.get('DRAFT'):
+        # 손으로 짚을 선 자료의 밑그림용: 자동으로 뽑은 선 그림과 자른 네모
+        Image.fromarray(hi).save(f"{os.environ['DRAFT']}/{NAME}-{v}.png")
+        json.dump(BB[v], open(f"{os.environ['DRAFT']}/{NAME}-{v}.json", 'w'))
+    if v in LINES:
+        # 손으로 짚은 선 자료(카니발과 같은 방법): 매끈한 곡선 SVG, 실루엣도 이 선으로
+        bb = BB[v]
+        lines_art.svg(LINES[v], bb, K, 1.0 * s / sc, f'{OUT}/{NAME}-{v}.svg')
+        full_ = lines_art.raster(LINES[v], (bb[2] + 4, bb[3] + 4), 1, 1.0)
+        sil_full = silhouette(Image.fromarray(full_), 235)[bb[1]:bb[3], bb[0]:bb[2]]
+    else:
+        trace_svg(hi, f'{OUT}/{NAME}-{v}', 128, K)
+        # 실루엣(부위를 자르는 차 테두리)은 새 선 그림으로: 예전 흐린 그림의 타이어는 크고 어긋나 차 색이 타이어 밖으로 삐져나왔다
+        small = Image.fromarray(hi).resize(im.size, Image.BOX)
+    sil = sil_full if v in LINES else silhouette(small, 235)
     yy, xx = np.mgrid[:im.size[1], :im.size[0]]
     for cx, cy, R, r in wl:
         sil |= (xx - cx) ** 2 + (yy - cy) ** 2 <= (R + 0.5) ** 2
