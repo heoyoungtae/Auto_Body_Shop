@@ -279,14 +279,14 @@ def main():
         if not name.endswith("-side"):
             tire = both((tires(body) & body) | legs(g, body), mirror_c(g)) | tire
             body = body | tire
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail", "trim")}}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail", "trim", "chrome")}}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
             "// 만든 파일: scripts/car-art/glass-lamp.py (glass-lamp.json). 손으로 고치지 말 것.\n"
             "// 차 그림을 차 색으로 칠할 때 유리·전조등·후미등 자리는 차 색을 빼고 원래 옅은 색으로 덮는다(대표 2026-12-16).\n"
             "// body=차 전체 모양(선화 바깥을 뺀 곳). 좌표는 선화 그림(public/car/*.svg) viewBox 기준.\n"
-            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; /** 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩) — 짙은 회색 */ trim: string; lamp: string; tail: string };\n\n"
+            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; /** 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩) — 짙은 회색 */ trim: string; /** 은색·크롬 가니시(운영 사진에서 은색인 곳만, 대표 2026-12-26) — 밝은 은색 */ chrome: string; lamp: string; tail: string };\n\n"
             f"export const ART_MASK: Record<string, ArtMask> = {{\n{body},\n}};\n"
         )
 

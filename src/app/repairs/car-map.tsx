@@ -339,6 +339,7 @@ export function CarMap({
                     {mask.well && <path d={mask.well} fill="var(--car-well)" />}
                     <path d={mask.tire} fill="var(--car-tire)" />
                     <path d={mask.rim} fill="var(--car-rim)" />
+                    {mask.chrome && <path d={mask.chrome} fill="var(--car-chrome)" />}
                     <path d={mask.glass} fill="var(--car-glass)" />
                     <path d={mask.lamp} fill="var(--car-lamp)" />
                     <path d={mask.tail} fill="var(--car-tail)" />

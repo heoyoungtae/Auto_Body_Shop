@@ -158,6 +158,7 @@ export function AccCar({
                 {m.well && <path d={m.well} fill="var(--car-well)" />}
                 <path d={m.tire} fill="var(--car-tire)" />
                 <path d={m.rim} fill="var(--car-rim)" />
+                {m.chrome && <path d={m.chrome} fill="var(--car-chrome)" />}
                 <path d={m.glass} fill="var(--car-glass)" />
                 <path d={m.lamp} fill="var(--car-lamp)" />
                 <path d={m.tail} fill="var(--car-tail)" />
