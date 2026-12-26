@@ -190,7 +190,7 @@ describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "k8" || b === "model3" || b === "sonata_dn8" || b === "g80_dh" || b === "k5_dl3" || b === "k5_jf" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "k8" || b === "model3" || b === "sonata_dn8" || b === "g80_dh" || b === "k5_dl3" || b === "k5_jf" || b === "bmw5_g30" || b === "avante_md" || b === "sm6" || b === "g70" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -533,5 +533,29 @@ describe("쏘렌토 MQ4·모델 3·스포티지 NQ5·쏘나타 DN8·코나 SX2·
     expect(bodyOf({ maker: "현대", model: "코나" })).toBe("suv");
     expect(bodyOf({ maker: "현대", model: "쏘나타" })).toBe("sedan");
     expect(bodyOf({ maker: "제네시스", model: "G80" })).toBe("sedan");
+  });
+});
+
+describe("모닝 JA·스파크 M300·5시리즈 G30·아반떼 MD·SM6·G70·코란도 C300·GV70·베뉴·GV80 차형(대표 2026-12-26)", () => {
+  it("해치백·세단·SUV와 같은 부위", () => {
+    for (const [b, base] of [["morning_ja", "hatch"], ["spark_m300", "hatch"], ["bmw5_g30", "sedan"], ["avante_md", "sedan"], ["sm6", "sedan"], ["g70", "sedan"], ["korando_c300", "suv"], ["gv70", "suv"], ["venue", "suv"], ["gv80", "suv"]] as [BodyType, BodyType][])
+      expect(partsOf(b).map((p) => p.id).sort(), b).toEqual(partsOf(base).map((p) => p.id).sort());
+  });
+  it("운영 차 이름(세대 이름이 있을 때)으로 그림을 고른다", () => {
+    for (const m of ["올 뉴 모닝", "모닝 어반", "모닝(JA)"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("morning_ja");
+    expect(bodyOf({ maker: "쉐보레", model: "스파크(M300)" })).toBe("spark_m300");
+    expect(bodyOf({ maker: "BMW", model: "5시리즈 (G30)" })).toBe("bmw5_g30");
+    expect(bodyOf({ maker: "현대", model: "아반떼 MD" })).toBe("avante_md");
+    expect(bodyOf({ maker: "현대", model: "더 뉴 아반떼 CN7" })).toBe("avante_cn7fl");
+    expect(bodyOf({ maker: "르노코리아", model: "SM6" })).toBe("sm6");
+    expect(bodyOf({ maker: "제네시스", model: "G70" })).toBe("g70");
+    expect(bodyOf({ maker: "KG모빌리티", model: "뷰티풀 코란도" })).toBe("korando_c300");
+    expect(bodyOf({ maker: "제네시스", model: "GV70" })).toBe("gv70");
+    expect(bodyOf({ maker: "제네시스", model: "GV80" })).toBe("gv80");
+    expect(bodyOf({ maker: "현대", model: "베뉴" })).toBe("venue");
+    // 세대 없는 이름은 예전 그대로(차종 표 줄을 따른다)
+    expect(bodyOf({ maker: "기아", model: "모닝" })).toBe("hatch");
+    expect(bodyOf({ maker: "쉐보레", model: "스파크" })).toBe("hatch");
+    expect(bodyOf({ maker: "KG모빌리티", model: "코란도" })).toBe("suv");
   });
 });

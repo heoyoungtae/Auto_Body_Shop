@@ -60,6 +60,9 @@ def main():
                             layers.append(v)
                     elif layers:
                         break
+                # 틈 칸 위에 얹힌 작은 덧조각(GV80 앞바퀴 위 고정 탭, 틈 칸의 15% 미만)은 겹으로 세지 않는다
+                big = max((st[v][4] for v in layers), default=0)
+                layers = [v for v in layers if st[v][4] >= big * 0.15]
                 if len(layers) > 1:
                     print(f"{name}: 바퀴 {cx} 바퀴집 두 겹 {layers} — 아치 테까지 칠함?")
                     bad += layers

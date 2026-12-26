@@ -203,6 +203,8 @@ export const normBodyWords = (raw: unknown): BodyWords => {
   if (d && !("trax" in d)) w.suv = w.suv.filter((x) => x !== "트랙스" && !DEFAULT_BODY_WORDS.trax_crossover.includes(x));
   // 아이오닉 5 차형이 생기기 전(2026-12-25)에 저장한 낱말: SUV 의 '아이오닉5'는 아이오닉 5로 옮긴다
   if (d && !("ioniq5" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.ioniq5.includes(x));
+  // 베뉴·GV70·GV80 차형이 생기기 전(2026-12-26)에 저장한 낱말: SUV 의 그 낱말은 새 차형으로 옮긴다
+  if (d && !("venue" in d)) w.suv = w.suv.filter((x) => !DEFAULT_BODY_WORDS.venue.includes(x) && !DEFAULT_BODY_WORDS.gv70.includes(x) && !DEFAULT_BODY_WORDS.gv80.includes(x));
   if (d && !("grandeur_ig" in d)) w.grandeur_hg = w.grandeur_hg.filter((x) => !DEFAULT_BODY_WORDS.grandeur_ig.includes(x));
   return w;
 };

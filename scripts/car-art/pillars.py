@@ -54,7 +54,8 @@ ART['seltos'] = load_ts('car-art-seltos.ts', 'ArtBody = {')
 ART['k8'] = load_ts('car-art-k8.ts', 'ArtBody = {')
 ART['tucson_nx4'] = load_ts('car-art-tucson-nx4.ts', 'ArtBody = {')
 # 세 번째 묶음(2026-12-25): SUV 는 A·B·C·D, 세단은 A·B·C
-for b in ('sorento_mq4', 'model3', 'sportage_nq5', 'sonata_dn8', 'kona_sx2', 'kona_os', 'g80_dh', 'k5_dl3', 'k5_jf', 'ioniq5'):
+for b in ('sorento_mq4', 'model3', 'sportage_nq5', 'sonata_dn8', 'kona_sx2', 'kona_os', 'g80_dh', 'k5_dl3', 'k5_jf', 'ioniq5',
+          'morning_ja', 'spark_m300', 'bmw5_g30', 'avante_md', 'sm6', 'g70', 'korando_c300', 'gv70', 'venue', 'gv80'):
     ART[b] = load_ts(f"car-art-{b.replace('_', '-')}.ts", 'ArtBody = {')
 # 싼타페 세대별·팰리세이드(2026-12-25): 대표가 올린 도면, SUV 처럼 A·B·C·D
 for b, f in (('santafe_cm', 'santafe-cm'), ('santafe_tm', 'santafe-tm'), ('santafe_mx5', 'santafe-mx5'), ('santafe_dm', 'santafe-dm'), ('palisade', 'palisade')):
@@ -220,8 +221,8 @@ for body, zones in Z.items():
     # 예전 상자는 지붕까지 잡아 '앞 위' 칸이 C필러·뒷유리 옆에 놓였다. 판금 면 위에 3×3 칸이 오게 한다.
     # 세단은 C필러 뒤 벨트 위가 뒷유리라 그 부분을 쿼터 모양에서도 뺀다(해치백·SUV·승합은 뒤측면 유리 둘레라 그대로).
     rear = [Polygon(zones['c']).buffer(0)] if 'c' in zones else []
-    belt = round(max(g.bounds[3] for g in rear), 1) if rear and body in ('sedan', 'hatch', 'suv', 'van', 'coupe', 'hatch3', 'jeep', 'minivan', 'ray', 'casper', 'tivoli', 'tucson_nx4', 'sorento_mq4', 'model3', 'sportage_nq5', 'sonata_dn8', 'kona_sx2', 'kona_os', 'g80_dh', 'k5_dl3', 'k5_jf', 'ioniq5', 'accent', 'accent_sedan', 'grandeur', 'grandeur_hg', 'grandeur_ig', 'sonata_lf', 'k7_yg', 'k7_premier', 'avante_cn7', 'avante_cn7fl', 'santafe_cm', 'santafe_tm', 'santafe_mx5', 'santafe_dm', 'palisade') else None
-    glass = box(Polygon(zones['c']).bounds[0], -10, 480, belt) if belt and body in ('sedan', 'accent_sedan', 'grandeur', 'grandeur_hg', 'grandeur_ig', 'sonata_lf', 'k7_yg', 'k7_premier', 'k8', 'avante_cn7', 'avante_cn7fl', 'model3', 'sonata_dn8', 'g80_dh', 'k5_dl3', 'k5_jf') else None
+    belt = round(max(g.bounds[3] for g in rear), 1) if rear and body in ('sedan', 'hatch', 'suv', 'van', 'coupe', 'hatch3', 'jeep', 'minivan', 'ray', 'casper', 'tivoli', 'tucson_nx4', 'sorento_mq4', 'model3', 'sportage_nq5', 'sonata_dn8', 'kona_sx2', 'kona_os', 'g80_dh', 'k5_dl3', 'k5_jf', 'ioniq5', 'morning_ja', 'spark_m300', 'bmw5_g30', 'avante_md', 'sm6', 'g70', 'korando_c300', 'gv70', 'venue', 'gv80', 'accent', 'accent_sedan', 'grandeur', 'grandeur_hg', 'grandeur_ig', 'sonata_lf', 'k7_yg', 'k7_premier', 'avante_cn7', 'avante_cn7fl', 'santafe_cm', 'santafe_tm', 'santafe_mx5', 'santafe_dm', 'palisade') else None
+    glass = box(Polygon(zones['c']).bounds[0], -10, 480, belt) if belt and body in ('sedan', 'accent_sedan', 'grandeur', 'grandeur_hg', 'grandeur_ig', 'sonata_lf', 'k7_yg', 'k7_premier', 'k8', 'avante_cn7', 'avante_cn7fl', 'model3', 'sonata_dn8', 'g80_dh', 'k5_dl3', 'k5_jf', 'bmw5_g30', 'avante_md', 'sm6', 'g70') else None
     door_belt = round(Polygon(zones['a' if body == 'truck' else 'b']).bounds[3], 1)
     W = wheels_of(side)
     cut, boxes = {}, {}
@@ -267,5 +268,5 @@ import type { Shape } from "./body-map";
 export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]>; /** 번호 자리를 옮긴 칸(면 → 부위 → 칸 번호 → [x,y]) */ anchor: Record<"side" | "front" | "top" | "rear", Record<string, Record<string, [number, number]>>> };
 
 '''
-open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup" | "coupe" | "hatch3" | "jeep" | "minivan" | "ray" | "accent" | "accent_sedan" | "grandeur" | "grandeur_hg" | "grandeur_ig" | "sonata_lf" | "k7_yg" | "k7_premier" | "casper" | "tivoli" | "trax_crossover" | "trax" | "seltos" | "k8" | "tucson_nx4" | "avante_cn7" | "avante_cn7fl" | "santafe_cm" | "santafe_tm" | "santafe_mx5" | "santafe_dm" | "palisade" | "sorento_mq4" | "model3" | "sportage_nq5" | "sonata_dn8" | "kona_sx2" | "kona_os" | "g80_dh" | "k5_dl3" | "k5_jf" | "ioniq5", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')
+open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup" | "coupe" | "hatch3" | "jeep" | "minivan" | "ray" | "accent" | "accent_sedan" | "grandeur" | "grandeur_hg" | "grandeur_ig" | "sonata_lf" | "k7_yg" | "k7_premier" | "casper" | "tivoli" | "trax_crossover" | "trax" | "seltos" | "k8" | "tucson_nx4" | "avante_cn7" | "avante_cn7fl" | "santafe_cm" | "santafe_tm" | "santafe_mx5" | "santafe_dm" | "palisade" | "sorento_mq4" | "model3" | "sportage_nq5" | "sonata_dn8" | "kona_sx2" | "kona_os" | "g80_dh" | "k5_dl3" | "k5_jf" | "ioniq5" | "morning_ja" | "spark_m300" | "bmw5_g30" | "avante_md" | "sm6" | "g70" | "korando_c300" | "gv70" | "venue" | "gv80", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')
 print('ok', TS, {b: (len(v['shapes']), sorted(v['cut'])) for b, v in res.items()})
