@@ -198,13 +198,29 @@ def well_of(g, cx, cy, R, lim=1.7):
     return m
 
 
-def path(m):
-    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+def glass_path(lab, s, c2):
+    """유리 안에 든 은색 칸(뒷유리 엠블럼)은 유리에서 뚫어 은색이 보이게(대표 2026-12-26 투싼 뒷유리)"""
+    g = mask(lab, s.get("glass", []), c2)
+    ch = [x for x in s.get("chrome", []) if isinstance(x, int)]
+    if not ch:
+        return path(g)
+    hole = cv2.dilate(np.isin(lab, ch).astype(np.uint8), np.ones((3, 3), np.uint8))
+    return path(g & (1 - hole), holes=True)
+
+
+def path(m, holes=False):
+    # holes=True: 안쪽 구멍도 그림(유리 안 은색 엠블럼 등, 2026-12-26) — 구멍은 바깥선과 반대 방향이라 기본 채우기 규칙(nonzero)으로 비어 보인다
+    cs, hier = cv2.findContours(m, cv2.RETR_CCOMP if holes else cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     ds = []
-    for c in cs:
+    for k, c in enumerate(cs):
         if cv2.contourArea(c) < 30:
             continue
         c = cv2.approxPolyDP(c, 0.8, True).reshape(-1, 2)
+        if holes:
+            inner = hier[0][k][3] >= 0
+            area2 = float(np.sum(c[:, 0] * np.roll(c[:, 1], -1) - np.roll(c[:, 0], -1) * c[:, 1]))
+            if (area2 > 0) == inner:
+                c = c[::-1]
         ds.append("M" + "L".join(f"{x} {y}" for x, y in c) + "Z")
     return "".join(ds)
 
@@ -282,7 +298,7 @@ def main():
             if "well" in s:
                 # 앞·뒷모습 타이어 위 칸(바퀴집·검은 아치 플레어, 운영 사진 대표 2026-12-26): 짙은 회색, 타이어는 그 위에
                 well = (cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body) & (1 - tire)
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail", "trim", "chrome")}}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("lamp", "tail", "trim", "chrome")}, "glass": glass_path(lab, s, c2)}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
