@@ -40,9 +40,16 @@ def fill(m):
     return out
 
 
-def from_ids(lab, ids):
+def from_ids(lab, ids, holes=False):
     m = np.isin(lab, ids).astype(np.uint8)
-    return fill(m)
+    out = fill(m)
+    if holes:
+        # 고리 모양 칸(은색 테·검은 판) 안의 다른 칸은 비워 둔다 — 다 채우면 안쪽 그릴 살·검은 구멍이 덮인다(쏘나타 LF 그릴·캐스퍼 앞판, 2026-12-26). 선 틈 같은 작은 조각만 채움
+        n, cl, st, _ = cv2.connectedComponentsWithStats(((out > 0) & (m == 0) & (lab > 1)).astype(np.uint8), 4)
+        for i in range(1, n):
+            if st[i][4] >= 150:
+                out[cl == i] = 0
+    return out
 
 
 def from_poly(lab, poly):
@@ -59,13 +66,13 @@ def from_poly(lab, poly):
     return fill(m) & cv2.dilate(pm, K)
 
 
-def mask(lab, spec, c2):
+def mask(lab, spec, c2, holes=False):
     m = np.zeros(lab.shape, np.uint8)
     ids = [x for x in spec if isinstance(x, int)]
     raws = [x["raw"] for x in spec if isinstance(x, dict)]
     polys = [x for x in spec if isinstance(x, list)]
     if ids:
-        m |= from_ids(lab, ids)
+        m |= from_ids(lab, ids, holes)
     for p in raws:
         # {"raw": 다각형}: 선이 끊겨 유리가 도어와 한 구역으로 이어진 그림(엑센트 해치백 뒷도어 유리) — 다각형 그대로 칠한다
         cv2.fillPoly(m, [np.array(p, np.int32)], 1)
@@ -209,7 +216,7 @@ def glass_path(lab, s, c2):
 
 
 def path(m, holes=False):
-    # holes=True: 안쪽 구멍도 그림(유리 안 은색 엠블럼 등, 2026-12-26) — 구멍은 바깥선과 반대 방향이라 기본 채우기 규칙(nonzero)으로 비어 보인다
+    # holes=True: 안쪽 구멍도 그림(유리 안 은색 엠블럼, 고리 모양 은색 테·검은 판 안쪽 등, 2026-12-26) — 구멍은 바깥선과 반대 방향이라 기본 채우기 규칙(nonzero)으로 비어 보인다
     cs, hier = cv2.findContours(m, cv2.RETR_CCOMP if holes else cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     ds = []
     for k, c in enumerate(cs):
@@ -298,7 +305,7 @@ def main():
             if "well" in s:
                 # 앞·뒷모습 타이어 위 칸(바퀴집·검은 아치 플레어, 운영 사진 대표 2026-12-26): 짙은 회색, 타이어는 그 위에
                 well = (cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body) & (1 - tire)
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("lamp", "tail", "trim", "chrome")}, "glass": glass_path(lab, s, c2)}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("lamp", "tail")}, **{k: path(mask(lab, s.get(k, []), c2, True), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2)}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
