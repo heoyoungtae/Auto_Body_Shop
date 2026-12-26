@@ -87,6 +87,9 @@ describe("차형", () => {
     expect(bodyOf({ model: "아반떼" })).toBe("sedan");
     expect(bodyOf({ model: "싼타페", bodyType: "van" })).toBe("van");
     expect(bodyOf({ model: "싼타페", bodyType: "zzz" })).toBe("suv");
+    // G70 슈팅브레이크: 차종 표 G70 줄에 이은 차도 이름에 '슈팅브레이크'가 있으면 슈팅브레이크 그림
+    expect(bodyOf({ maker: "제네시스", model: "더 뉴 G70 슈팅브레이크", modelBody: "g70" })).toBe("g70_sb");
+    expect(bodyOf({ maker: "제네시스", model: "G70", modelBody: "g70" })).toBe("g70");
     expect(carOf({ model: "투싼", options: ["bsd", "roof_rack", "sunroof"] })).toEqual({ body: "suv", attach: ["roof_rack", "sunroof"] });
   });
 

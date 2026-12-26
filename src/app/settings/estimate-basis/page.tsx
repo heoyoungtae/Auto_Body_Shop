@@ -62,6 +62,7 @@ const SHORT: Record<BodyType, string> = {
   avante_md: "아반떼 MD",
   sm6: "SM6",
   g70: "G70",
+  g70_sb: "G70 슈팅브레이크",
   korando_c300: "코란도 C300",
   gv70: "GV70",
   venue: "베뉴",
