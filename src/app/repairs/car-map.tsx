@@ -339,12 +339,12 @@ export function CarMap({
                     {mask.well && <path d={mask.well} fill="var(--car-well)" />}
                     <path d={mask.tire} fill="var(--car-tire)" />
                     <path d={mask.rim} fill="var(--car-rim)" />
+                    {/* 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩, 대표 2026-12-25 실제 차 사진) */}
+                    {mask.trim && <path d={mask.trim} fill="var(--car-trim)" />}
                     {mask.chrome && <path d={mask.chrome} fill="var(--car-chrome)" />}
                     <path d={mask.glass} fill="var(--car-glass)" />
                     <path d={mask.lamp} fill="var(--car-lamp)" />
                     <path d={mask.tail} fill="var(--car-tail)" />
-                    {/* 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩, 대표 2026-12-25 실제 차 사진) */}
-                    {mask.trim && <path d={mask.trim} fill="var(--car-trim)" />}
                   </svg>
                 )}
                 {/* 칠: 칸을 둥글게, 정도가 셀수록 진하게 */}
