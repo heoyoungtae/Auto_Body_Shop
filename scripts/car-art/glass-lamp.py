@@ -205,9 +205,9 @@ def well_of(g, cx, cy, R, lim=1.7):
     return m
 
 
-def glass_path(lab, s, c2):
+def glass_path(lab, s, c2, grow=lambda m: m):
     """유리 안에 든 은색 칸(뒷유리 엠블럼)은 유리에서 뚫어 은색이 보이게(대표 2026-12-26 투싼 뒷유리)"""
-    g = mask(lab, s.get("glass", []), c2)
+    g = grow(mask(lab, s.get("glass", []), c2))
     ch = [x for x in s.get("chrome", []) if isinstance(x, int)]
     if not ch:
         return path(g)
@@ -305,7 +305,10 @@ def main():
             if "well" in s:
                 # 앞·뒷모습 타이어 위 칸(바퀴집·검은 아치 플레어, 운영 사진 대표 2026-12-26): 짙은 회색, 타이어는 그 위에
                 well = (cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body) & (1 - tire)
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("lamp", "tail")}, **{k: path(mask(lab, s.get(k, []), c2, True), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2)}
+        # 칠은 선 굵기 반만큼 넓혀 차 모양 안으로 자른다(대표 2026-12-26 "경계 벗어나 번짐"): 칸은 선 안쪽에서 끝나
+        # 차 바깥 테두리·선 가장자리에 차 색이 가는 줄로 비쳐 보였다. 넓힌 만큼은 선 밑이라 옆 칸을 덮지 않는다
+        G = lambda m: cv2.dilate(m, np.ones((5, 5), np.uint8)) & body
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path(G(mask(lab, s.get(k, []), c2, True)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G)}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
