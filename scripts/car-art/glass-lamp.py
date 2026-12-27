@@ -40,9 +40,16 @@ def fill(m):
     return out
 
 
-def from_ids(lab, ids):
+def from_ids(lab, ids, holes=False):
     m = np.isin(lab, ids).astype(np.uint8)
-    return fill(m)
+    out = fill(m)
+    if holes:
+        # 고리 모양 칸(은색 테·검은 판) 안의 다른 칸은 비워 둔다 — 다 채우면 안쪽 그릴 살·검은 구멍이 덮인다(쏘나타 LF 그릴·캐스퍼 앞판, 2026-12-26). 선 틈 같은 작은 조각만 채움
+        n, cl, st, _ = cv2.connectedComponentsWithStats(((out > 0) & (m == 0) & (lab > 1)).astype(np.uint8), 4)
+        for i in range(1, n):
+            if st[i][4] >= 150:
+                out[cl == i] = 0
+    return out
 
 
 def from_poly(lab, poly):
@@ -59,13 +66,13 @@ def from_poly(lab, poly):
     return fill(m) & cv2.dilate(pm, K)
 
 
-def mask(lab, spec, c2):
+def mask(lab, spec, c2, holes=False):
     m = np.zeros(lab.shape, np.uint8)
     ids = [x for x in spec if isinstance(x, int)]
     raws = [x["raw"] for x in spec if isinstance(x, dict)]
     polys = [x for x in spec if isinstance(x, list)]
     if ids:
-        m |= from_ids(lab, ids)
+        m |= from_ids(lab, ids, holes)
     for p in raws:
         # {"raw": 다각형}: 선이 끊겨 유리가 도어와 한 구역으로 이어진 그림(엑센트 해치백 뒷도어 유리) — 다각형 그대로 칠한다
         cv2.fillPoly(m, [np.array(p, np.int32)], 1)
@@ -198,13 +205,29 @@ def well_of(g, cx, cy, R, lim=1.7):
     return m
 
 
-def path(m):
-    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+def glass_path(lab, s, c2, grow=lambda m: m):
+    """유리 안에 든 은색 칸(뒷유리 엠블럼)은 유리에서 뚫어 은색이 보이게(대표 2026-12-26 투싼 뒷유리)"""
+    g = grow(mask(lab, s.get("glass", []), c2))
+    ch = [x for x in s.get("chrome", []) if isinstance(x, int)]
+    if not ch:
+        return path(g)
+    hole = cv2.dilate(np.isin(lab, ch).astype(np.uint8), np.ones((3, 3), np.uint8))
+    return path(g & (1 - hole), holes=True)
+
+
+def path(m, holes=False):
+    # holes=True: 안쪽 구멍도 그림(유리 안 은색 엠블럼, 고리 모양 은색 테·검은 판 안쪽 등, 2026-12-26) — 구멍은 바깥선과 반대 방향이라 기본 채우기 규칙(nonzero)으로 비어 보인다
+    cs, hier = cv2.findContours(m, cv2.RETR_CCOMP if holes else cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     ds = []
-    for c in cs:
+    for k, c in enumerate(cs):
         if cv2.contourArea(c) < 30:
             continue
         c = cv2.approxPolyDP(c, 0.8, True).reshape(-1, 2)
+        if holes:
+            inner = hier[0][k][3] >= 0
+            area2 = float(np.sum(c[:, 0] * np.roll(c[:, 1], -1) - np.roll(c[:, 0], -1) * c[:, 1]))
+            if (area2 > 0) == inner:
+                c = c[::-1]
         ds.append("M" + "L".join(f"{x} {y}" for x, y in c) + "Z")
     return "".join(ds)
 
@@ -279,14 +302,20 @@ def main():
         if not name.endswith("-side"):
             tire = both((tires(body) & body) | legs(g, body), mirror_c(g)) | tire
             body = body | tire
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(well), **{k: path(mask(lab, s.get(k, []), c2)) for k in ("glass", "lamp", "tail", "trim")}}
+            if "well" in s:
+                # 앞·뒷모습 타이어 위 칸(바퀴집·검은 아치 플레어, 운영 사진 대표 2026-12-26): 짙은 회색, 타이어는 그 위에
+                well = (cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body) & (1 - tire)
+        # 칠은 선 굵기 반만큼 넓혀 차 모양 안으로 자른다(대표 2026-12-26 "경계 벗어나 번짐"): 칸은 선 안쪽에서 끝나
+        # 차 바깥 테두리·선 가장자리에 차 색이 가는 줄로 비쳐 보였다. 넓힌 만큼은 선 밑이라 옆 칸을 덮지 않는다
+        G = lambda m: (cv2.dilate(m, np.ones((5, 5), np.uint8)) & body) | m
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path(G(mask(lab, s.get(k, []), c2, True)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G)}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
             "// 만든 파일: scripts/car-art/glass-lamp.py (glass-lamp.json). 손으로 고치지 말 것.\n"
             "// 차 그림을 차 색으로 칠할 때 유리·전조등·후미등 자리는 차 색을 빼고 원래 옅은 색으로 덮는다(대표 2026-12-16).\n"
             "// body=차 전체 모양(선화 바깥을 뺀 곳). 좌표는 선화 그림(public/car/*.svg) viewBox 기준.\n"
-            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; /** 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩) — 짙은 회색 */ trim: string; lamp: string; tail: string };\n\n"
+            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; /** 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩) — 짙은 회색 */ trim: string; /** 은색·크롬 가니시(운영 사진에서 은색인 곳만, 대표 2026-12-26) — 밝은 은색 */ chrome: string; lamp: string; tail: string };\n\n"
             f"export const ART_MASK: Record<string, ArtMask> = {{\n{body},\n}};\n"
         )
 

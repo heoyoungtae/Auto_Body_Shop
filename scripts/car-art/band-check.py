@@ -74,8 +74,8 @@ def main():
                     print(f"{name}: 바퀴 {cx} 바퀴집 두께 {(cy - ys.min()) / R:.2f}R — 틈 선 없이 아치 테까지 칠함?")
                     bad.append(-1)
         # 가니시 띠 안에 남은 차 색 조각(문턱·범퍼 아래·띠 끝): 둘레의 80% 넘게 가니시·바퀴집인 작은 칸
-        dark = trim | well
-        other = set(x for k in ("glass", "lamp", "tail") for x in s.get(k, []) if isinstance(x, int))
+        dark = trim | well | set(s.get("chrome", []))  # 은색 가니시도 가니시(대표 2026-12-26)
+        other = set(x for k in ("glass", "lamp", "tail", "chrome") for x in s.get(k, []) if isinstance(x, int))
         inwheel = np.zeros((H, W), bool)
         for cx, cy, R, _r in s["wheels"]:
             inwheel |= np.hypot(xx - cx, yy - cy) < R * 1.02
@@ -114,7 +114,7 @@ def main():
                 if sc > best[0]:
                     best = (sc, c2)
         c2 = best[1]
-        for k in ("lamp", "tail", "trim", "glass"):
+        for k in ("lamp", "tail", "trim", "glass", "chrome"):
             ids = [i for i in s.get(k, []) if isinstance(i, int) and i < n]
             miss = []
             for i in ids:
