@@ -299,7 +299,7 @@ def main():
                     well |= cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body  # 정한 칸은 아래 끝까지 통째로
             well &= 1 - tire
         body = body | tire | well
-        if not name.endswith("-side"):
+        if not name.endswith(("-side", "-top")):  # 위에서 본 모습은 타이어 없음(유리만, 대표 2026-12-27 "위에서 본 모습의 유리가 안 맞네")
             tire = both((tires(body) & body) | legs(g, body), mirror_c(g)) | tire
             body = body | tire
             if "well" in s:

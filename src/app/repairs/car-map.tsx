@@ -278,8 +278,9 @@ export function CarMap({
           const side = v.view === "left" || v.view === "right";
           const end = v.view === "front" || v.view === "rear";
           const tf = `translate(${v.x},${v.y})${v.flip ? ` translate(${v.w},0) scale(-1,1)` : ""}`;
-          // 차 색 칠할 때 앞·옆·뒷모습은 거친 네모 구역(라이트·그릴·유리 look) 대신 정확한 덮개(ART_MASK)를 쓴다 → 구역은 차체 색(검은 차에 흰 네모가 떴다)
-          const painted = !!car?.color && v.view !== "frame" && !!ART_MASK[v.art.img];
+          // 덮개(ART_MASK)가 있는 면은 거친 네모 구역(라이트·그릴·유리 look) 대신 정확한 덮개를 쓴다 → 구역은 차체 색(검은 차에 흰 네모가 떴다).
+          // 차 색이 없을 때도 같다: 덮개는 늘 위에 그려지는데 네모 유리가 그 밖으로 비쳤다(위에서 본 모습, 대표 2026-12-27 "위에서 본 모습의 유리가 안 맞네")
+          const painted = v.view !== "frame" && !!ART_MASK[v.art.img];
           const shapeEl = (s: Shape) => {
             const isSel = selected?.part === s.part && (!selected.view || selected.view === v.view);
             const isHi = highlight.includes(s.part);
