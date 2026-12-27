@@ -9,7 +9,8 @@
   모드 tivoli — 쌍용 티볼리(2020 참고 그림, 판 모양이 같아 전 연식), SUV와 같은 부위
   모드 nx4 — 현대 투싼 NX4(2020 참고 그림), SUV와 같은 부위
   모드 k8 — 기아 K8(2022 참고 그림), 세단과 같은 부위
-  모드 seltos — 기아 셀토스(2023 부분변경 참고 그림, 전 연식), SUV와 같은 부위
+  모드 seltos — 기아 셀토스(2019~2023 부분변경 전: 참고 그림에 운영 차 사진대로 앞·뒤 다시 그림), SUV와 같은 부위
+  모드 self — 기아 더 뉴 셀토스(2023 부분변경 참고 그림), SUV와 같은 부위
   모드 trax — 쉐보레 트랙스 1세대(2017 부분변경 참고 그림), SUV와 같은 부위
   모드 trc — 쉐보레 트랙스 크로스오버(2023 RS 참고 그림), SUV와 같은 부위
   모드 mq4·nq5·sx2·kos — 기아 쏘렌토 MQ4·스포티지 NQ5·현대 코나 SX2·코나 OS, SUV와 같은 부위
@@ -54,8 +55,10 @@ CFG = {
             'wheels': [(160.5, 227, 63, 48.5), (634.5, 227, 63, 48.5)]},
     'k8': {'name': 'k8', 'const': 'K8_ART', 'title': '세단(K8)', 'what': '기아 K8(2022)', 'note': '세단(sedan)과 같은 부위 id',
            'wheels': [(164, 194, 57, 43.5), (641, 194, 57, 43.5)]},
-    'seltos': {'name': 'seltos', 'const': 'SELTOS_ART', 'title': 'SUV(셀토스)', 'what': '기아 셀토스(2023)', 'note': 'SUV(suv)와 같은 부위 id',
+    'seltos': {'name': 'seltos', 'const': 'SELTOS_ART', 'title': 'SUV(셀토스)', 'what': '기아 셀토스(2019~2023 부분변경 전, 운영 차 사진으로 뒤·앞 다시 그림)', 'note': 'SUV(suv)와 같은 부위 id',
                'wheels': [(154, 235, 57.7, 43), (605.7, 235, 57.7, 43)]},
+    'self': {'name': 'seltos-fl', 'const': 'SELTOS_FL_ART', 'title': 'SUV(더 뉴 셀토스)', 'what': '기아 더 뉴 셀토스(2023 부분변경)', 'note': 'SUV(suv)와 같은 부위 id',
+             'wheels': [(154, 235, 57.7, 43), (605.7, 235, 57.7, 43)]},
     'trax': {'name': 'trax', 'const': 'TRAX_ART', 'title': 'SUV(트랙스)', 'what': '쉐보레 트랙스 1세대(2017 부분변경)', 'note': 'SUV(suv)와 같은 부위 id',
              'wheels': [(173, 246.3, 60, 45.7), (609.5, 246.3, 60, 45.7)]},
     'trc': {'name': 'trax-crossover', 'const': 'TRAX_CROSSOVER_ART', 'title': 'SUV(트랙스 크로스오버)', 'what': '쉐보레 트랙스 크로스오버(2023 RS)', 'note': 'SUV(suv)와 같은 부위 id',

@@ -46,6 +46,7 @@ const SHORT: Record<BodyType, string> = {
   trax_crossover: "트랙스 크로스오버",
   trax: "트랙스",
   seltos: "셀토스",
+  seltos_fl: "더 뉴 셀토스",
   k8: "K8",
   tucson_nx4: "투싼 NX4",
   sorento_mq4: "쏘렌토 MQ4",
