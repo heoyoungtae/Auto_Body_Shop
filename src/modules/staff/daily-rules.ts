@@ -290,3 +290,9 @@ export function dailyMusts(
   }
   return out;
 }
+
+/** 회사 몫 고용보험(실업급여 + 고용안정·직업능력개발)·산재보험: 임금 × 설정 요율(10원 아래 버림) */
+export function employerIns(gross: number, pol: { "ins.employment_employer_rate": number; "ins.accident_rate": number }) {
+  const f = (r: number) => Math.floor((gross * r) / 100_000 / 10) * 10;
+  return f(pol["ins.employment_employer_rate"]) + f(pol["ins.accident_rate"]);
+}

@@ -20,6 +20,7 @@ import { cardDueOn, noVatCredit, payableHref, payableWhat, splitByShare } from "
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
 import { itemExpCategory, VAT } from "@/modules/purchase/rules";
+import { dailyPaidGroups } from "@/modules/staff/daily";
 import { employerTotalOfRun } from "@/modules/staff/payroll";
 import { type CfKind, debitNormal, expAccount, FUND_KINDS, isFundKind, STOCK_ACCOUNT } from "./accounts";
 
@@ -35,6 +36,7 @@ export const SRC = {
   expense: "지출 결의",
   expensePay: "지출 지급",
   payroll: "급여",
+  daily: "일용직 임금",
   dep: "감가상각",
   stock: "재고",
   fund: "자금 전표",
@@ -164,6 +166,20 @@ export async function buildJournal(db: Db, to: string, now = new Date()): Promis
   for (const r of runs) {
     const emp = await employerTotalOfRun(db, r.id);
     push({ on: r.payDate, src: "payroll", no: r.docNo, memo: `${r.ym} 급여 ${r.headcount}명`, href: `/payroll/${r.ym}`, lines: [dr("801", r.totalGross), dr("811", emp), cr("254", r.totalDeduct + emp), cr("103", r.totalNet)] });
+  }
+
+  // 일용직 임금: 지급 표시한 날(사람·지급일·지급 방법 묶음). 근로자 몫 보험료를 회사가 내면 그만큼 임금에 더함
+  for (const g of await dailyPaidGroups(db, "2000-01-01", to)) {
+    const pay = g.gross + g.insCo;
+    const withheld = g.tax + g.local + g.ins + g.employer;
+    push({
+      on: g.on,
+      src: "daily",
+      no: `일용 ${g.name}`,
+      memo: `${g.name} 일당 ${g.days.length}일${g.method === "cash" ? "(현금)" : ""}`,
+      href: `/staff/daily?ym=${g.days[0].slice(0, 7)}`,
+      lines: [dr("805", pay), ...(g.employer ? [dr("811", g.employer)] : []), ...(withheld ? [cr("254", withheld)] : []), cr(g.method === "cash" ? "101" : "103", g.net)],
+    });
   }
 
   // 재고 움직임

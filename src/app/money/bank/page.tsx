@@ -74,6 +74,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
     if (kind === "payable") return "/money/payables";
     if (kind === "bill" || kind === "bill_tax") return `/money/accounts/bills/${id}`;
     if (kind === "payroll") return "/payroll";
+    if (kind === "daily") return `/staff/daily?ym=${id.split(":")[1]?.slice(0, 7) ?? ""}`;
     if (kind === "fund") return "/money/books";
     if (kind === "tx") return `#tx-${id}`;
     return null;

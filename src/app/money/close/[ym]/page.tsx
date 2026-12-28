@@ -154,6 +154,7 @@ export default async function MonthClosePage({
             sub={`${s.expenses.paidCount}건`}
           />
           <Row k="급여(지급일 기준, 지급 총액)" v={won(s.expenses.payroll)} />
+          {s.expenses.daily !== undefined && <Row k="일용직 임금(지급일 기준, 임금 총액)" v={won(s.expenses.daily)} />}
           <Row
             k="감가상각비(참고)"
             v={<Link href={`/money/depreciation?y=${ym.slice(0, 4)}`} className="text-[var(--accent)]">{won(dep.won)}</Link>}

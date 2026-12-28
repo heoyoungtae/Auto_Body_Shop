@@ -2,7 +2,7 @@
 // 일용직(인사·급여 › 일용직) 화면의 서버 동작
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
-import { addDailyWork, markDailyMust, markDailyPaid, removeDailyWork, saveDailyWorker, setDailyActive, type DailyWorkerInput } from "@/modules/staff/daily";
+import { addDailyWork, markDailyMust, markDailyPaid, removeDailyWork, saveDailyWorker, setDailyActive, unmarkDailyPaid, type DailyPayMethod, type DailyWorkerInput } from "@/modules/staff/daily";
 import { errorUrl, noticeUrl, requireUser, userMessage } from "../../_lib/session";
 
 const str = (form: FormData) => (k: string) => String(form.get(k) ?? "").trim();
@@ -116,9 +116,20 @@ export async function dailyPaidAction(form: FormData) {
   const back = backOf(form, "/staff/daily");
   let n: number;
   try {
-    n = await markDailyPaid(await getDb(), user, form.getAll("ids").map(String));
+    n = await markDailyPaid(await getDb(), user, form.getAll("ids").map(String), new Date(), String(form.get("method") ?? "transfer") as DailyPayMethod);
   } catch (e) {
     redirect(errorUrl(back, userMessage(e)));
   }
   redirect(noticeUrl(back, `${n}일 지급을 기록했습니다`));
+}
+
+export async function dailyUnpaidAction(form: FormData) {
+  const user = await requireUser();
+  const back = backOf(form, "/staff/daily");
+  try {
+    await unmarkDailyPaid(await getDb(), user, String(form.get("id") ?? ""));
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, "지급 표시를 취소했습니다"));
 }

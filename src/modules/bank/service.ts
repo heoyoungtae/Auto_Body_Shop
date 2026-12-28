@@ -18,6 +18,7 @@ import { notifyRole } from "@/modules/platform/notify";
 import { loadShopInfo } from "@/modules/platform/shop";
 import { seoulDate, seoulDateTime } from "@/modules/platform/time";
 import { recordPayment as recordClaimPayment } from "@/modules/repair/claims";
+import { dailyPaidGroups } from "@/modules/staff/daily";
 import { markPayrollPaid, payrollNetLines } from "@/modules/staff/payroll";
 import {
   accountLabel,
@@ -422,7 +423,7 @@ export async function recentImports(db: Db, limit = 15) {
 // ── 맞추기 ──
 type Tx = typeof bankTx.$inferSelect;
 export type Cand = {
-  kind: "payment" | "expense" | "payroll" | "payable" | "tx" | "claim" | "receipt" | "bill" | "bill_tax";
+  kind: "payment" | "expense" | "payroll" | "daily" | "payable" | "tx" | "claim" | "receipt" | "bill" | "bill_tax";
   id: string;
   no: string;
   label: string;
@@ -448,12 +449,14 @@ async function pools(db: Db, now: Date) {
   const claims = await db.select({ c: insuranceClaim, roDocNo: repairOrder.docNo }).from(insuranceClaim).innerJoin(repairOrder, eq(repairOrder.id, insuranceClaim.repairOrderId)).where(eq(insuranceClaim.status, "claimed"));
   const ar = await customerReceivables(db, now);
   const runs = await payrollNetLines(db, addDaysIso(today, -120).slice(0, 7));
+  // 일용직 일당(계좌 이체로 지급 표시한 것, 사람·지급일 묶음)
+  const dailies = (await dailyPaidGroups(db, since, today)).filter((g) => g.method === "transfer");
   const pyb = await db.select({ p: payable, bizNo: supplier.bizNo }).from(payable).leftJoin(supplier, eq(supplier.id, payable.supplierId)).where(gte(payable.accruedOn, since));
   const sups = await db.select({ id: supplier.id, name: supplier.name, bizNo: supplier.bizNo }).from(supplier);
   const bills = await openBills(db);
   // 세금계산서를 아직 안 낸 청구서(장마다): 홈택스 매출 세금계산서 엑셀을 올리면 승인번호를 저절로 넣는다(대표 2026-12-05)
   const taxBills = await billsAwaitingInvoice(db, now);
-  return { used, pays, exps, claims, ar, runs, pyb, sups, bills, taxBills, today };
+  return { used, pays, exps, claims, ar, runs, dailies, pyb, sups, bills, taxBills, today };
 }
 type Pools = Awaited<ReturnType<typeof pools>>;
 
@@ -506,6 +509,9 @@ export function candidatesFor(t: Tx, P: Pools, cardTxs: Tx[] = []): Cand[] {
         if (l.net === t.amountWon && nameLike(l.name, t.party) && free("payroll", `${r.runId}:${l.name}`))
           out.push({ kind: "payroll", id: r.runId, no: r.docNo, note: l.name, label: `${r.ym} 급여 ${l.name} ${won(l.net)}`, sure: r.status === "paid" && near(r.payDate, t.on, 5), act: r.status === "paid" ? "link" : "payroll" });
     }
+    for (const g of P.dailies)
+      if (g.net === t.amountWon && free("daily", g.id) && near(g.on, t.on, 5))
+        out.push({ kind: "daily", id: g.id, no: `일용 ${g.name}`, label: `일용직 ${g.name} 일당 ${g.days.length}일 ${won(g.net)} (지급 ${g.on})`, sure: nameLike(g.name, t.party), act: "link" });
   }
   if (t.kind === "card") {
     for (const e of P.exps)
@@ -809,6 +815,7 @@ export async function bankFlows(db: Db, from: string, to: string) {
     } else if (t.matchKind === "payment" || t.matchKind === "bill") add("payment", "고객 수납·보험사 입금", "영업", t);
     else if (t.matchKind === "expense") add("expense", "지출 결의 지급", "영업", t);
     else if (t.matchKind === "payroll") add("payroll", "급여", "영업", t);
+    else if (t.matchKind === "daily") add("daily", "일용직 임금", "영업", t);
     else add("open", "아직 안 맞춘 거래", "미분류", t);
   }
   const balances = await db
