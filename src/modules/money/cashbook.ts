@@ -2,12 +2,13 @@
 // 돈이 들어오고 나간 전표를 한 목록으로 모은다. 전표 자체는 지금 양식(입금 전표·지출 결의·급여대장)이 그대로 만들고,
 // 여기서는 모아 보여 주기만 한다(장부 처리가 돈 종류마다 달라 양식을 합치지 않는다).
 //  - 들어옴: 입금 전표 PM(고객 수납·보험사 입금·거래처 청구서 입금, 취소 전표는 음수)
-//  - 나감: 지급한 지출 결의(업체별 지급 결의 포함) · 지급한 급여(실지급액 합계)
+//  - 나감: 지급한 지출 결의(업체별 지급 결의 포함) · 지급한 급여(실지급액 합계) · 일용직 일당(사람·지급일별 실지급액)
 //  - 통장: 통장 내역과 이어졌으면 '통장 맞음'
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { bankTx, payrollRun } from "@/db/schema";
 import { seoulDate } from "@/modules/platform/time";
+import { dailyPaidGroups } from "@/modules/staff/daily";
 import { listExpenses } from "./expense";
 import { listPayments } from "./receipts";
 import { EXP_CATEGORIES, EXP_PAY_METHODS, PAY_IN_METHODS } from "./rules";
@@ -19,6 +20,7 @@ export const CASH_KINDS = {
   expense: "지출",
   settle: "협력업체 대금",
   payroll: "급여",
+  daily: "일용직 임금",
 } as const;
 export type CashKind = keyof typeof CASH_KINDS;
 
@@ -46,14 +48,15 @@ const label = <T extends Record<string, string>>(m: T, k: string | null | undefi
 
 /** 기간의 입출금 전표(날짜 최근 순) */
 export async function cashbook(db: Db, from: string, to: string): Promise<CashRow[]> {
-  const [pays, exps, runs, links] = await Promise.all([
+  const [pays, exps, runs, dailies, links] = await Promise.all([
     listPayments(db, from, to),
     listExpenses(db, "paid"),
     db.select().from(payrollRun).where(eq(payrollRun.status, "paid")),
+    dailyPaidGroups(db, from, to),
     db
       .select({ k: bankTx.matchKind, id: bankTx.matchId })
       .from(bankTx)
-      .where(and(isNotNull(bankTx.matchId), inArray(bankTx.matchKind, ["payment", "expense", "payroll", "bill"]))),
+      .where(and(isNotNull(bankTx.matchId), inArray(bankTx.matchKind, ["payment", "expense", "payroll", "daily", "bill"]))),
   ]);
   const linked = new Set(links.map((l) => `${l.k}:${l.id}`));
   const out: CashRow[] = [];
@@ -112,6 +115,22 @@ export async function cashbook(db: Db, from: string, to: string): Promise<CashRo
       branchId: null,
     });
   }
+  for (const g of dailies)
+    out.push({
+      id: g.id,
+      dir: "out",
+      on: g.on,
+      docNo: `일용 ${g.name}`,
+      kind: "daily",
+      party: g.name,
+      what: `일용직 일당 ${g.days.length}일(실지급액)`,
+      amountWon: g.net,
+      method: g.method === "cash" ? EXP_PAY_METHODS.cash : PAY_IN_METHODS.transfer,
+      href: `/staff/daily?ym=${g.days[0].slice(0, 7)}`,
+      reversal: false,
+      bank: linked.has(`daily:${g.id}`),
+      branchId: null,
+    });
   return out.sort((a, b) => (a.on === b.on ? a.docNo.localeCompare(b.docNo) * -1 : a.on < b.on ? 1 : -1));
 }
 

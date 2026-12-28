@@ -403,6 +403,13 @@ export const worktimeReport: Builder = async (c) => {
       m("marginHour", "시간당 남는 돈", "원", pa.margin, pb.margin, { better: "up", note: "(견적 공임 − 실제 인건비) ÷ 작업 시간(인건비를 셀 수 있는 작업자만). 대표·회계만 보임" }),
     );
     part.tables.splice(2, 0, costTable(la));
+    if (da && db && (da.total > 0 || db.total > 0)) {
+      const per = (d: typeof da) => (d.total > 0 ? Math.round(d.cost / (d.total / 60)) : null);
+      kpis.push(
+        m("dailyCost", "일용직 인건비", "원", da.cost, db.cost, { better: "down", note: "일한 날 기준 일당 + 회사가 낸 고용보험(근로자 몫 대납 포함)·산재보험. 대표·회계만 보임" }),
+        m("dailyCostHour", "일용직 시간당 인건비", "원", per(da), per(db), { better: "down", note: "일용직 인건비 ÷ 일용직 근무시간(휴게 뺌). 대표·회계만 보임" }),
+      );
+    }
   }
   return { kpis, views, ...part };
 };
@@ -413,7 +420,7 @@ export const worktimeReport: Builder = async (c) => {
 async function dailyHelp(c: Ctx, xs: Step[], p: { from: string; to: string }) {
   const rows = await dailyHelpRows(c.db, p.from, p.to < c.today ? p.to : c.today);
   const byHelp = new Map<DailyHelp, number>();
-  if (!rows.length) return { byHelp, total: 0, days: 0, people: 0 };
+  if (!rows.length) return { byHelp, total: 0, days: 0, people: 0, cost: 0 };
   const staffDay = new Map<string, Partial<Record<DailyHelp, number>>>();
   for (const s of xs) {
     const h = helpOfProcess(s.process);
@@ -428,7 +435,7 @@ async function dailyHelp(c: Ctx, xs: Step[], p: { from: string; to: string }) {
     total += r.minutes;
     for (const [h, v] of splitHelp(r.minutes, r.helps, staffDay.get(r.workDate) ?? {})) byHelp.set(h, (byHelp.get(h) ?? 0) + v);
   }
-  return { byHelp, total, days: new Set(rows.map((r) => r.workDate)).size, people: new Set(rows.map((r) => r.workerId)).size };
+  return { byHelp, total, days: new Set(rows.map((r) => r.workDate)).size, people: new Set(rows.map((r) => r.workerId)).size, cost: rows.reduce((t, r) => t + r.cost, 0) };
 }
 
 function dailyTable(d: Awaited<ReturnType<typeof dailyHelp>>, staffUm: Map<string, number>): RTable {

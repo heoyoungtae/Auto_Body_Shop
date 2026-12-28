@@ -1380,6 +1380,13 @@
       "when": 1796915820000,
       "tag": "0196_dn8_early_year",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1796915880000,
+      "tag": "0197_daily_ins_employer",
+      "breakpoints": true
     }
   ]
 }

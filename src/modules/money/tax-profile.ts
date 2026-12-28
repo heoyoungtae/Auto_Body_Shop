@@ -2,7 +2,7 @@
 // 사업용 계좌 번호는 암호화하고, 전체 번호는 대표·회계만 본다(협력업체 계좌와 같은 원칙).
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { appConfig, payrollRun } from "@/db/schema";
+import { appConfig, payrollRun, dailyWork } from "@/db/schema";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
@@ -196,7 +196,8 @@ export async function taxTodos(db: Db, actor: Actor, today: string) {
     out.push({ key: "tax-bank-report", when: "soon", what: "사업용 계좌를 세무서에 신고했는지 확인하세요", detail: "복식부기의무 개인사업자는 사업용 계좌를 신고해야 합니다(홈택스). 했으면 설정에서 체크합니다", href: "/settings/shop#tax", action: "확인" });
   const cal = await loadShopCalendar(db);
   const isHoliday = (d: string) => holidayName(cal, d) != null;
-  const [anyRun] = await db.select({ id: payrollRun.id }).from(payrollRun).limit(1);
+  // 급여대장이나 일용직 근무가 있으면 원천세 신고 일정을 보인다
+  const [anyRun] = (await db.select({ id: payrollRun.id }).from(payrollRun).limit(1)).concat(await db.select({ id: dailyWork.id }).from(dailyWork).limit(1));
   const retireYears = await (await import("@/modules/staff/exit")).retireYears(db);
   const year = Number(today.slice(0, 4));
   const horizon = addDays(today, 14);
@@ -226,7 +227,8 @@ export async function taxCalendar(db: Db, today: string) {
   const vat = vatKindOf((await loadBizReg(db)).kind) ?? undefined;
   const cal = await loadShopCalendar(db);
   const isHoliday = (d: string) => holidayName(cal, d) != null;
-  const [anyRun] = await db.select({ id: payrollRun.id }).from(payrollRun).limit(1);
+  // 급여대장이나 일용직 근무가 있으면 원천세 신고 일정을 보인다
+  const [anyRun] = (await db.select({ id: payrollRun.id }).from(payrollRun).limit(1)).concat(await db.select({ id: dailyWork.id }).from(dailyWork).limit(1));
   const retireYears = await (await import("@/modules/staff/exit")).retireYears(db);
   const year = Number(today.slice(0, 4));
   const end = addDays(today, 365);

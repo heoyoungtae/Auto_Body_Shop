@@ -2,8 +2,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { dailyWork, dailyWorker } from "@/db/schema";
-import { addDailyWork, dailyMonth, dailyReport, dailyWorkerDetail, listDailyWorkers, markDailyMust, markDailyPaid, removeDailyWork, saveDailyWorker, type DailyWorkerInput } from "@/modules/staff/daily";
+import { bankTx, dailyWork, dailyWorker } from "@/db/schema";
+import { buildJournal } from "@/modules/acct/journal";
+import { runMatching } from "@/modules/bank/service";
+import { cashbook } from "@/modules/money/cashbook";
+import { addDailyWork, dailyMonth, dailyReport, dailyWorkerDetail, listDailyWorkers, markDailyMust, markDailyPaid, removeDailyWork, saveDailyWorker, unmarkDailyPaid, type DailyWorkerInput } from "@/modules/staff/daily";
 import { seedShop, testDb } from "./db";
 
 let db: Db;
@@ -88,5 +91,39 @@ describe("일용근로자", () => {
     const other = await saveDailyWorker(db, owner(), input({ name: "박일용", rrn: "910101-1234567" }));
     await expect(markDailyMust(db, owner(), other, "stay", "2026-12-23")).rejects.toThrow(/외국인/);
     await expect(markDailyMust(db, tech(), id, "contract", "2026-12-23")).rejects.toThrow();
+  });
+
+  it("지급 표시하면 장부(잡급·복리후생비·예수금·보통예금/현금)·입출금·통장 잇기, 지급 취소하면 빠짐", async () => {
+    const id = await saveDailyWorker(db, owner(), input());
+    await addDailyWork(db, owner(), { workerId: id, from: "2026-12-14", to: "2026-12-15", workStart: "09:00", workEnd: "18:00", helps: ["paint"], note: "" }, new Date("2026-12-15T09:00:00Z"));
+    const rows = await db.select().from(dailyWork).where(eq(dailyWork.workerId, id));
+    expect(rows.every((r) => r.insEmployer != null)).toBe(true);
+    const paidAt = new Date("2026-12-16T01:00:00Z");
+    // 하루는 계좌 이체, 하루는 현금
+    await markDailyPaid(db, owner(), [rows[0].id], paidAt, "transfer");
+    await markDailyPaid(db, owner(), [rows[1].id], paidAt, "cash");
+    const es = (await buildJournal(db, "2026-12-31")).filter((e) => e.src === "daily");
+    expect(es).toHaveLength(2);
+    for (const e of es) {
+      expect(e.on).toBe("2026-12-16");
+      expect(e.lines.reduce((t, l) => t + l.dr, 0)).toBe(e.lines.reduce((t, l) => t + l.cr, 0));
+      expect(e.lines.find((l) => l.code === "805")?.dr).toBeGreaterThan(0);
+    }
+    const bank = es.find((e) => !e.memo.includes("현금"))!;
+    const cash = es.find((e) => e.memo.includes("현금"))!;
+    expect(bank.lines.find((l) => l.code === "103")?.cr).toBe(rows[0].net);
+    expect(cash.lines.find((l) => l.code === "101")?.cr).toBe(rows[1].net);
+    const cb = (await cashbook(db, "2026-12-01", "2026-12-31")).filter((r) => r.kind === "daily");
+    expect(cb.map((r) => r.amountWon).sort()).toEqual([rows[0].net, rows[1].net].sort());
+    // 통장 출금(이름·금액·날짜 맞음)은 저절로 이어진다
+    await db.insert(bankTx).values({ kind: "out", on: "2026-12-16", amountWon: rows[0].net, party: "김일용", source: "sms", dedupeKey: "t1" });
+    await runMatching(db, new Date("2026-12-17T01:00:00Z"));
+    const [t] = await db.select().from(bankTx);
+    expect(t).toMatchObject({ matchKind: "daily", matchId: `${id}:2026-12-16` });
+    // 지급 취소: 장부에서 빠지고 통장 연결도 풀림
+    await expect(unmarkDailyPaid(db, tech(), rows[0].id)).rejects.toThrow();
+    await unmarkDailyPaid(db, owner(), rows[0].id);
+    expect((await buildJournal(db, "2026-12-31")).filter((e) => e.src === "daily")).toHaveLength(1);
+    expect((await db.select().from(bankTx))[0].matchKind).toBeNull();
   });
 });

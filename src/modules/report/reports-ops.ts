@@ -28,6 +28,7 @@ import { WASTE_ITEMS } from "@/modules/safety/env-rules";
 import { INC_KIND, INC_SEVERITY } from "@/modules/safety/rules";
 import { LEAVE_FORM, type LeaveData } from "@/modules/staff/attendance";
 import { LEAVE_KINDS } from "@/modules/staff/leave-rules";
+import { dailyPaidGroups } from "@/modules/staff/daily";
 import { type Builder, type Row, both, daysBetween, groupBy, m, pct, round1, sum, tsRange } from "./kit";
 import { safetyValues } from "./service";
 
@@ -119,7 +120,8 @@ export const people: Builder = async (c) => {
       .where(and(isNotNull(trainingAttendee.signedAt), eq(training.status, "done"), gte(training.heldOn, p.from), lte(training.heldOn, p.to)));
     const runs = await c.db.select({ gross: payrollRun.totalGross, head: payrollRun.headcount }).from(payrollRun).where(and(eq(payrollRun.status, "paid"), gte(payrollRun.payDate, p.from), lte(payrollRun.payDate, p.to)));
     const sales = can(c.actor, "money.view") ? (await rangeSummary(c.db, p)).sales.total : null;
-    return { days, lv, tr, runs, sales };
+    const daily = sum(await dailyPaidGroups(c.db, p.from, p.to), (g) => g.gross);
+    return { days, lv, tr, runs, daily, sales };
   };
   const [a, b] = await both(c, load);
   const hours = (x: typeof a) => sum(x.days.filter((d) => d.inAt && d.outAt), (d) => (d.outAt!.getTime() - d.inAt!.getTime()) / 36e5);
@@ -146,7 +148,8 @@ export const people: Builder = async (c) => {
       m("leave", "휴가·근태 신청(승인)", "건", a.lv.filter((l) => l.d.leaveKind !== "overtime").length, b.lv.filter((l) => l.d.leaveKind !== "overtime").length),
       m("train", "교육 이수 시간", "시간", sum(a.tr, (t) => t.hours ?? t.t ?? 0), sum(b.tr, (t) => t.hours ?? t.t ?? 0), { better: "up", href: "/training" }),
       m("gross", "급여 지급 총액", "원", gross(a), gross(b), { href: "/payroll" }),
-      ...(a.sales != null ? [m("ratio", "매출 대비 인건비", "%", pct(gross(a), a.sales), b.sales != null ? pct(gross(b), b.sales) : null, { better: "down", note: "급여 지급 총액 ÷ 매출(4대보험 회사 부담분 제외)" })] : []),
+      m("daily", "일용직 임금", "원", a.daily, b.daily, { href: "/staff/daily", note: "지급 표시한 날 기준 임금 총액" }),
+      ...(a.sales != null ? [m("ratio", "매출 대비 인건비", "%", pct(gross(a) + a.daily, a.sales), b.sales != null ? pct(gross(b) + b.daily, b.sales) : null, { better: "down", note: "(급여 지급 총액 + 일용직 임금) ÷ 매출(4대보험 회사 부담분 제외)" })] : []),
     ],
     tables: [
       {

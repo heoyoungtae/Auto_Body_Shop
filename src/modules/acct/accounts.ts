@@ -61,6 +61,7 @@ export const ACCOUNTS: Account[] = [
   A("545", "재고감모·폐기손실", "expense", "cogs", "operating", { manual: false, note: "실사 부족·유효기간 폐기(실사로 늘면 −)" }),
   // 판매비와관리비
   A("801", "급여", "expense", "sga", "operating", { manual: false }),
+  A("805", "잡급", "expense", "sga", "operating", { manual: false, note: "일용직 임금(지급 표시 때 자동)" }),
   A("811", "복리후생비", "expense", "sga", "operating", { note: "식대·작업복·회사 몫 4대보험" }),
   A("812", "여비교통비", "expense", "sga", "operating", { note: "출장 숙박·대중교통·택시" }),
   A("813", "기업업무추진비", "expense", "sga", "operating", { note: "옛 접대비. 세금 계산 때 한도가 있고 부가세 공제가 안 됨" }),

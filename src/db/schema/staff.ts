@@ -557,6 +557,10 @@ export const dailyWork = pgTable(
     insEmployment: integer("ins_employment").notNull().default(0),
     /** 근로자 몫을 회사가 냄(설정 '4대 보험 근로자 몫 회사 부담') */
     insByCompany: boolean("ins_by_company").notNull().default(false),
+    /** 회사 몫 고용·산재보험(그날 설정 요율, 예전 기록은 비어 있어 지금 요율로 셈) */
+    insEmployer: integer("ins_employer"),
+    /** 지급 방법: transfer 계좌 이체 · cash 현금 */
+    payMethod: text("pay_method").notNull().default("transfer"),
     taxable: integer("taxable").notNull().default(0),
     incomeTax: integer("income_tax").notNull().default(0),
     localTax: integer("local_tax").notNull().default(0),

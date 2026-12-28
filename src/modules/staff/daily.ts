@@ -3,9 +3,9 @@
 // - 근무 넣기(인사·급여 › 일용직): 사람·날짜(하루 또는 며칠)·시작·끝 시각·도운 공정. 대표·공장장·회계(leave.team).
 //   저장할 때 그날 임금·고용보험·소득세를 계산해 고정한다. 지급한 날은 고치지 않는다.
 // - 일용직은 작업 칸을 누르지 않는다. 휴게 뺀 근무시간 전부를 고른 공정의 '보조 시간'으로 작업시간 분석에 넣는다(대표 2026-12-23).
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { dailyWork, dailyWorker } from "@/db/schema";
+import { bankTx, dailyWork, dailyWorker } from "@/db/schema";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { decrypt, encrypt } from "@/modules/auth/crypto";
@@ -25,6 +25,7 @@ import {
   dailyMusts,
   dailyPay,
   dateRange,
+  employerIns,
   fmtRrn,
   hmMin,
   hourlyOf,
@@ -285,6 +286,7 @@ export async function addDailyWork(db: Db, actor: Actor, input: DailyWorkInput, 
       gross: p.gross,
       insEmployment: p.insEmployment,
       insByCompany: p.insByCompany,
+      insEmployer: employerIns(p.gross, pol),
       taxable: p.taxable,
       incomeTax: p.incomeTax,
       localTax: p.localTax,
@@ -313,14 +315,18 @@ export async function removeDailyWork(db: Db, actor: Actor, id: string) {
 }
 
 /** 지급 기록(여러 날 한꺼번에) */
-export async function markDailyPaid(db: Db, actor: Actor, ids: string[], now = new Date()) {
+export const DAILY_PAY_METHODS = { transfer: "계좌 이체", cash: "현금" } as const;
+export type DailyPayMethod = keyof typeof DAILY_PAY_METHODS;
+
+export async function markDailyPaid(db: Db, actor: Actor, ids: string[], now = new Date(), method: DailyPayMethod = "transfer") {
   if (!canDailyPay(actor)) throw new DailyError("일당 지급 기록은 대표·회계 담당이 합니다");
   if (!ids.length) throw new DailyError("지급한 날을 골라 주세요");
   const rows = await db.select().from(dailyWork).where(and(inArray(dailyWork.id, ids), isNull(dailyWork.paidAt)));
   if (!rows.length) throw new DailyError("이미 지급했거나 없는 기록입니다");
-  await db.update(dailyWork).set({ paidAt: now, paidBy: actor.id, updatedAt: now }).where(inArray(dailyWork.id, rows.map((r) => r.id)));
+  if (!(method in DAILY_PAY_METHODS)) throw new DailyError("지급 방법(계좌 이체·현금)을 골라 주세요");
+  await db.update(dailyWork).set({ paidAt: now, paidBy: actor.id, payMethod: method, updatedAt: now }).where(inArray(dailyWork.id, rows.map((r) => r.id)));
   for (const wid of new Set(rows.map((r) => r.workerId)))
-    await writeAudit(db, { actorId: actor.id, action: "daily.paid", entityType: "daily_worker", entityId: wid, after: { days: rows.filter((r) => r.workerId === wid).map((r) => r.workDate), net: rows.filter((r) => r.workerId === wid).reduce((t, r) => t + r.net, 0) } });
+    await writeAudit(db, { actorId: actor.id, action: "daily.paid", entityType: "daily_worker", entityId: wid, after: { days: rows.filter((r) => r.workerId === wid).map((r) => r.workDate), net: rows.filter((r) => r.workerId === wid).reduce((t, r) => t + r.net, 0), method } });
   return rows.length;
 }
 
@@ -402,9 +408,59 @@ export async function dailyReport(db: Db, actor: Actor, ym: string) {
     .sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
+/**
+ * 지급한 일용직 임금을 사람·지급일로 묶는다(장부·입출금·통장 잇기·월 마감·보고서가 같이 쓴다).
+ * id = 근로자 id:지급일. 회사 몫 보험료가 비어 있는 예전 기록은 지금 설정 요율로 센다.
+ */
+export async function dailyPaidGroups(db: Db, from: string, to: string) {
+  const rows = await db
+    .select({ w: dailyWork, name: dailyWorker.name })
+    .from(dailyWork)
+    .innerJoin(dailyWorker, eq(dailyWorker.id, dailyWork.workerId))
+    .where(and(isNotNull(dailyWork.paidAt), gte(dailyWork.paidAt, new Date(`${from}T00:00:00+09:00`)), lte(dailyWork.paidAt, new Date(`${to}T23:59:59.999+09:00`))));
+  if (!rows.length) return [];
+  const pol = rows.some((r) => r.w.insEmployer == null) ? await loadPolicy(db) : null;
+  const by = new Map<string, { id: string; workerId: string; name: string; on: string; method: DailyPayMethod; days: string[]; gross: number; insCo: number; ins: number; tax: number; local: number; employer: number; net: number }>();
+  for (const { w, name } of rows) {
+    const on = seoulDate(w.paidAt!);
+    const method = (w.payMethod === "cash" ? "cash" : "transfer") as DailyPayMethod;
+    const id = `${w.workerId}:${on}${method === "cash" ? ":cash" : ""}`;
+    const g = by.get(id) ?? { id, workerId: w.workerId, name, on, method, days: [], gross: 0, insCo: 0, ins: 0, tax: 0, local: 0, employer: 0, net: 0 };
+    g.days.push(w.workDate);
+    g.gross += w.gross;
+    g.ins += w.insEmployment;
+    if (w.insByCompany) g.insCo += w.insEmployment;
+    g.tax += w.incomeTax;
+    g.local += w.localTax;
+    g.employer += w.insEmployer ?? employerIns(w.gross, pol!);
+    g.net += w.net;
+    by.set(id, g);
+  }
+  return [...by.values()].sort((a, b) => a.on.localeCompare(b.on) || a.name.localeCompare(b.name, "ko"));
+}
+export type DailyPaidGroup = Awaited<ReturnType<typeof dailyPaidGroups>>[number];
+
+/** 지급 취소(잘못 누름): 지급일을 지운다. 장부·통장 잇기에서도 빠진다 */
+export async function unmarkDailyPaid(db: Db, actor: Actor, id: string) {
+  if (!canDailyPay(actor)) throw new DailyError("일당 지급 기록은 대표·회계 담당이 합니다");
+  const [r] = await db.select().from(dailyWork).where(eq(dailyWork.id, id));
+  if (!r?.paidAt) throw new DailyError("지급 표시가 없는 기록입니다");
+  await db.update(dailyWork).set({ paidAt: null, paidBy: null, updatedAt: new Date() }).where(eq(dailyWork.id, id));
+  // 이 묶음(사람·지급일)에 이어 둔 통장 출금은 풀어 둔다(금액이 바뀌므로 다시 맞춘다)
+  const gid = `${r.workerId}:${seoulDate(r.paidAt)}${r.payMethod === "cash" ? ":cash" : ""}`;
+  await db.update(bankTx).set({ matchKind: null, matchId: null, matchNo: null, matchNote: null, matchedAuto: false, matchedBy: null, matchedAt: null }).where(and(eq(bankTx.matchKind, "daily"), eq(bankTx.matchId, gid)));
+  await writeAudit(db, { actorId: actor.id, action: "daily.unpaid", entityType: "daily_worker", entityId: r.workerId, after: { day: r.workDate, paidOn: seoulDate(r.paidAt) } });
+}
+
 /** 작업시간 분석용: 기간 일용직 근무(휴게 뺀 분·도운 공정) */
 export async function dailyHelpRows(db: Db, from: string, to: string) {
-  return db.select({ workDate: dailyWork.workDate, minutes: dailyWork.minutes, helps: dailyWork.helps, workerId: dailyWork.workerId }).from(dailyWork).where(and(gte(dailyWork.workDate, from), lte(dailyWork.workDate, to)));
+  const rows = await db
+    .select({ workDate: dailyWork.workDate, minutes: dailyWork.minutes, helps: dailyWork.helps, workerId: dailyWork.workerId, gross: dailyWork.gross, insEmployment: dailyWork.insEmployment, insByCompany: dailyWork.insByCompany, insEmployer: dailyWork.insEmployer })
+    .from(dailyWork)
+    .where(and(gte(dailyWork.workDate, from), lte(dailyWork.workDate, to)));
+  const pol = rows.some((r) => r.insEmployer == null) ? await loadPolicy(db) : null;
+  // 회사가 실제로 쓴 돈: 임금 + 회사가 낸 근로자 몫 고용보험 + 회사 몫 고용·산재보험
+  return rows.map((r) => ({ ...r, cost: r.gross + (r.insByCompany ? r.insEmployment : 0) + (r.insEmployer ?? employerIns(r.gross, pol!)) }));
 }
 
 type Todo = { key: string; when: "late" | "today" | "soon"; what: string; detail?: string; href: string; action: string };

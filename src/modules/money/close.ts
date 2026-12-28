@@ -27,6 +27,7 @@ import { UserError } from "@/modules/platform/errors";
 import { notifyRole, notifyUser } from "@/modules/platform/notify";
 import { loadPolicy } from "@/modules/platform/policy";
 import { seoulDate } from "@/modules/platform/time";
+import { dailyPaidGroups } from "@/modules/staff/daily";
 import { EXPENSE_FORM, listExpenses, payables } from "./expense";
 import { accruedIn, balancesAt } from "./payable";
 import { customerReceivables, insurerReceivables } from "./receipts";
@@ -251,6 +252,8 @@ export type MonthSummary = {
     paidCount: number;
     byCategory: { category: string; label: string; won: number }[];
     payroll: number;
+    /** 일용직 임금(지급일 기준, 임금 총액). 예전 마감 자료엔 없음 */
+    daily?: number;
   };
   /** toDraft 아직 지급 결의 안 한 외상, toPay 결의·승인했는데 지급 전(지금 기준). balance 그 기간 마지막 날 기준 잔액(예전 자료엔 없음) */
   payables: {
@@ -482,6 +485,7 @@ export async function rangeSummary(
         }))
         .sort((a, b) => b.won - a.won),
       payroll: sum(runs, (r) => r.totalGross),
+      daily: sum(await dailyPaidGroups(db, range.from, range.to), (g) => g.gross),
     },
     payables: {
       toDraft: sum(pay, (p) => p.toDraft),

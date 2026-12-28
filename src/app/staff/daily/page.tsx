@@ -7,11 +7,11 @@ import { durText } from "@/modules/staff/punch-rules";
 import { TIME_OPTIONS } from "@/modules/staff/leave-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, DateField, SelectField, TextField } from "../../_input";
+import { CheckGroup, DateField, MiniSelect, SelectField, TextField } from "../../_input";
 import { SubmitButton } from "../../_submit";
 import { requireUser } from "../../_lib/session";
 import { Badge, buttonClass, Card, Empty, ErrorBox, Notice, PageTitle } from "../../_ui";
-import { addDailyWorkAction, dailyPaidAction, removeDailyWorkAction } from "./actions";
+import { addDailyWorkAction, dailyPaidAction, dailyUnpaidAction, removeDailyWorkAction } from "./actions";
 
 const won = (n: number) => n.toLocaleString("ko-KR");
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -146,7 +146,7 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
                   <tbody>
                     {month.rows.map((r) => (
                       <tr key={r.id} className="border-t border-[var(--line)]">
-                        {month.pay && <td className="py-1.5 pr-2">{r.paidAt ? <Badge tone="ok">지급</Badge> : <input type="checkbox" name="ids" value={r.id} data-assist="grid" aria-label={`${r.name} ${r.workDate} 지급`} className="size-4" />}</td>}
+                        {month.pay && <td className="py-1.5 pr-2">{r.paidAt ? <Badge tone="ok">{r.payMethod === "cash" ? "현금" : "지급"}</Badge> : <input type="checkbox" name="ids" value={r.id} data-assist="grid" aria-label={`${r.name} ${r.workDate} 지급`} className="size-4" />}</td>}
                         <td className="py-1.5 pr-2 whitespace-nowrap">{dayText(r.workDate)}</td>
                         <td className="py-1.5 pr-2 whitespace-nowrap">
                           <Link href={`/staff/daily/${r.workerId}`}>{r.name}</Link>
@@ -164,6 +164,11 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
                         <td className="py-1.5 pr-2 text-right tabular-nums">{r.insByCompany ? <span title="근로자 몫을 회사가 냄">회사 {won(r.insEmployment)}</span> : won(r.insEmployment)}</td>
                         <td className="py-1.5 pr-2 text-right font-semibold tabular-nums">{won(r.net)}</td>
                         <td className="py-1.5 text-right">
+                          {r.paidAt && month.pay && (
+                            <button formAction={dailyUnpaidAction} name="id" value={r.id} className="text-xs text-[var(--muted)] underline" data-confirm={`${r.name} ${r.workDate} 지급 표시를 취소할까요?\n장부·현금출납에서 이 날 임금이 빠지고 통장 내역 연결도 풀립니다.`}>
+                              지급 취소
+                            </button>
+                          )}
                           {!r.paidAt && (
                             <button formAction={removeDailyWorkAction} name="id" value={r.id} className="text-xs text-[var(--danger)] underline" data-confirm={`${r.name} ${r.workDate} 근무를 지울까요?\n지운 날은 임금·작업시간 분석에서 빠집니다.`}>
                               지우기
@@ -176,7 +181,8 @@ export default async function DailyPage({ searchParams }: { searchParams: Promis
                 </table>
               </div>
               {month.pay && month.rows.some((r) => !r.paidAt) && (
-                <div className="mt-3">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <MiniSelect help="daily.payMethod" name="method" defaultValue="transfer" options={[{ value: "transfer", label: "계좌 이체" }, { value: "cash", label: "현금" }]} />
                   <SubmitButton>고른 날 지급 기록</SubmitButton>
                 </div>
               )}

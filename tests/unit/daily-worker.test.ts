@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CALENDAR } from "@/modules/platform/business-days";
 import { contractEndTodos } from "@/modules/staff/contract-todo";
-import { addMonths, currentStretch, DAILY_MUSTS, dailyIncomeTax, dailyMusts, dailyPay, dateRange, helpOfProcess, hourlyOf, maskRrn, splitHelp, weeklyHolidayChecks, workSpan } from "@/modules/staff/daily-rules";
+import { addMonths, currentStretch, DAILY_MUSTS, dailyIncomeTax, dailyMusts, dailyPay, dateRange, employerIns, helpOfProcess, hourlyOf, maskRrn, splitHelp, weeklyHolidayChecks, workSpan } from "@/modules/staff/daily-rules";
 import { countHeadcount } from "@/modules/staff/headcount";
 
 const tax = { deduct: 150_000, rate: 6000, credit: 55000, smallSkip: 1000 };
@@ -142,5 +142,12 @@ describe("꼭 할 일", () => {
     expect(st(dailyMusts(w, more, p, "2027-02-03")).regular).toBe("late");
     // 마지막으로 일한 뒤 끊는 날 수가 지나면 이어진 고용이 아님
     expect(st(dailyMusts(w, works, p, "2027-02-03")).regular).toBe("na");
+  });
+});
+
+describe("일용직 회사 몫 보험", () => {
+  it("고용(회사 몫)·산재 요율로 각각 10원 아래 버림", () => {
+    expect(employerIns(200_000, { "ins.employment_employer_rate": 1150, "ins.accident_rate": 0 })).toBe(2300);
+    expect(employerIns(123_456, { "ins.employment_employer_rate": 1150, "ins.accident_rate": 1530 })).toBe(1410 + 1880);
   });
 });
