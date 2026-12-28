@@ -16997,13 +16997,13 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    },
    "rear": {
     "roof": {
-     "2": [
-      158.3,
-      59.1
-     ],
-     "4": [
+     "0": [
       42.3,
       57.1
+     ],
+     "4": [
+      158.3,
+      59.1
      ],
      "7": [
       42.3,
@@ -17012,12 +17012,12 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     },
     "r_bumper": {
      "6": [
-      56.7,
+      56.8,
       144.1
      ],
      "7": [
       99.8,
-      144.0
+      144.1
      ],
      "8": [
       142.9,
@@ -17026,7 +17026,7 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     },
     "l_taillamp": {
      "0": [
-      32.3,
+      33.7,
       79.0
      ]
     },
