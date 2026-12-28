@@ -1,5 +1,6 @@
 "use server";
 import { rolesFor } from "@/modules/auth/permissions";
+import { circled } from "@/modules/repair/damage-text";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db/runtime";
@@ -266,14 +267,18 @@ export async function techbayGapAction(form: FormData) {
   const user = await requireUser(rolesFor("diag.write"));
   const id = String(form.get("id") ?? "");
   const no = Number(form.get("no") ?? 0);
-  const mode = form.get("mode") === "keep" ? "keep" : "add";
+  const raw = String(form.get("mode") ?? "");
+  // 'keep' 단추 옆 고르기 칸: 진단 번호를 고르면 그 줄에 맡김(link), '기타 요구'면 닫기(keep)
+  const target = String(form.get("damageId") ?? "");
+  const mode = raw === "keep" ? (target ? "link" : "keep") : "add";
   let n = 0;
   try {
-    n = await withLock(await getDb(), repairOrder, id, (tx) => settleTechbayGap(tx, user, id, no, mode));
+    n = await withLock(await getDb(), repairOrder, id, (tx) => settleTechbayGap(tx, user, id, no, mode, target || undefined));
   } catch (e) {
     redirect(errorUrl(`/repairs/${id}#diagnosis`, userMessage(e)));
   }
-  redirect(noticeUrl(`/repairs/${id}`, mode === "keep" ? `테크베이 요청 ${no}번 줄을 정리했습니다` : `테크베이 요청 ${no}번 줄을 진단 줄 ${n}개로 넣었습니다`) + "#diagnosis");
+  const msg = mode === "keep" ? `테크베이 요청 ${no}번 줄을 기타 요구로 정리했습니다` : mode === "link" ? `테크베이 요청 ${no}번 줄을 진단 ${circled(n)}에 이었습니다` : `테크베이 요청 ${no}번 줄을 진단 줄 ${n}개로 넣었습니다`;
+  redirect(noticeUrl(`/repairs/${id}`, msg) + "#diagnosis");
 }
 
 export async function confirmDiagnosisAction(form: FormData) {
