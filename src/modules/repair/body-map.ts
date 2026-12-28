@@ -416,11 +416,17 @@ export function modelBodyFor(rowBody: string | null | undefined, name: string, w
 }
 /** 차종 표 한 줄이 모양이 다른 둘을 함께 가질 때: 차종 표 차형 → 이름으로 짐작해 이 차형이면 이름을 따름(엑센트 줄은 세단, 이름이 '엑센트 위트·5도어'면 해치백. 그랜저 GN7 줄이라도 이름이 '그랜저 HG·IG'면 그 세대. 아반떼 CN7 줄은 CN7, 이름이 '더 뉴 아반떼 CN7'이면 부분변경) */
 const NAME_OVER_MODEL: Partial<Record<BodyType, BodyType[]>> = { accent_sedan: ["accent"], grandeur: ["grandeur_hg", "grandeur_ig"], grandeur_hg: ["grandeur_ig"], grandeur_ig: ["grandeur_hg"], k7_yg: ["k7_premier"], tivoli: ["suv"], avante_cn7: ["avante_cn7fl"], g70: ["g70_sb"], seltos: ["seltos_fl"] };
+/** 차종 표 한 줄을 연식으로 나눔(대표 2026-12-28 카드 '연식으로 자동(2022까지 전기형)'): 쏘나타 DN8 줄은 하나라 2022년식까지는 전기형 그림, 2023년식부터 디 엣지 그림 */
+export const YEAR_SPLIT: Partial<Record<BodyType, { upTo: number; body: BodyType }>> = { sonata_dn8: { upTo: 2022, body: "sonata_dn8_early" } };
+export const bodyByYear = (b: BodyType | null, year: number | null | undefined): BodyType | null => {
+  const y = b ? YEAR_SPLIT[b] : undefined;
+  return y && year != null && year <= y.upTo ? y.body : b;
+};
 /** 차량 기록 → 그릴 차형: 직접 고른 것, 없으면 이은 차종 표 줄의 차형(설정 › 차종, 대표 2026-12-21), 그래도 없으면 제조사·차종 이름으로 짐작, 모르면 세단 */
-export const bodyOf = (v: { bodyType?: string | null; modelBody?: string | null; model?: string | null; maker?: string | null } | null | undefined, words?: BodyWords): BodyType => {
+export const bodyOf = (v: { bodyType?: string | null; modelBody?: string | null; model?: string | null; maker?: string | null; year?: number | null } | null | undefined, words?: BodyWords): BodyType => {
   if (isBodyType(v?.bodyType)) return v.bodyType;
-  const guess = bodyGuess(bodyName(v), words);
-  if (isBodyType(v?.modelBody)) return guess && NAME_OVER_MODEL[v.modelBody]?.includes(guess) ? guess : v.modelBody;
+  const guess = bodyByYear(bodyGuess(bodyName(v), words), v?.year);
+  if (isBodyType(v?.modelBody)) return guess && NAME_OVER_MODEL[v.modelBody]?.includes(guess) ? guess : (bodyByYear(v.modelBody, v?.year) ?? v.modelBody);
   return guess ?? "sedan";
 };
 /** 그림에 그리는 부착물(차량 수리 사양 키) */
