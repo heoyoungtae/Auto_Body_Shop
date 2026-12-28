@@ -15,4 +15,14 @@ describe("결과보고서 요청 줄(대표 2026-12-16 '요3이 없는가')", ()
     // added 기록이 없으면 예전처럼
     expect(reportLines({ checked }).map((l) => l.no)).toEqual([1]);
   });
+
+  it("기타 요구로 둔 줄이라도 상품화 앱 결과보고서 항목이면 올린다(대표 2026-12-28 51루1411 요7)", () => {
+    const checked = { lines: [line(6, "클래딩 교체", { ext: "h6" }), line(7, "언더커버 고정키 분실 - 재장착", { ext: "h7", skip: true, kept: true }), line(8, "세차", { skip: true })] };
+    const payload = { live: { report: { items: [{ hashId: "h6", content: "클래딩 교체", result: "작업완료" }, { hashId: "h7", content: "언더커버 고정키 분실 - 재장착", result: "" }] } } };
+    expect(reportLines({ checked, payload }).map((l) => l.no)).toEqual([6, 7]);
+    const items = techbayItems({ checked, payload });
+    expect(items.map((i) => i.key)).toEqual(["req:6", "req:7"]);
+    expect(items[1]).toMatchObject({ result: "" });
+    expect(items[1].late).toBeUndefined();
+  });
 });

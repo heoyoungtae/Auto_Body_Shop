@@ -40,7 +40,11 @@ export const mayReport = (a: Actor) => can(a, "work.do") || can(a, "work.assign"
 export function reportLines(o: { checked: unknown; payload?: unknown }): (ReqLine & { lateShow?: boolean })[] {
   const added = (((o.payload ?? null) as { added?: { content: string; hashId?: string }[] } | null)?.added ?? []);
   const isLate = (l: ReqLine) => !!l.late || added.some((a) => (a.hashId && l.ext ? a.hashId === l.ext : a.content.trim() === l.text.trim()));
-  return ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.gone && (!l.skip || isLate(l))).map((l) => (isLate(l) ? { ...l, lateShow: true } : l));
+  // 상품화 앱 결과보고서에 있는 항목은 결과를 골라야 상품화 완료가 된다(대표 2026-12-28 51루1411 요7 '언더커버 고정키 재장착'):
+  // 진단에서 '기타 요구'로 둔 줄(skip)이라도 상품화 앱 항목이면 우리 결과보고서에도 보인다
+  const live = ((o.payload ?? null) as { live?: { report?: { items?: LiveItem[] } } } | null)?.live?.report?.items ?? [];
+  const inSp = (l: ReqLine) => live.some((x) => (l.ext && x.hashId ? x.hashId === l.ext : x.content.trim() === l.text.trim()));
+  return ((o.checked as { lines?: ReqLine[] } | null)?.lines ?? []).filter((l) => !l.gone && (!l.skip || isLate(l) || inSp(l))).map((l) => (isLate(l) ? { ...l, lateShow: true } : l));
 }
 
 /** 테크베이 차 항목: 확인한 요청 줄(상품화 앱 결과 미리 채움), 확인한 줄이 없으면 상품화 앱 항목 그대로 */
