@@ -519,13 +519,23 @@ export async function coveredReqs(db: Db, roId: string): Promise<Set<number> | u
  * 빠진 요청 줄 정리(진단 단계): add = 다시 풀어 진단 줄로 넣기, keep = 기타 요구 맞음(또는 직접 넣음)으로 닫기.
  * 이미 입고된 건도 이것으로 고친다(대표 질문 2026-12-01, RO-2612-0005)
  */
-export async function settleTechbayGap(db: Db, actor: { id: string; roles: Role[] }, roId: string, no: number, mode: "add" | "keep") {
+export async function settleTechbayGap(db: Db, actor: { id: string; roles: Role[] }, roId: string, no: number, mode: "add" | "keep" | "link", damageId?: string) {
   if (!actor.roles.some((x) => DIAG_ROLES.includes(x))) throw new RepairError("손상 진단은 기술자·공장장·대표가 합니다");
   const r = await roRow(db, roId);
   mustDiagnose(r);
   const [v] = await db.select({ options: vehicle.options, bodyType: vehicle.bodyType, modelBody: vehicle.modelBody, model: vehicle.model, maker: vehicle.maker }).from(vehicle).where(eq(vehicle.id, r.vehicleId));
   const g = (await techbayGaps(db, r.consultationId, bodyOf(v, (await loadBasis(db)).bodyWords), await coveredReqs(db, roId))).find((x) => x.no === no);
   if (!g) throw new RepairError(`테크베이 요청 ${no}번 줄은 이미 정리했습니다`);
+  // 이미 있는 진단 줄에 맡기기(대표 2026-12-28 51루1411 요7): 그 줄의 '맡은 요청'에 이 요청 번호를 더한다.
+  // 그 진단 번호에 넣은 견적 줄·공정 칸이 진행표·결과보고서에서 이 요청으로 이어진다
+  if (mode === "link") {
+    const [d] = damageId ? await db.select({ id: roDamage.id, seq: roDamage.seq, part: roDamage.part, subPart: roDamage.subPart, reqNos: roDamage.reqNos }).from(roDamage).where(and(eq(roDamage.id, damageId), eq(roDamage.repairOrderId, roId))) : [];
+    if (!d) throw new RepairError("이 요청을 맡길 진단 번호를 고르세요");
+    const reqNos = [...new Set([...(d.reqNos ?? []), no])].sort((a, b) => a - b);
+    await db.update(roDamage).set({ reqNos, updatedAt: new Date() }).where(eq(roDamage.id, d.id));
+    await writeAudit(db, { actorId: actor.id, action: "repair.techbay_link", entityType: "repair_order", entityId: r.docNo, after: { no, text: g.text, damage: d.seq, reqNos } });
+    return d.seq;
+  }
   if (mode === "keep") {
     await settleTechbayLine(db, r.consultationId, no, { kept: true }, bodyOf(v, (await loadBasis(db)).bodyWords));
     await writeAudit(db, { actorId: actor.id, action: "repair.techbay_keep", entityType: "repair_order", entityId: r.docNo, after: { no, text: g.text } });

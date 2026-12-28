@@ -15,7 +15,8 @@ import {
 import { getRepair, techbayGapsOf } from "@/modules/repair/service";
 import { statementOf } from "@/modules/repair/inspect";
 import { itemLabel, REQ_METHOD_LABEL } from "@/modules/partner/techbay-items";
-import { ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
+import { circled, ZONE_KIND_LABEL } from "@/modules/repair/damage-text";
+import { partName } from "@/modules/repair/rules";
 import { freshFor, freshForMany } from "@/modules/platform/fresh";
 import {
   fuelLabel,
@@ -1033,11 +1034,21 @@ export default async function RepairDetail({
                                 <SubmitButton>진단 줄로 넣기</SubmitButton>
                               </form>
                             )}
-                            <form action={techbayGapAction}>
+                            {/* 직접 넣은 작업이 이미 있는 진단 번호에 들어가면 그 번호에 이 요청을 잇는다(대표 2026-12-28 51루1411 요7: 기타 요구로만 닫아 견적·공정·결과보고서가 끊김) */}
+                            <form action={techbayGapAction} className="flex flex-wrap items-end gap-2">
                               <input type="hidden" name="id" value={r.id} />
                               <input type="hidden" name="no" value={g.no} />
                               <input type="hidden" name="mode" value="keep" />
-                              <SubmitButton variant="secondary">직접 넣음·기타 요구 맞음</SubmitButton>
+                              <SelectField
+                                help="tb.gapTarget"
+                                name="damageId"
+                                defaultValue=""
+                                options={[
+                                  { value: "", label: "기타 요구(넣을 작업 없음)" },
+                                  ...r.damages.map((d) => ({ value: d.id, label: `${circled(d.seq)} ${partName(d.part, d.subPart)}${d.reqNos?.length ? `(요${d.reqNos.join("·요")})` : ""}에 잇기` })),
+                                ]}
+                              />
+                              <SubmitButton variant="secondary">정리</SubmitButton>
                             </form>
                           </span>
                         ) : (

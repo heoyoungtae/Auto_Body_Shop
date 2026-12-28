@@ -211,6 +211,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "repair.diagnosis_auto": "테크베이 주문 진단 자동 확인(간소화)",
   "repair.techbay_add": "테크베이 요청 줄을 진단에 넣음",
   "repair.techbay_keep": "테크베이 요청 줄을 기타 요구로 정리함",
+  "repair.techbay_link": "테크베이 요청 줄을 진단 번호에 이음",
   "repair.diagnosis_reopen": "손상 진단 다시 열기",
   "repair.deliver": "차량 출고(고객 인도)",
   "inspect.start": "최종 검사 시작",

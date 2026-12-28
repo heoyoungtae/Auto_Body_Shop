@@ -780,4 +780,27 @@ describe("업체 주문 앱(테크베이)", () => {
     expect((cs.damageParts ?? "").split("\n")).toHaveLength(3);
     await confirmDiagnosis(db, foreman, roId, "");
   });
+
+  it("빠진 요청 줄을 이미 있는 진단 번호에 이으면 그 번호가 요청을 맡는다(대표 2026-12-28 51루1411 요7)", async () => {
+    const tb = fakeTechbay(true);
+    await techbayRequestCode(db, advisor(), "010-1234-5678", tb.f);
+    await techbayLogin(db, advisor(), "123456", tb.f, now);
+    const cid = await createBusinessCustomer(db, ids.advisor, { name: "피알앤디2", phone: "", memo: "", ...biz({ portal: "techbay" }) });
+    const [made] = await importTechbayOrders(db, advisor(), cid, ["ord3"], tb.f, now);
+    const { startRepair, seedDiagnosis, techbayGapsOf, settleTechbayGap, listDamage } = await import("@/modules/repair/service");
+    const { confirmTechbayCheck } = await import("@/modules/partner/techbay-check");
+    await confirmTechbayCheck(db, advisor(), made.consultId, { 2: { skip: true } }, [], now);
+    const { id: roId } = await startRepair(db, ids.advisor, made.consultId, now);
+    await db.update(repairOrder).set({ status: "checked" }).where(eq(repairOrder.id, roId));
+    await seedDiagnosis(db, ids.advisor, roId);
+    const foreman = { id: ids.manager, roles: ["plant_manager" as const] };
+    const first = (await listDamage(db, roId))[0];
+    await expect(settleTechbayGap(db, foreman, roId, 2, "link")).rejects.toThrow(/진단 번호를 고르세요/);
+    expect(await settleTechbayGap(db, foreman, roId, 2, "link", first.id)).toBe(first.seq);
+    const after = (await listDamage(db, roId)).find((d) => d.id === first.id)!;
+    expect(after.reqNos).toEqual([...new Set([...(first.reqNos ?? []), 2])].sort((a, b) => a - b));
+    expect(await techbayGapsOf(db, roId)).toEqual([]);
+    // 진단 줄은 늘지 않는다
+    expect(await listDamage(db, roId)).toHaveLength(2);
+  });
 });
