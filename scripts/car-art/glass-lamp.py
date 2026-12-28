@@ -308,7 +308,8 @@ def main():
         # 칠은 선 굵기 반만큼 넓혀 차 모양 안으로 자른다(대표 2026-12-26 "경계 벗어나 번짐"): 칸은 선 안쪽에서 끝나
         # 차 바깥 테두리·선 가장자리에 차 색이 가는 줄로 비쳐 보였다. 넓힌 만큼은 선 밑이라 옆 칸을 덮지 않는다
         G = lambda m: (cv2.dilate(m, np.ones((5, 5), np.uint8)) & body) | m
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path(G(mask(lab, s.get(k, []), c2, True)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G), **({"plate": path(G(mask(lab, s["plate"], c2)))} if s.get("plate") else {})}
+        # "cut": 은색·검정 칠이 덮지 않을 작은 구멍 칸(칠을 넓힐 때 메워짐 — 아반떼 MD 현대 엠블럼 H 옆 검은 구멍, 대표 2026-12-28)
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path(G(mask(lab, s.get(k, []), c2, True)) & (1 - np.isin(lab, list(set(s.get("cut", [])) - set(s.get(k, [])))).astype(np.uint8)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G), **({"plate": path(G(mask(lab, s["plate"], c2)))} if s.get("plate") else {})}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
