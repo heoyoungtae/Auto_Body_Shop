@@ -343,6 +343,7 @@ export function CarMap({
                     {/* 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩, 대표 2026-12-25 실제 차 사진) */}
                     {mask.trim && <path d={mask.trim} fill="var(--car-trim)" />}
                     {mask.chrome && <path d={mask.chrome} fill="var(--car-chrome)" />}
+                    {mask.plate && <path d={mask.plate} fill="var(--car-plate)" />}
                     <path d={mask.glass} fill="var(--car-glass)" />
                     <path d={mask.lamp} fill="var(--car-lamp)" />
                     <path d={mask.tail} fill="var(--car-tail)" />

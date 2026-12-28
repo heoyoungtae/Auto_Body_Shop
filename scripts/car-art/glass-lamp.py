@@ -308,14 +308,14 @@ def main():
         # 칠은 선 굵기 반만큼 넓혀 차 모양 안으로 자른다(대표 2026-12-26 "경계 벗어나 번짐"): 칸은 선 안쪽에서 끝나
         # 차 바깥 테두리·선 가장자리에 차 색이 가는 줄로 비쳐 보였다. 넓힌 만큼은 선 밑이라 옆 칸을 덮지 않는다
         G = lambda m: (cv2.dilate(m, np.ones((5, 5), np.uint8)) & body) | m
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path(G(mask(lab, s.get(k, []), c2, True)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G)}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path(G(mask(lab, s.get(k, []), c2, True)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G), **({"plate": path(G(mask(lab, s["plate"], c2)))} if s.get("plate") else {})}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
             "// 만든 파일: scripts/car-art/glass-lamp.py (glass-lamp.json). 손으로 고치지 말 것.\n"
             "// 차 그림을 차 색으로 칠할 때 유리·전조등·후미등 자리는 차 색을 빼고 원래 옅은 색으로 덮는다(대표 2026-12-16).\n"
             "// body=차 전체 모양(선화 바깥을 뺀 곳). 좌표는 선화 그림(public/car/*.svg) viewBox 기준.\n"
-            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; /** 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩) — 짙은 회색 */ trim: string; /** 은색·크롬 가니시(운영 사진에서 은색인 곳만, 대표 2026-12-26) — 밝은 은색 */ chrome: string; lamp: string; tail: string };\n\n"
+            "export type ArtMask = { w: number; h: number; /** 차 전체 모양(빈틈 메우기) */ body: string; /** 타이어(차 색 빼고 타이어 색) */ tire: string; /** 옆모습 휠(림) — 타이어보다 밝게 */ rim: string; /** 옆모습 바퀴집(타이어와 휠 아치 사이, 펜더 안쪽 라이너) — 짙은 회색 */ well: string; glass: string; /** 칠하지 않은 검은 플라스틱(휠 아치·문 아래·범퍼 아래 클래딩) — 짙은 회색 */ trim: string; /** 은색·크롬 가니시(운영 사진에서 은색인 곳만, 대표 2026-12-26) — 밝은 은색 */ chrome: string; lamp: string; tail: string; /** 번호판 자리 흰색(대표 2026-12-28 SM6, 정한 차만) */ plate?: string };\n\n"
             f"export const ART_MASK: Record<string, ArtMask> = {{\n{body},\n}};\n"
         )
 
