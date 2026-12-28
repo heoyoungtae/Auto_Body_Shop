@@ -52,6 +52,7 @@ ART['trax_crossover'] = load_ts('car-art-trax-crossover.ts', 'ArtBody = {')
 ART['trax'] = load_ts('car-art-trax.ts', 'ArtBody = {')
 ART['seltos'] = load_ts('car-art-seltos.ts', 'ArtBody = {')
 ART['seltos_fl'] = load_ts('car-art-seltos-fl.ts', 'ArtBody = {')
+ART['sonata_dn8_early'] = load_ts('car-art-sonata-dn8-early.ts', 'ArtBody = {')
 ART['k8'] = load_ts('car-art-k8.ts', 'ArtBody = {')
 ART['tucson_nx4'] = load_ts('car-art-tucson-nx4.ts', 'ArtBody = {')
 # 세 번째 묶음(2026-12-25): SUV 는 A·B·C·D, 세단은 A·B·C
@@ -269,5 +270,5 @@ import type { Shape } from "./body-map";
 export type PillarArt = { shapes: Shape[]; cut: Record<string, string>; /** 칸 상자를 바꾼 부위(뒤펜더는 벨트 라인부터) */ box: Record<string, [number, number, number, number]>; /** 번호 자리를 옮긴 칸(면 → 부위 → 칸 번호 → [x,y]) */ anchor: Record<"side" | "front" | "top" | "rear", Record<string, Record<string, [number, number]>>> };
 
 '''
-open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup" | "coupe" | "hatch3" | "jeep" | "minivan" | "ray" | "accent" | "accent_sedan" | "grandeur" | "grandeur_hg" | "grandeur_ig" | "sonata_lf" | "k7_yg" | "k7_premier" | "casper" | "tivoli" | "trax_crossover" | "trax" | "seltos" | "seltos_fl" | "k8" | "tucson_nx4" | "avante_cn7" | "avante_cn7fl" | "santafe_cm" | "santafe_tm" | "santafe_mx5" | "santafe_dm" | "palisade" | "sorento_mq4" | "model3" | "sportage_nq5" | "sonata_dn8" | "kona_sx2" | "kona_os" | "g80_dh" | "k5_dl3" | "k5_jf" | "ioniq5" | "morning_ja" | "spark_m300" | "bmw5_g30" | "avante_md" | "sm6" | "g70" | "g70_sb" | "korando_c300" | "gv70" | "venue" | "gv80", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')
+open(TS, 'w', encoding='utf-8').write(head + 'export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "pickup" | "coupe" | "hatch3" | "jeep" | "minivan" | "ray" | "accent" | "accent_sedan" | "grandeur" | "grandeur_hg" | "grandeur_ig" | "sonata_lf" | "k7_yg" | "k7_premier" | "casper" | "tivoli" | "trax_crossover" | "trax" | "seltos" | "seltos_fl" | "sonata_dn8_early" | "k8" | "tucson_nx4" | "avante_cn7" | "avante_cn7fl" | "santafe_cm" | "santafe_tm" | "santafe_mx5" | "santafe_dm" | "palisade" | "sorento_mq4" | "model3" | "sportage_nq5" | "sonata_dn8" | "kona_sx2" | "kona_os" | "g80_dh" | "k5_dl3" | "k5_jf" | "ioniq5" | "morning_ja" | "spark_m300" | "bmw5_g30" | "avante_md" | "sm6" | "g70" | "g70_sb" | "korando_c300" | "gv70" | "venue" | "gv80", PillarArt> = ' + json.dumps(res, ensure_ascii=False, indent=1) + ';\n')
 print('ok', TS, {b: (len(v['shapes']), sorted(v['cut'])) for b, v in res.items()})

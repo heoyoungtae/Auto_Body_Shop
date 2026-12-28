@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BODY_PARTS, BODY_TYPES, bodyGuess, bodyOf, carOf, cellPoint, partsOf, viewDefsOf, type BodyType, cellAt, cellLabel, cellsLabel, fromLegacy, isPart, sideCell, parseCells, partName, shapeOf, SUB_PARTS, VIEW_DEFS, viewsOf } from "@/modules/repair/body-map";
+import { BODY_PARTS, BODY_TYPES, bodyByYear, bodyGuess, bodyOf, carOf, cellPoint, partsOf, viewDefsOf, type BodyType, cellAt, cellLabel, cellsLabel, fromLegacy, isPart, sideCell, parseCells, partName, shapeOf, SUB_PARTS, VIEW_DEFS, viewsOf } from "@/modules/repair/body-map";
 import { cleanMarks, damageSeverity } from "@/modules/repair/rules";
 import { partGroup } from "@/modules/repair/labor";
 import { normBodyWords } from "@/modules/repair/estimate-basis";
@@ -196,7 +196,7 @@ describe("안쪽 골격(대표 2026-12-10, 법정 성능·상태점검기록부 
       const frame = viewDefsOf(b).find((v) => v.view === "frame")!;
       const ids = frame.shapes.map((s) => s.part);
       for (const p of ["radiator_support", "front_panel", "cross_member", "l_inside", "r_f_member", "l_r_wheelhouse", "dash_panel", "floor_panel", "rear_panel"]) expect(ids, `${b} ${p}`).toContain(p);
-      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "k8" || b === "model3" || b === "sonata_dn8" || b === "g80_dh" || b === "k5_dl3" || b === "k5_jf" || b === "bmw5_g30" || b === "avante_md" || b === "sm6" || b === "g70" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
+      expect(ids.includes("package_tray"), b).toBe(b === "sedan" || b === "accent_sedan" || b === "grandeur" || b === "grandeur_hg" || b === "grandeur_ig" || b === "sonata_lf" || b === "k7_yg" || b === "k7_premier" || b === "k8" || b === "model3" || b === "sonata_dn8" || b === "sonata_dn8_early" || b === "g80_dh" || b === "k5_dl3" || b === "k5_jf" || b === "bmw5_g30" || b === "avante_md" || b === "sm6" || b === "g70" || b === "avante_cn7" || b === "avante_cn7fl" || b === "coupe");
       expect(ids.includes("trunk_floor"), b).toBe(b !== "truck" && b !== "pickup");
     }
     expect(viewsOf("radiator_support")).toEqual(["frame"]);
@@ -529,6 +529,13 @@ describe("쏘렌토 MQ4·모델 3·스포티지 NQ5·쏘나타 DN8·코나 SX2·
     expect(bodyOf({ maker: "기아", model: "쏘렌토 4세대 (MQ4)" })).toBe("sorento_mq4");
     for (const m of ["디 올 뉴 스포티지 (NQ5)", "더 뉴 스포티지 5세대(NQ5)"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("sportage_nq5");
     for (const m of ["쏘나타 (DN8)", "쏘나타 디 엣지 하이브리드(DN8)"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("sonata_dn8");
+    // 연식으로 나눔(대표 2026-12-28): 2022년식까지 전기형, 2023년식부터 디 엣지
+    expect(bodyOf({ maker: "현대", model: "쏘나타 (DN8)", year: 2021 })).toBe("sonata_dn8_early");
+    expect(bodyOf({ maker: "현대", model: "쏘나타 (DN8)", year: 2023 })).toBe("sonata_dn8");
+    expect(bodyOf({ modelBody: "sonata_dn8", model: "쏘나타", year: 2022 })).toBe("sonata_dn8_early");
+    expect(bodyOf({ modelBody: "sonata_dn8", model: "쏘나타", year: 2024 })).toBe("sonata_dn8");
+    expect(bodyOf({ bodyType: "sonata_dn8", year: 2020 })).toBe("sonata_dn8");
+    expect(bodyByYear("sonata_dn8", null)).toBe("sonata_dn8");
     expect(bodyOf({ maker: "현대", model: "디 올 뉴 코나(SX2)" })).toBe("kona_sx2");
     expect(bodyOf({ maker: "현대", model: "더 뉴 코나" })).toBe("kona_os");
     expect(bodyOf({ maker: "테슬라", model: "모델 3" })).toBe("model3");

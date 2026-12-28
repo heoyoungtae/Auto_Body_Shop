@@ -7,7 +7,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { estimate, estimateLine, repairOrder, stockItemFit, vehicle, vehicleMaker, vehicleModel, vehicleModelFl } from "@/db/schema";
-import { bodyName, isBodyType, isModelBody, modelBodyFor, sharedKeyOf } from "@/modules/repair/body-map";
+import { bodyByYear, bodyName, isBodyType, isModelBody, modelBodyFor, sharedKeyOf } from "@/modules/repair/body-map";
 import { loadBasis } from "@/modules/repair/estimate-basis-store";
 import { isOrigin } from "@/modules/repair/partner-rate-rules";
 import { writeAudit } from "@/modules/platform/audit";
@@ -127,7 +127,7 @@ export async function linkVehicleModels(db: Db, ids?: string[]): Promise<number>
       flId = r.modelId === null ? null : r.flId;
     }
     const row = modelId ? rowOf.get(modelId) : undefined;
-    const modelBody = modelBodyFor(row?.body, bodyName(c), bodyWords, sharedBody);
+    const modelBody = bodyByYear(modelBodyFor(row?.body, bodyName(c), bodyWords, sharedBody), c.year);
     const modelOrigin = isOrigin(row?.origin) ? row.origin : null;
     if (modelId === c.modelId && flId === c.flId && modelBody === c.modelBody && modelOrigin === c.modelOrigin) continue;
     await db

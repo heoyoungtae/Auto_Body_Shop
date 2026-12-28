@@ -14,7 +14,7 @@
   모드 trax — 쉐보레 트랙스 1세대(2017 부분변경 참고 그림), SUV와 같은 부위
   모드 trc — 쉐보레 트랙스 크로스오버(2023 RS 참고 그림), SUV와 같은 부위
   모드 mq4·nq5·sx2·kos — 기아 쏘렌토 MQ4·스포티지 NQ5·현대 코나 SX2·코나 OS, SUV와 같은 부위
-  모드 md3·dn8·dh — 테슬라 모델 3·현대 쏘나타 DN8 디 엣지·제네시스 G80 DH, 세단과 같은 부위
+  모드 md3·dn8·dn8e·dh — 테슬라 모델 3·현대 쏘나타 DN8 디 엣지·DN8 전기형·제네시스 G80 DH, 세단과 같은 부위
   모드 dl3·jf·iq5 — 기아 K5 DL3·K5 JF(2016 부분변경 전)·현대 아이오닉 5, K5는 세단·아이오닉 5는 SUV와 같은 부위
   모드 ja·sp — 기아 모닝 JA·쉐보레 스파크 M300, 해치백과 같은 부위
   모드 g30·md·sm6·g70·g70sb — BMW 5시리즈 G30·현대 아반떼 MD·SM6·제네시스 G70·G70 슈팅브레이크, 세단과 같은 부위
@@ -71,6 +71,8 @@ CFG = {
             'wheels': [(160.3, 229, 62, 47.1), (611.3, 229, 62, 47.1)]},
     'dn8': {'name': 'sonata-dn8', 'const': 'SONATA_DN8_ART', 'title': '세단(쏘나타 DN8)', 'what': '현대 쏘나타 DN8 디 엣지(2024)', 'note': '세단(sedan)와 같은 부위 id',
             'wheels': [(167.5, 197.7, 57, 43.3), (653.5, 197.7, 57, 43.3)]},
+    'dn8e': {'name': 'sonata-dn8-early', 'const': 'SONATA_DN8_EARLY_ART', 'title': '세단(쏘나타 DN8 전기형)', 'what': '현대 쏘나타 DN8 전기형(2019 센슈어스)', 'note': '세단(sedan)와 같은 부위 id',
+             'wheels': [(167.5, 197.7, 57, 43.3), (653.5, 197.7, 57, 43.3)]},
     'sx2': {'name': 'kona-sx2', 'const': 'KONA_SX2_ART', 'title': 'SUV(코나 SX2)', 'what': '현대 코나 SX2(2023)', 'note': 'SUV(suv)와 같은 부위 id',
             'wheels': [(147, 216.8, 54.7, 41.6), (593, 216.8, 54.7, 41.6)]},
     'kos': {'name': 'kona-os', 'const': 'KONA_OS_ART', 'title': 'SUV(코나 OS)', 'what': '현대 코나 OS(2018)', 'note': 'SUV(suv)와 같은 부위 id',
