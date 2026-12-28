@@ -16664,8 +16664,8 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
       142.3
      ],
      "8": [
-      151.1,
-      140.9
+      145.3,
+      142.3
      ]
     }
    }
