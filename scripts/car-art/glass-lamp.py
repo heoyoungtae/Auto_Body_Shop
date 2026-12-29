@@ -66,10 +66,10 @@ def from_poly(lab, poly):
     return fill(m) & cv2.dilate(pm, K)
 
 
-def mask(lab, spec, c2, holes=False):
+def mask(lab, spec, c2, holes=False, raw=True):
     m = np.zeros(lab.shape, np.uint8)
     ids = [x for x in spec if isinstance(x, int)]
-    raws = [x["raw"] for x in spec if isinstance(x, dict)]
+    raws = [x["raw"] for x in spec if isinstance(x, dict)] if raw else []
     polys = [x for x in spec if isinstance(x, list)]
     if ids:
         m |= from_ids(lab, ids, holes)
@@ -80,6 +80,15 @@ def mask(lab, spec, c2, holes=False):
         m |= from_poly(lab, p)
         if c2 is not None:
             m |= from_poly(lab, [[c2 - x, y] for x, y in p])
+    return m
+
+
+def raw_of(lab, spec):
+    """은색·검정 칠의 {"raw": 다각형}은 넓히지 않고 그대로(아이오닉 5 뒤 'IONIQ 5' 글자, 대표 2026-12-29 — 넓히면 O·Q 구멍과 N 사선이 메워짐)"""
+    m = np.zeros(lab.shape, np.uint8)
+    for x in spec:
+        if isinstance(x, dict):
+            cv2.fillPoly(m, [np.array(x["raw"], np.int32)], 1)
     return m
 
 
@@ -309,7 +318,7 @@ def main():
         # 차 바깥 테두리·선 가장자리에 차 색이 가는 줄로 비쳐 보였다. 넓힌 만큼은 선 밑이라 옆 칸을 덮지 않는다
         G = lambda m: (cv2.dilate(m, np.ones((5, 5), np.uint8)) & body) | m
         # "cut": 은색·검정 칠이 덮지 않을 작은 구멍 칸(칠을 넓힐 때 메워짐 — 아반떼 MD 현대 엠블럼 H 옆 검은 구멍, 대표 2026-12-28)
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path(G(mask(lab, s.get(k, []), c2, True)) & (1 - np.isin(lab, list(set(s.get("cut", [])) - set(s.get(k, [])))).astype(np.uint8)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G), **({"plate": path(G(mask(lab, s["plate"], c2)))} if s.get("plate") else {})}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path((G(mask(lab, s.get(k, []), c2, True, False)) | raw_of(lab, s.get(k, []))) & (1 - np.isin(lab, list(set(s.get("cut", [])) - {x for x in s.get(k, []) if isinstance(x, int)})).astype(np.uint8)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G), **({"plate": path(G(mask(lab, s["plate"], c2)))} if s.get("plate") else {})}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
