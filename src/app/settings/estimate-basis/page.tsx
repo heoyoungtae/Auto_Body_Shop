@@ -60,6 +60,7 @@ const SHORT: Record<BodyType, string> = {
   k5_dl3: "K5 DL3",
   k5_jf: "K5 JF",
   ioniq5: "아이오닉 5",
+  ioniq5_fl: "더 뉴 아이오닉 5",
   bmw5_g30: "5시리즈 G30",
   avante_md: "아반떼 MD",
   sm6: "SM6",
