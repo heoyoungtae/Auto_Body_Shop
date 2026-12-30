@@ -18391,9 +18391,9 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     "part": "s_a_pillar",
     "d": "M142.3,58.4 L154,58.4 L191.6,24.5 L183.7,22.6 Z",
     "box": [
-     149.5,
+     149.3,
      49.9,
-     13.9,
+     14.1,
      8.5
     ],
     "pin": [
@@ -18434,9 +18434,9 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     "d": "M374,30.5 L380,50.4 L404,48.5 L394,28.5 Z",
     "box": [
      374.0,
-     29.4,
+     29.3,
      30.0,
-     21.0
+     21.1
     ]
    }
   ],
@@ -18452,7 +18452,7 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "s_f_door": [
     150.1,
     56.4,
-    103.7,
+    103.9,
     78.6
    ],
    "s_r_door": [
@@ -18472,8 +18472,8 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
    "side": {
     "f_bumper": {
      "0": [
-      31.0,
-      89.9
+      30.8,
+      91.4
      ],
      "5": [
       53.3,
@@ -18499,11 +18499,11 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      ],
      "6": [
       141.1,
-      133.8
+      133.7
      ],
      "7": [
       143.1,
-      117.8
+      117.7
      ],
      "8": [
       144.7,
@@ -18540,32 +18540,28 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     },
     "trunk": {
      "0": [
-      397.6,
-      33.8
-     ],
-     "1": [
-      397.6,
-      33.8
+      397.0,
+      33.4
      ],
      "2": [
-      397.6,
-      33.8
+      397.0,
+      33.4
      ],
      "3": [
-      397.6,
-      33.8
+      397.0,
+      33.4
      ],
      "4": [
-      397.6,
-      33.8
+      397.0,
+      33.4
      ],
      "6": [
-      397.6,
-      33.8
+      397.0,
+      33.4
      ],
      "7": [
-      397.7,
-      34.0
+      397.0,
+      33.4
      ]
     },
     "r_bumper": {
@@ -18577,11 +18573,11 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     "s_d_pillar": {
      "2": [
       384.5,
-      36.4
+      36.3
      ],
      "5": [
       384.5,
-      42.4
+      42.3
      ]
     }
    },
