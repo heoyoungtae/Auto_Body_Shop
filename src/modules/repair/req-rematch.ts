@@ -163,9 +163,10 @@ export async function rematchRequests(db: Db, roId: string, now = new Date(), f?
   for (const no of mk.back) parts.push(`${reqTag([no])} 다시 생김`);
   await writeAudit(db, { actorId: null, action: "portal.rematch", entityType: "repair_order", entityId: ro.docNo, after: { plus: mk.plus, minus: mk.minus, back: mk.back, matched } });
   if (parts.length) await notifyRole(db, "plant_manager", `${ro.docNo} 상품화 요청이 바뀌어 견적 줄에 다시 맞췄습니다: ${parts.join(", ")}`.slice(0, 300), `tb-rematch-${ro.id}-${at.slice(0, 16)}`, `/repairs/${ro.id}`);
-  // 그 차 관제를 바로 읽어 공정 칸을 맞춘다
+  // 그 차 관제를 바로 읽어 공정 칸·요청 짝을 맞춘다. 관제 상세·우리 칸이 그대로여도 요청 줄이 바뀌었으니 꼭 맞춘다
+  // (대표 2026-12-30 106더4982: 지문이 같아 30분 건너뛰어 '관제 요청 항목이 우리 요청과 짝이 없습니다'가 남음)
   const { rscSyncRo } = await import("@/modules/partner/rsc-follow");
-  await rscSyncRo(db, roId, now, f).catch(() => null);
+  await rscSyncRo(db, roId, now, f, true).catch(() => null);
   return { plus: mk.plus, minus: mk.minus, matched };
 }
 
