@@ -10,6 +10,7 @@ import { fastSyncState, fastSyncTick, resetFastSync } from "@/modules/partner/fa
 import { punchedNow } from "@/modules/partner/sync-timing";
 import { askRscSync, takeRscSync } from "@/modules/partner/rsc-sync-queue";
 import { rscSyncRo } from "@/modules/partner/rsc-follow";
+import { rematchRequests } from "@/modules/repair/req-rematch";
 import { techbayLogin, techbayRequestCode } from "@/modules/partner/service";
 import { approvedRepair } from "./flow";
 import { seedShop, testDb } from "./db";
@@ -170,6 +171,46 @@ describe("관제 빠른 확인", () => {
     expect((await rscSyncRo(db, roId, new Date(t0.getTime() + 3 * 60_000), f))?.ok).toBe(true);
     const [after] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
     expect(after.rscLocal).toBe(true);
+  });
+
+  it("상품화 요청이 늘면 관제·우리 칸이 그대로여도 바로 관제 요청과 짝짓는다(대표 2026-12-30 106더4982)", async () => {
+    const { plate, roId } = await setup(true);
+    const items = [
+      { id: 2001, content: "앞 범퍼 - 한판도색" },
+      { id: 2002, content: "운전석 사이드스커트 가니쉬 - 교체" },
+    ];
+    const f = (async (url: string) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: 501, car_number: plate } }], next_cursor: null });
+      if (u.startsWith("/api/vehicles/501")) {
+        const d = detail(plate) as Record<string, unknown> & ReturnType<typeof detail>;
+        d.parts[0].assigned_tasks.push({ id: 101, task_type: { name: "부착" }, status: "대기", started_at: null, work_started_at: null, completed_at: null, workspace_location: null } as never);
+        return json({ ...d, order_links: [{ order_items: items }] });
+      }
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    const [po] = await db.select().from(portalOrder).where(eq(portalOrder.consultationId, (await db.select().from(repairOrder).where(eq(repairOrder.id, roId)))[0].consultationId!));
+    const line = (no: number, text: string, ext: string) => ({ no, type: "판금/도색", text, read: text, ext, skip: false, items: [], method: null });
+    await db.update(portalOrder).set({ checked: { at: "2026-11-09T00:00:00Z", by: ids.owner, lines: [line(1, items[0].content, "h1")] } }).where(eq(portalOrder.id, po.id));
+    const t0 = new Date("2026-11-09T07:00:00Z");
+    expect((await rscSyncRo(db, roId, t0, f))?.ok).toBe(true);
+    const rscOf = async () => ((await db.select().from(portalOrder).where(eq(portalOrder.id, po.id)))[0].checked?.lines as { no: number; rsc?: string }[]).map((l) => [l.no, l.rsc ?? null]);
+    expect(await rscOf()).toEqual([[1, "2001"]]);
+    // 한 번 더 읽어 지문을 굳힌다(첫 맞추기가 바꾼 칸 때문에 지문이 한 번 바뀜). 이제부터 그대로면 30분 건너뜀
+    await rscSyncRo(db, roId, new Date(t0.getTime() + 30_000), f);
+    // 승인 뒤 상품화 앱에 요청이 더해짐(요2+): 관제 상세·우리 칸은 그대로
+    const [cur] = await db.select().from(portalOrder).where(eq(portalOrder.id, po.id));
+    const ck = cur.checked as { at: string; by: string; lines: unknown[] };
+    await db
+      .update(portalOrder)
+      .set({ checked: { ...ck, lines: [...ck.lines, line(2, items[1].content, "h2")] }, payload: { ...(cur.payload ?? {}), added: [{ content: items[1].content, hashId: "h2" }] } })
+      .where(eq(portalOrder.id, po.id));
+    await rematchRequests(db, roId, new Date(t0.getTime() + 60_000), f);
+    expect(await rscOf()).toEqual([
+      [1, "2001"],
+      [2, "2002"],
+    ]);
   });
 
   it("작업 보드 모양이 다르면 빠른 확인만 한 시간 쉬고 대표에게 알린다", async () => {
