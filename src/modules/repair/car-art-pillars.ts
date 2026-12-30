@@ -15305,7 +15305,7 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
     },
     "f_bumper": {
      "6": [
-      37.0,
+      36.4,
       144.3
      ],
      "7": [
@@ -15343,26 +15343,6 @@ export const PILLAR_ART: Record<"sedan" | "hatch" | "suv" | "van" | "truck" | "p
      "5": [
       181.6,
       87.7
-     ]
-    },
-    "r_f_wheel": {
-     "2": [
-      24.7,
-      139.7
-     ],
-     "5": [
-      31.5,
-      156.6
-     ]
-    },
-    "l_f_wheel": {
-     "0": [
-      168.4,
-      155.7
-     ],
-     "3": [
-      168.4,
-      156.6
      ]
     }
    },
