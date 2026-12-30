@@ -541,7 +541,9 @@ describe("쏘렌토 MQ4·모델 3·스포티지 NQ5·쏘나타 DN8·코나 SX2·
     expect(bodyOf({ maker: "테슬라", model: "모델 3" })).toBe("model3");
     for (const m of ["K5 3세대", "K5 하이브리드 3세대"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("k5_dl3");
     for (const m of ["K5 2세대", "더 뉴 K5 2세대"]) expect(bodyOf({ maker: "기아", model: m }), m).toBe("k5_jf");
-    for (const m of ["아이오닉5", "더 뉴 아이오닉5"]) expect(bodyOf({ maker: "현대", model: m }), m).toBe("ioniq5");
+    expect(bodyOf({ maker: "현대", model: "아이오닉5" }), "아이오닉5").toBe("ioniq5");
+    // 더 뉴 아이오닉5(부분변경, 2025~)는 따로 그린 그림(대표 2026-12-29 카드)
+    expect(bodyOf({ maker: "현대", model: "더 뉴 아이오닉5" }), "더 뉴 아이오닉5").toBe("ioniq5_fl");
     // 세대 없는 이름은 예전 그대로(차종 표 줄을 따른다)
     expect(bodyOf({ maker: "현대", model: "코나" })).toBe("suv");
     expect(bodyOf({ maker: "현대", model: "쏘나타" })).toBe("sedan");
