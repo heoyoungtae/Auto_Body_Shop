@@ -217,6 +217,8 @@ def well_of(g, cx, cy, R, lim=1.7):
 def glass_path(lab, s, c2, grow=lambda m: m):
     """유리 안에 든 은색 칸(뒷유리 엠블럼)은 유리에서 뚫어 은색이 보이게(대표 2026-12-26 투싼 뒷유리)"""
     g = grow(mask(lab, s.get("glass", []), c2))
+    # 바퀴집 색 {"raw": 다각형}(유리 가장자리 음영 띠, 대표 2026-12-31 GV70 "몰딩을 따라 유리쪽에 음영") — 유리를 뚫어 밑의 짙은 회색이 보이게
+    g = g & (1 - raw_of(lab, s.get("well", [])))
     ch = [x for x in s.get("chrome", []) if isinstance(x, int)]
     if not ch:
         return path(g)
@@ -288,7 +290,7 @@ def main():
                     # 아치 선이 두 겹인 차는 자동으로 훑으면 칸이 들쭉날쭉 섞였다. 칸 하나는 통째로 바퀴집이거나 차체다.
                     ring = np.zeros_like(tire)
                     cv2.circle(ring, (cx, cy), int(R * 1.7), 1, -1)
-                    wi = cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & ring
+                    wi = cv2.dilate(np.isin(lab, [x for x in s["well"] if isinstance(x, int)]).astype(np.uint8), np.ones((5, 5), np.uint8)) & ring
                     wi = cv2.morphologyEx(wi, cv2.MORPH_CLOSE, K) | (fill(wi) & cv2.dilate(tire, K))
                 else:
                     wi = well_of(g, cx, cy, R)
@@ -305,7 +307,7 @@ def main():
                     wi[lab2 == i] = 1  # 타이어에 맞닿은 조각만(범퍼 앞 허공은 빼고)
                 well |= wi & lo  # 차체 아래선 아래(땅)는 빼고
                 if "well" in s:
-                    well |= cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body  # 정한 칸은 아래 끝까지 통째로
+                    well |= cv2.dilate(np.isin(lab, [x for x in s["well"] if isinstance(x, int)]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body  # 정한 칸은 아래 끝까지 통째로
             well &= 1 - tire
         body = body | tire | well
         if not name.endswith(("-side", "-top")):  # 위에서 본 모습은 타이어 없음(유리만, 대표 2026-12-27 "위에서 본 모습의 유리가 안 맞네")
@@ -313,12 +315,12 @@ def main():
             body = body | tire
             if "well" in s:
                 # 앞·뒷모습 타이어 위 칸(바퀴집·검은 아치 플레어, 운영 사진 대표 2026-12-26): 짙은 회색, 타이어는 그 위에
-                well = (cv2.dilate(np.isin(lab, s["well"]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body) & (1 - tire)
+                well = (cv2.dilate(np.isin(lab, [x for x in s["well"] if isinstance(x, int)]).astype(np.uint8), np.ones((5, 5), np.uint8)) & body) & (1 - tire)
         # 칠은 선 굵기 반만큼 넓혀 차 모양 안으로 자른다(대표 2026-12-26 "경계 벗어나 번짐"): 칸은 선 안쪽에서 끝나
         # 차 바깥 테두리·선 가장자리에 차 색이 가는 줄로 비쳐 보였다. 넓힌 만큼은 선 밑이라 옆 칸을 덮지 않는다
         G = lambda m: (cv2.dilate(m, np.ones((5, 5), np.uint8)) & body) | m
         # "cut": 은색·검정 칠이 덮지 않을 작은 구멍 칸(칠을 넓힐 때 메워짐 — 아반떼 MD 현대 엠블럼 H 옆 검은 구멍, 대표 2026-12-28)
-        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path(G(well) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path((G(mask(lab, s.get(k, []), c2, True, False)) | raw_of(lab, s.get(k, []))) & (1 - np.isin(lab, list(set(s.get("cut", [])) - {x for x in s.get(k, []) if isinstance(x, int)})).astype(np.uint8)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G), **({"plate": path(G(mask(lab, s["plate"], c2)))} if s.get("plate") else {})}
+        res[f"/car/{name}.svg"] = {"w": W, "h": H, "body": path(body), "tire": path(tire), "rim": path(rim), "well": path((G(well) | raw_of(lab, s.get("well", []))) & (1 - tire)), **{k: path(G(mask(lab, s.get(k, []), c2))) for k in ("lamp", "tail")}, **{k: path((G(mask(lab, s.get(k, []), c2, True, False)) | raw_of(lab, s.get(k, []))) & (1 - np.isin(lab, list(set(s.get("cut", [])) - {x for x in s.get(k, []) if isinstance(x, int)})).astype(np.uint8)), holes=True) for k in ("trim", "chrome")}, "glass": glass_path(lab, s, c2, G), **({"plate": path(G(mask(lab, s["plate"], c2)))} if s.get("plate") else {})}
     body = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in res.items())
     with open(dst, "w") as fh:
         fh.write(
