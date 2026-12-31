@@ -26,7 +26,7 @@ import { createHash } from "node:crypto";
 import { loadSync, workNow } from "./sync-timing";
 import { isDue } from "./sync-timing-rules";
 import { rscClient, rscInfo, rscPatch } from "./rsc-service";
-import { loadPartsTask, matchPlan, refreshCellStats, woPlan } from "@/modules/repair/parts-task-store";
+import { loadPartsTask, matchPlan, realignWo, refreshCellStats, woPlan } from "@/modules/repair/parts-task-store";
 import { autoLocked } from "@/modules/repair/body-auto-store";
 import { currentOut, lastOutAt, type PartsOut } from "@/modules/repair/parts-out-rules";
 import { fillEmptyCells, linesForRscPart, pairRscItems, warnPartLines } from "./rsc-pair";
@@ -377,6 +377,12 @@ async function applyCarParts(db: Db, car: Car, d: RscDetail, userOf: (n: string 
   for (const f of await fillEmptyCells(db, car.woId, car.roId, d, byItem)) changed.push({ lines: f.id, n: f.lineIds.length });
   // 견적 줄이 관제 파츠의 요청과 짜임이 안 맞으면 공장장 알림(대표 2026-12-19 잇기 3번, 줄마다 한 번)
   if (car.status !== "done") await warnPartLines(db, car.woId, car.roId, d, byItem);
+  // 관제를 읽을 때마다 진행 중인 차를 계획대로 맞춘다(대표 2026-12-31, 처음 읽기 포함). 모르는 관제 작업 이름이 있거나 관제 칸이 비면 두고,
+  // '관제에 없는 우리 칸' 설정을 끄면 앱만 칸을 만들지 않는다. 시작한 칸은 건드리지 않는다
+  if (car.status !== "done" && !unknown.length && tasks.length && ptCfg.appOnly) {
+    const r = await realignWo(db, car.woId, new Map(tasks.filter((t) => t.partId != null).map((t) => [t.id, t.partId!] as const)));
+    if (r) changed.push({ realign: true, ...(r.cells.length ? { added: r.cells } : {}), ...(r.removed.length ? { removed: r.removed } : {}) });
+  }
   // 통계·평가 구분(진행만·공통·관제만, 대표 2026-12-07). 구분만 바뀐 것은 기록하지 않는다
   await refreshCellStats(db, car.woId);
   if (recalc.length) await recalcSteps(db, recalc, now);

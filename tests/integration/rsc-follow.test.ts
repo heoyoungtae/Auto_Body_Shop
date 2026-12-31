@@ -2,7 +2,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import { appConfig, appUser, auditLog, estimateLine, notification, portalOrder, repairOrder, roDamage, rscLog, vehicle, workDay, workOrder, workStep } from "@/db/schema";
@@ -156,6 +156,8 @@ describe("관제 따라 공정 진행", () => {
     const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
     await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: "o1", consultationId: ro.consultationId, plateNo: v.plateNo });
     await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    // 이 시험은 사이드미러 줄 하나만 본다(다른 승인 줄은 관제 읽기의 계획 맞추기가 칸을 채우므로 뺀다)
+    await db.update(estimateLine).set({ approved: false }).where(eq(estimateLine.estimateId, estimateId));
     const [l] = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, estimateId)).limit(1);
     await db.update(estimateLine).set({ name: "사이드미러 탈부착", category: "detach", laborCode: null, damageId: null, approved: true }).where(eq(estimateLine.id, l.id));
     const wo = await createWorkOrder(db, boss(), roId, now);
@@ -200,6 +202,11 @@ describe("관제 따라 공정 진행", () => {
     expect(m2.byProc.detach).toMatchObject({ app: 1, rsc: 1 });
     expect(m2.restat).toBe(1);
     await db.update(workStep).set({ stat: "rsc_only" }).where(eq(workStep.id, bumper!.id));
+    // 관제 읽기가 계획대로 맞춘다(대표 2026-12-31, 처음 읽기 포함): 빠진 사이드미러 부착은 읽을 때 바로 앱만으로 생긴다
+    const added = (await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id))).filter((x) => x.process === "assemble" && x.rscLocal && !x.startedAt);
+    expect(added.map((x) => x.part)).toContain("사이드미러");
+    // 아래는 예전 규칙으로 빠진 채 남은 차(되살리기 단추·점검): 읽을 때 생긴 칸을 지워 그 상태를 만든다
+    await db.delete(workStep).where(inArray(workStep.id, added.map((x) => x.id)));
     // 지난 규칙으로 없는 칸(사이드미러 부착) 되살리기 → 앱만
     const miss = await missingRuleCells(db, new Date("2026-11-09T05:00:00Z"));
     expect(miss.flatMap((c) => c.cells.map((x) => `${x.part} ${x.process}`))).toContain("사이드미러 assemble");
@@ -288,6 +295,54 @@ describe("관제 따라 공정 진행", () => {
     expect(sheet).toMatchObject({ rscLocal: true, rscTaskId: null, lineIds: [l.id] });
     // 관제에 있는 뒷범퍼 샌딩은 관제 칸 하나만(앱만으로 겹쳐 만들지 않음)
     expect(after.filter((x) => x.part === "뒷범퍼" && x.process === "putty")).toHaveLength(1);
+  });
+
+  it.each([
+    { label: "뒷 공정 전이면 더한다", started: false },
+    { label: "뒷 공정(샌딩)을 시작했으면 만들지 않는다", started: true },
+  ])("관제 읽을 때마다 계획대로: 관제 파츠에 없는 판금 칸은 앱만으로 더한다 — $label(대표 2026-12-31 66라8440 사이드실 판금)", async ({ started }) => {
+    const { roId, estimateId } = await approvedRepair(db, ids, now);
+    const [ro] = await db.select().from(repairOrder).where(eq(repairOrder.id, roId));
+    const [v] = await db.select().from(vehicle).where(eq(vehicle.id, ro.vehicleId));
+    await db.insert(portalOrder).values({ customerId: ro.customerId, platform: "techbay", extId: started ? "o4" : "o3", consultationId: ro.consultationId, plateNo: v.plateNo });
+    await db.update(repairOrder).set({ createdAt: now }).where(eq(repairOrder.id, roId));
+    const [dmg] = await db.insert(roDamage).values({ repairOrderId: roId, seq: 9, part: "r_bumper", kind: "scratch", method: "sheet", suggested: "sheet", createdBy: ids.advisor }).returning();
+    await db.update(estimateLine).set({ approved: false }).where(eq(estimateLine.estimateId, estimateId));
+    const [l] = await db.select().from(estimateLine).where(eq(estimateLine.estimateId, estimateId)).limit(1);
+    await db.update(estimateLine).set({ name: "뒷범퍼 판금", category: "sheet", laborCode: null, damageId: dmg.id, approved: true }).where(eq(estimateLine.id, l.id));
+    const wo = await createWorkOrder(db, boss(), roId, now);
+    await db.delete(workStep).where(eq(workStep.workOrderId, wo.id));
+    await db.update(workOrder).set({ mode: "parts", status: "working" }).where(eq(workOrder.id, wo.id));
+    // 관제 칸(판금 없음)만 있는 지시서. 판금 칸은 아무 데도 없다
+    await db.insert(workStep).values([
+      { workOrderId: wo.id, seq: 1, process: "detach", part: "뒷범퍼", lineIds: [l.id], rscTaskId: 501, startedAt: new Date("2026-11-09T01:00:00Z") },
+      { workOrderId: wo.id, seq: 2, process: "putty", part: "뒷범퍼", lineIds: [l.id], rscTaskId: 502, ...(started ? { startedAt: new Date("2026-11-09T02:00:00Z") } : {}) },
+      { workOrderId: wo.id, seq: 3, process: "paint", part: "뒷범퍼", lineIds: [l.id], rscTaskId: 503 },
+      { workOrderId: wo.id, seq: 4, process: "assemble", part: "뒷범퍼", lineIds: [l.id], rscTaskId: 504 },
+    ]);
+    const task = (id: number, n: string) => ({ id, task_type: { name: n }, status: "대기", started_at: null, work_started_at: null, completed_at: null });
+    const vid = started ? 506 : 505;
+    const detail = {
+      id: vid, car_number: v.plateNo, status: "in_progress", created_at: "2026-11-08T23:00:00",
+      parts: [{ id: 61, part_type: { name: "뒷범퍼" }, assigned_tasks: [task(501, "탈착"), task(502, "샌딩"), task(503, "조색/도장"), task(504, "부착")] }],
+      task_events: [],
+      movement_events: [],
+    };
+    await rscSettings(db, owner(), { url: "", vendorId: "228", username: "jm", password: "pw" });
+    const rsc = (async (url: string) => {
+      const u = String(url).replace("https://reconditioning-shop-control.prnd.co.kr", "");
+      if (u === "/api/auth/login") return json({ token: "t1" });
+      if (u.startsWith("/api/vehicles/search")) return json({ items: [{ vehicle: { id: vid, car_number: v.plateNo } }], next_cursor: null });
+      if (u.startsWith(`/api/vehicles/${vid}`)) return json(detail);
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+    await rscFollowTick(db, new Date("2026-11-09T04:00:00Z"), rsc);
+    const after = await db.select().from(workStep).where(eq(workStep.workOrderId, wo.id));
+    const sheet = after.filter((x) => x.process === "sheet");
+    if (started) expect(sheet).toHaveLength(0);
+    else expect(sheet).toMatchObject([{ part: "뒷범퍼", rscLocal: true, rscTaskId: null, lineIds: [l.id], startedAt: null }]);
+    // 관제 칸은 그대로(지우거나 겹쳐 만들지 않음)
+    expect(after.filter((x) => x.rscTaskId != null)).toHaveLength(4);
   });
 
   it("파츠×작업(우리 앱 기준 끔): 관제 대기 칸은 작업 중·담당을 비우고, 잡은 사람이 있으면 그 사람으로 따라간다(대표 2026-12-11)", async () => {
