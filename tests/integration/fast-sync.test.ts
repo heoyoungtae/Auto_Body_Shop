@@ -3,7 +3,7 @@
 import { desc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
-import { notification, policySetting, portalOrder, repairOrder, vehicle, workDay, workStep } from "@/db/schema";
+import { auditLog, notification, policySetting, portalOrder, repairOrder, vehicle, workDay, workStep } from "@/db/schema";
 import { createWorkOrder } from "@/modules/repair/work";
 import { rscSettings } from "@/modules/partner/rsc-service";
 import { fastSyncState, fastSyncTick, resetFastSync } from "@/modules/partner/fast-sync";
@@ -169,8 +169,12 @@ describe("관제 빠른 확인", () => {
     const [cell] = await db.insert(workStep).values({ workOrderId: woId, seq: (m?.seq ?? 0) + 1, process: "parts", part: "기타 부품", lineIds: [], startedAt: t0 }).returning();
     // 3분 뒤 같은 관제 상세: 예전엔 30분 동안 건너뛰어 '앱에만'이 안 됐다
     expect((await rscSyncRo(db, roId, new Date(t0.getTime() + 3 * 60_000), f))?.ok).toBe(true);
-    const [after] = await db.select().from(workStep).where(eq(workStep.id, cell.id));
-    expect(after.rscLocal).toBe(true);
+    // 맞췄다: 관제에 없는 부품 칸은 앱만이 되고, 이 칸은 견적 줄이 없어 계획에도 없으므로 같은 읽기의 계획 맞추기가 뺀다(대표 2026-12-31)
+    const rows = await db.select({ after: auditLog.after }).from(auditLog).where(eq(auditLog.action, "work.rsc"));
+    const cells = rows.flatMap((r) => ((r.after as { cells?: Record<string, unknown>[] } | null)?.cells ?? []));
+    expect(cells.some((c) => c.local === "기타 부품 parts")).toBe(true);
+    expect(cells.some((c) => c.realign && (c.removed as string[] | undefined)?.includes("기타 부품 부품"))).toBe(true);
+    expect(await db.select().from(workStep).where(eq(workStep.id, cell.id))).toHaveLength(0);
   });
 
   it("상품화 요청이 늘면 관제·우리 칸이 그대로여도 바로 관제 요청과 짝짓는다(대표 2026-12-30 106더4982)", async () => {
