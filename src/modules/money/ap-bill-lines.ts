@@ -1,15 +1,18 @@
 // 받은 청구서 대조에서 업체 청구서 파일을 올려 줄마다 맞춰 보기(대표 2027-01-02). 파일은 저장하지 않고 읽기만 한다.
 // 읽는 파일: ① 업체 거래 내역·청구서 엑셀·CSV(거래보고로 지난 매입 넣기와 같은 읽기 readTradeGrid)
+//            ①-2 부품 견적서 엑셀(차 한 대 = 시트 한 장, 품번·품명·수량·단가, bill-quote.ts)
 //            ② 글자 든 청구서 PDF 중 아는 양식(부품 업체 '자동차 부품납품 및 대금청구서', bill-pdf.ts). 사진·스캔 PDF는 못 읽는다.
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db/client";
-import { payable, purchaseLine, purchaseOrder, purchaseReturn, repairOrder, vehicle } from "@/db/schema";
-import { readSheet, SheetError, sheetFormat } from "@/modules/bank/sheet-read";
+import { payable, purchaseLine, purchaseOrder, purchaseReturn, repairOrder, stockItem, supplierPrice, vehicle } from "@/db/schema";
+import { readSheet, readXlsxSheets, SheetError, sheetFormat } from "@/modules/bank/sheet-read";
 import { can } from "@/modules/auth/permissions";
 import type { Role } from "@/modules/auth/roles";
 import { UserError } from "@/modules/platform/errors";
 import { pdfRows } from "@/modules/platform/pdf-text";
+import { planFills, type DupGroup, type FillPlan } from "@/modules/purchase/bill-fill";
 import { readBillPdf } from "@/modules/purchase/bill-pdf";
+import { readPartQuote } from "@/modules/purchase/bill-quote";
 import { readTradeGrid } from "@/modules/purchase/trade-rules";
 import { matchBill, type AppLine, type BillLine, type MatchRow } from "./bill-match";
 
@@ -28,6 +31,8 @@ export function mergeSlipLines(bill: BillLine[]): BillLine[] {
       same.qty += b.qty;
       same.amountWon += b.amountWon;
       if (same.name !== b.name) same.name = `${same.name} / ${b.name}`;
+      // 좌·우처럼 부품번호가 다른 줄을 합쳤으면 번호 하나로 정할 수 없다(번호를 채우지 않음)
+      if ((same.partNo ?? "") !== (b.partNo ?? "")) same.partNo = null;
     }
   }
   return out;
@@ -72,6 +77,15 @@ async function readBillFile(bytes: Uint8Array, fileName: string): Promise<Read> 
     throw e;
   }
   const bill: BillLine[] = read.days.flatMap((d) => d.lines.map((l) => ({ on: d.date, name: l.name, qty: l.qty, unitWon: l.unitWon, amountWon: l.amountWon })));
+  if (!bill.length && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    // 날짜 칸 없는 부품 견적서(스타파츠): 시트마다 차 한 대
+    const q = readPartQuote(readXlsxSheets(bytes));
+    if (q) {
+      const qb: BillLine[] = q.lines.map((l) => ({ ...l }));
+      const supply = q.supplyWon ?? qb.reduce((s, b) => s + b.amountWon, 0);
+      return { bill: qb, supply, vat: q.vatWon, total: null, skipped: 0, vatIn: q.vatIn, cancelled: 0 };
+    }
+  }
   const supply = read.readSupplyWon ?? bill.reduce((s, b) => s + b.amountWon, 0);
   return { bill, supply, vat: read.readVatWon, total: null, skipped: read.skipped, cancelled: 0 };
 }
@@ -80,7 +94,7 @@ export async function compareBillFile(
   db: Db,
   actor: Actor,
   i: { supplierId: string; payableIds: string[]; bytes: Uint8Array; fileName: string },
-): Promise<{ rows: MatchRow[]; billSupply: number; billVat: number | null; billTotal: number | null; appSupply: number; skipped: number; cancelled: number }> {
+): Promise<{ rows: MatchRow[]; billSupply: number; billVat: number | null; billTotal: number | null; appSupply: number; skipped: number; cancelled: number; plans: FillPlan[]; dups: DupGroup[] }> {
   if (!can(actor, "expense.draft")) throw new UserError("매입처 청구서 대조는 지급 결의를 쓰는 사람(공장장·회계 담당·대표)이 합니다");
   if (!i.bytes.length) throw new UserError("파일을 골라 주세요");
   if (i.bytes.length > 15 * 1024 * 1024) throw new UserError("파일이 너무 큽니다(15MB 까지)");
@@ -102,11 +116,17 @@ export async function compareBillFile(
     const plates = await plateOf(pos.map((o) => o.ro));
     const po = new Map(pos.map((o) => [o.id, o]));
     const ls = await db.select().from(purchaseLine).where(inArray(purchaseLine.orderId, poIds));
+    // 부품번호·업체 품명 채우기용: 품목 이름·부품번호, 이 업체 단가표의 업체 품명
+    const itemIds = [...new Set(ls.map((l) => l.stockItemId).filter((x): x is string => !!x))];
+    const its = itemIds.length ? await db.select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo }).from(stockItem).where(inArray(stockItem.id, itemIds)) : [];
+    const sps = itemIds.length ? await db.select({ itemId: supplierPrice.itemId, supName: supplierPrice.supName }).from(supplierPrice).where(and(eq(supplierPrice.supplierId, i.supplierId), inArray(supplierPrice.itemId, itemIds))) : [];
+    const itemOf = new Map(its.map((x) => [x.id, x]));
+    const supNameOf = new Map(sps.map((x) => [x.itemId, x.supName]));
     for (const l of ls) {
       const q = l.receivedQty - l.rejectedQty;
       if (q <= 0) continue;
       const o = po.get(l.orderId);
-      app.push({ id: l.id, lineId: l.id, on: poOn.get(l.orderId)!, name: l.name, qty: q, unitWon: l.unitWon, amountWon: q * l.unitWon, docNo: o?.docNo ?? "", kind: "po", plate: o?.ro ? (plates.get(o.ro) ?? null) : null });
+      app.push({ id: l.id, lineId: l.id, on: poOn.get(l.orderId)!, name: l.name, qty: q, unitWon: l.unitWon, amountWon: q * l.unitWon, docNo: o?.docNo ?? "", kind: "po", plate: o?.ro ? (plates.get(o.ro) ?? null) : null, itemId: l.stockItemId, itemName: l.stockItemId ? (itemOf.get(l.stockItemId)?.name ?? null) : null, itemPartNo: l.stockItemId ? (itemOf.get(l.stockItemId)?.partNo ?? null) : null, supName: l.stockItemId ? (supNameOf.get(l.stockItemId) ?? null) : null });
     }
   }
   const retIds = ps.filter((p) => p.sourceKind === "return").map((p) => p.sourceId);
@@ -120,8 +140,12 @@ export async function compareBillFile(
   }
   for (const p of ps.filter((x) => x.sourceKind !== "po" && x.sourceKind !== "return")) app.push({ id: p.id, lineId: null, on: p.accruedOn, name: p.sourceNo, qty: 1, unitWon: p.supplyWon, amountWon: p.supplyWon, docNo: p.sourceNo, kind: "other" });
 
+  const rows = matchBill(app, read.bill, { vatIn: read.vatIn });
+  const fill = planFills(rows);
   return {
-    rows: matchBill(app, read.bill, { vatIn: read.vatIn }),
+    rows,
+    plans: fill.plans,
+    dups: fill.dups,
     billSupply: read.supply,
     billVat: read.vat,
     billTotal: read.total,
