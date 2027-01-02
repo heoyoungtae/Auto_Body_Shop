@@ -15,11 +15,13 @@ import { itemPriceHistory, itemPrices, PRICE_SOURCES, type PriceSource } from "@
 import { changePct } from "@/modules/purchase/quote-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { DateField, NumberField, RadioRow, SelectField, TextField } from "../../_input";
+import { CheckGroup, DateField, NumberField, RadioRow, SelectField, TextField } from "../../_input";
+import { and, asc, eq, ne } from "drizzle-orm";
+import { purchaseLine, purchaseOrder, repairOrder, vehicle } from "@/db/schema";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { Badge, buttonClass, Card, ErrorBox, fmtTime, Notice, PageTitle } from "../../_ui";
-import { saveItemAction, stockAction } from "../actions";
+import { saveItemAction, saveSupNameAction, splitItemAction, stockAction } from "../actions";
 import { ItemFields } from "../_form";
 import { loadAliases } from "@/modules/repair/sub-names";
 import { DocFileInput } from "../doc-file-input";
@@ -45,6 +47,18 @@ export default async function StockItemPage({ params, searchParams }: { params: 
   const oldDocs = docs.filter((x) => !x.d.active);
   const stopped = !i.active || i.windDown;
   const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+  const supEdit = manage || can(user, "expense.draft");
+  // 품목 나누기: 이 품목에 이어진 발주 줄(취소 뺌)
+  const myLines = manage
+    ? await db
+        .select({ id: purchaseLine.id, docNo: purchaseOrder.docNo, name: purchaseLine.name, partNo: purchaseLine.partNo, qty: purchaseLine.qty, unitWon: purchaseLine.unitWon, plate: vehicle.plateNo })
+        .from(purchaseLine)
+        .innerJoin(purchaseOrder, eq(purchaseOrder.id, purchaseLine.orderId))
+        .leftJoin(repairOrder, eq(repairOrder.id, purchaseOrder.repairOrderId))
+        .leftJoin(vehicle, eq(vehicle.id, repairOrder.vehicleId))
+        .where(and(eq(purchaseLine.stockItemId, id), ne(purchaseOrder.status, "cancelled")))
+        .orderBy(asc(purchaseOrder.createdAt))
+    : [];
   return (
     <>
       <PageTitle
@@ -144,8 +158,19 @@ export default async function StockItemPage({ params, searchParams }: { params: 
                     {p.ref ? ` ${p.ref}` : ""}
                     {p.quotedOn ? ` · 견적일 ${p.quotedOn}` : ""}
                     {p.validUntil ? ` · ${p.validUntil}까지` : ""}
-                    {p.supName ? ` · 업체 품명 '${p.supName}'${p.supUnit ? `(${p.supUnit})` : ""}` : ""}
+                    {p.supName ? ` · 업체 품명 '${p.supName}'${p.supUnit ? `(${p.supUnit})` : ""}` : " · 업체 품명 없음"}
                   </span>
+                  {supEdit && (
+                    <details className="w-full text-xs">
+                      <summary className="cursor-pointer text-[var(--accent)]">업체 품명 ✎</summary>
+                      <form action={saveSupNameAction} className="mt-1 flex flex-wrap items-end gap-2">
+                        <input type="hidden" name="priceId" value={p.id} />
+                        <input type="hidden" name="itemId" value={id} />
+                        <TextField help="st.supName" name="supName" defaultValue={p.supName ?? ""} />
+                        <SubmitButton variant="secondary">저장</SubmitButton>
+                      </form>
+                    </details>
+                  )}
                 </li>
               ))}
             </ul>
@@ -375,6 +400,21 @@ export default async function StockItemPage({ params, searchParams }: { params: 
                 <SubmitButton>저장</SubmitButton>
               </div>
             </AssistForm>
+          </Card>
+        )}
+        {manage && myLines.length > 1 && (
+          <Card title="품목 나누기" help={{ kind: "panel", id: "stock.split" }}>
+            <form action={splitItemAction} className="grid gap-3 md:grid-cols-2">
+              <input type="hidden" name="itemId" value={id} />
+              <div className="md:col-span-2">
+                <CheckGroup help="st.splitLines" name="lineIds" options={myLines.map((l) => ({ value: l.id, label: `${l.docNo}${l.plate ? ` ${l.plate}` : ""} · ${l.name}${l.partNo ? ` · ${l.partNo}` : ""} · ${l.qty}개 ${won(l.unitWon)}` }))} />
+              </div>
+              <TextField help="st.splitName" name="name" required />
+              <TextField help="st.splitPartNo" name="partNo" />
+              <div className="md:col-span-2">
+                <SubmitButton variant="secondary">새 품목으로 나누기</SubmitButton>
+              </div>
+            </form>
           </Card>
         )}
         {manage && (

@@ -4,7 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import * as schema from "@/db/schema";
-import { applyBillFills, mergeByPartNo } from "@/modules/purchase/bill-fill";
+import { applyBillFills, mergeByPartNo, setSupName } from "@/modules/purchase/bill-fill";
+import { splitItem } from "@/modules/purchase/item-split";
 import { createSupplier } from "@/modules/purchase/supplier";
 import { seedShop, testDb } from "./db";
 
@@ -40,7 +41,7 @@ describe("청구서로 부품번호·업체 품명 넣기", () => {
       "12월 청구서",
       now,
     );
-    expect(r).toEqual({ parts: 2, names: 2, skipped: ["코나 뒷도어 가니쉬(번호 87731J9000 그대로)"] });
+    expect(r).toEqual({ parts: 2, names: 2, linked: 0, skipped: ["코나 뒷도어 가니쉬(번호 87731J9000 그대로)"] });
     expect([(await itemOf(a.id)).partNo, (await itemOf(b.id)).partNo, (await itemOf(c.id)).partNo]).toEqual(["87711O6000CA", "87731J9000", "87210J9001"]);
     expect((await itemOf(a.id)).name).toBe("캐스퍼 운전석 앞펜더 가니시");
     const sp = await db.select().from(schema.supplierPrice).where(eq(schema.supplierPrice.supplierId, sid));
@@ -79,5 +80,71 @@ describe("같은 부품번호 품목 합치기", () => {
     await mergeByPartNo(db, manager(), { itemIds: [a.id, b.id], name: b.name, partNo: "86551O6000" }, now);
     const left = await db.select().from(schema.stockItem);
     expect(left.map((x) => [x.id, x.name, x.partNo])).toEqual([[b.id, b.name, "86551O6000"]]);
+  });
+});
+
+const po = async (sid: string, docNo: string, lines: { name: string; partNo?: string | null; itemId?: string | null; unitWon?: number }[], status = "received") => {
+  const [o] = await db.insert(schema.purchaseOrder).values({ docNo, kind: "stock", supplierId: sid, status, supplyWon: 0, totalWon: 0, createdBy: ids.manager }).returning();
+  const ls = await db
+    .insert(schema.purchaseLine)
+    .values(lines.map((l, k) => ({ orderId: o.id, seq: k + 1, name: l.name, partNo: l.partNo ?? null, qty: 1, unitWon: l.unitWon ?? 87_900, receivedQty: status === "received" ? 1 : 0, stockItemId: l.itemId ?? null })))
+    .returning();
+  return { o, ls };
+};
+
+describe("이미 낸 발주도 바뀐 부품번호로 잇기", () => {
+  it("합치면 남은 품목 줄의 번호를 바꾸고, 품목 없이 남은 같은 번호(하이픈 무시) 발주 줄도 잇는다", async () => {
+    const sid = await supplierOf();
+    const a = await item("캐스퍼 AX1 운전석 펜더 브라켓");
+    const b = await item("현대 더 뉴 캐스퍼 AX1 운전석 앞범퍼 브라켓");
+    const p1 = await po(sid, "PO-1", [{ name: a.name, itemId: a.id }]);
+    const p2 = await po(sid, "PO-2", [{ name: "브라켓 좌", partNo: "86551-O6000" }], "ordered");
+    const p3 = await po(sid, "PO-3", [{ name: "다른 브라켓", partNo: "86552O6000" }], "ordered");
+    const r = await mergeByPartNo(db, manager(), { itemIds: [a.id, b.id], name: a.name, partNo: "86551O6000" }, now);
+    expect(r.msg).toMatch(/품목 없던 발주 줄 1개도 이음/);
+    const line = async (id: string) => (await db.select().from(schema.purchaseLine).where(eq(schema.purchaseLine.id, id)))[0];
+    expect([(await line(p1.ls[0].id)).partNo, (await line(p2.ls[0].id)).stockItemId, (await line(p3.ls[0].id)).stockItemId]).toEqual(["86551O6000", a.id, null]);
+  });
+  it("나누면 고른 줄·재고 기록이 새 품목으로 가고, 두 품목 줄 번호가 각자 번호가 된다", async () => {
+    const sid = await supplierOf();
+    const a = await item("아반떼 AD AD 앞범퍼");
+    await db.update(schema.stockItem).set({ qty: 0, valueWon: 0 }).where(eq(schema.stockItem.id, a.id));
+    const p1 = await po(sid, "PO-2612-0037", [{ name: a.name, itemId: a.id }]);
+    const p2 = await po(sid, "PO-2612-0029", [{ name: a.name, itemId: a.id }]);
+    await db.insert(schema.stockMove).values([
+      { itemId: a.id, qty: 1, reason: "receive", ref: "PO-2612-0037", unitWon: 87_900, amountWon: 87_900 },
+      { itemId: a.id, qty: 1, reason: "receive", ref: "PO-2612-0029", unitWon: 87_900, amountWon: 87_900 },
+      { itemId: a.id, qty: -1, reason: "use", note: "PO-2612-0029 입고 즉시 사용", unitWon: 87_900, amountWon: -87_900 },
+    ]);
+    await db.update(schema.stockItem).set({ qty: 1, valueWon: 87_900 }).where(eq(schema.stockItem.id, a.id));
+    await db.insert(schema.supplierPrice).values({ itemId: a.id, supplierId: sid, unitWon: 87_900, supName: "커버 어셈블리-프론트범퍼", source: "receive" });
+    await expect(splitItem(db, acct(), { itemId: a.id, lineIds: [p2.ls[0].id], name: "x", partNo: "" }, now)).rejects.toThrow(/공장장·대표/);
+    await expect(splitItem(db, manager(), { itemId: a.id, lineIds: [p2.ls[0].id], name: a.name, partNo: "" }, now)).rejects.toThrow(/같습니다/);
+    await expect(splitItem(db, manager(), { itemId: a.id, lineIds: [p1.ls[0].id, p2.ls[0].id], name: "y", partNo: "" }, now)).rejects.toThrow(/나누는 것이 아닙니다/);
+    const r = await splitItem(db, manager(), { itemId: a.id, lineIds: [p2.ls[0].id], name: "아반떼 AD 앞범퍼(86510F2020)", partNo: "86510F2020", keepPartNo: "86510F2000" }, now);
+    const fresh = await itemOf(r.id);
+    const old = await itemOf(a.id);
+    expect([fresh.name, fresh.partNo, fresh.qty, fresh.valueWon, fresh.kind]).toEqual(["아반떼 AD 앞범퍼(86510F2020)", "86510F2020", 0, 0, "car_part"]);
+    expect([old.partNo, old.qty, old.valueWon]).toEqual(["86510F2000", 1, 87_900]);
+    const lines = await db.select().from(schema.purchaseLine);
+    expect(Object.fromEntries(lines.map((l) => [l.id, [l.stockItemId, l.partNo]]))).toEqual({ [p1.ls[0].id]: [a.id, "86510F2000"], [p2.ls[0].id]: [r.id, "86510F2020"] });
+    const moves = await db.select().from(schema.stockMove).where(eq(schema.stockMove.itemId, r.id));
+    expect(moves).toHaveLength(2);
+    const sp = await db.select().from(schema.supplierPrice).where(eq(schema.supplierPrice.itemId, r.id));
+    expect(sp.map((p) => [p.supName, p.source, p.ref])).toEqual([["커버 어셈블리-프론트범퍼", "split", "PO-2612-0029"]]);
+  });
+});
+
+describe("업체 품명 확인·고치기", () => {
+  it("업체 단가 줄의 업체 품명을 고치고 비울 수 있다(우리 품명 그대로)", async () => {
+    const sid = await supplierOf();
+    const a = await item("그랜저 IG 앞범퍼 조수석 가니시");
+    const [sp] = await db.insert(schema.supplierPrice).values({ itemId: a.id, supplierId: sid, unitWon: 20_900, source: "manual" }).returning();
+    expect(await setSupName(db, acct(), sp.id, " 몰딩-프론트 범퍼,우측 ", now)).toEqual({ itemId: a.id, changed: true });
+    expect((await db.select().from(schema.supplierPrice).where(eq(schema.supplierPrice.id, sp.id)))[0].supName).toBe("몰딩-프론트 범퍼,우측");
+    expect((await setSupName(db, acct(), sp.id, "몰딩-프론트 범퍼,우측", now)).changed).toBe(false);
+    await setSupName(db, acct(), sp.id, "", now);
+    expect((await db.select().from(schema.supplierPrice).where(eq(schema.supplierPrice.id, sp.id)))[0].supName).toBeNull();
+    expect((await itemOf(a.id)).name).toBe("그랜저 IG 앞범퍼 조수석 가니시");
   });
 });
