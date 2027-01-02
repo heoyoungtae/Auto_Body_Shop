@@ -312,7 +312,7 @@ export function settleDiscount(our: { supply: number; vat: number }, bill: { sup
   const pay = bill.supply + bill.vat;
   const gap = ourTotal - pay;
   if (discount < 0) return { error: "매입할인은 0원보다 작을 수 없습니다", gap, supply: 0, vat: 0 };
-  if (gap < -10) return { error: `세금계산서(낼 돈) ${gap < 0 ? (-gap).toLocaleString("ko-KR") + "원이" : ""} 고른 외상 합계보다 많습니다. 업체에 확인하고, 빠진 매입이 있으면 먼저 입고하세요`, gap, supply: 0, vat: 0 };
+  if (gap < -10) return { error: `세금계산서(낼 돈) ${pay.toLocaleString("ko-KR")}원이 고른 외상 합계 ${ourTotal.toLocaleString("ko-KR")}원보다 ${(-gap).toLocaleString("ko-KR")}원 많습니다. 업체에 확인하고, 빠진 매입이 있으면 먼저 입고하세요`, gap, supply: 0, vat: 0 };
   if (Math.abs(gap - discount) > 10)
     return {
       error: discount

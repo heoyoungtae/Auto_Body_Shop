@@ -185,12 +185,13 @@ export async function listFixtures(db: Db, actor: Actor, filter: FixtureFilter =
   });
 }
 
-export async function getFixture(db: Db, id: string) {
+/** now: 올해 실물 확인을 했는지 볼 기준 날(시험은 고정 날짜) */
+export async function getFixture(db: Db, id: string, now = new Date()) {
   const f = await fxRow(db, id);
   const events = await db.select({ e: fixtureEvent, by: appUser.name }).from(fixtureEvent).leftJoin(appUser, eq(appUser.id, fixtureEvent.by)).where(eq(fixtureEvent.fixtureId, id)).orderBy(desc(fixtureEvent.at));
   const [holder] = f.holderId ? await db.select({ id: appUser.id, name: appUser.name }).from(appUser).where(eq(appUser.id, f.holderId)) : [];
   const [sup] = f.supplierId ? await db.select({ id: supplier.id, name: supplier.name }).from(supplier).where(eq(supplier.id, f.supplierId)) : [];
-  const year = Number(seoulDate().slice(0, 4));
+  const year = Number(seoulDate(now).slice(0, 4));
   const checkedThisYear = events.some(({ e }) => ["check", "lost", "broken"].includes(e.kind) && seoulDate(e.at).startsWith(String(year)));
   return { f, events, holder: holder ?? null, supplier: sup ?? null, checkedThisYear };
 }

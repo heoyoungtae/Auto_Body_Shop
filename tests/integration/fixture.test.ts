@@ -45,7 +45,7 @@ describe("비품", () => {
     await checkFixture(db, account(), drill.id, "lost", "출장 작업 뒤 못 찾음", now);
     await checkFixture(db, account(), pc.id, "ok", "", now);
     expect((await listFixtures(db, account(), "problem")).map((r) => r.f.id)).toContain(drill.id);
-    g = await getFixture(db, pc.id);
+    g = await getFixture(db, pc.id, now);
     expect(g.checkedThisYear).toBe(true);
     // 자산 비품은 대표, 전산은 자료 삭제 확인
     await expect(disposeFixture(db, account(), pc.id, { method: "scrap", note: "고장", dataWiped: true }, now)).rejects.toThrow(/대표/);
