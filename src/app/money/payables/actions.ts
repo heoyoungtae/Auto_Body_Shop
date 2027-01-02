@@ -17,8 +17,8 @@ export async function checkApBillAction(form: FormData) {
   let msg: string;
   try {
     const d = str(form, "amountWon").replace(/[^\d]/g, "");
-    const r = await checkApBill(await getDb(), user, { supplierId, payableIds: form.getAll("p").map(String), billNo: str(form, "billNo"), billedOn: str(form, "billedOn"), amountWon: d ? Number(d) : null, diffNote: str(form, "diffNote"), files });
-    msg = `청구서를 대조해 확인했습니다(${r.count}건 ${won(r.ourWon)}${r.diff ? `, 차이 ${won(r.diff)}` : ""}). 이제 지급 결의할 수 있습니다`;
+    const r = await checkApBill(await getDb(), user, { supplierId, payableIds: form.getAll("p").map(String), billNo: str(form, "billNo"), billedOn: str(form, "billedOn"), amountWon: d ? Number(d) : null, diffNote: str(form, "diffNote"), files, discountWon: Number(str(form, "discountWon").replace(/[^\d]/g, "")) || 0 });
+    msg = `청구서를 대조해 확인했습니다(${r.count}건 ${won(r.ourWon)}${r.discount ? `, 매입할인 ${won(r.discount)}` : ""}${r.diff ? `, 차이 ${won(r.diff)}` : ""}). 이제 지급 결의할 수 있습니다`;
   } catch (e) {
     redirect(errorUrl(back(supplierId), userMessage(e)));
   }

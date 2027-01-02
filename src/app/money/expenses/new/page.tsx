@@ -26,6 +26,7 @@ import { SubmitButton } from "../../../_submit";
 import { Badge, Card, ErrorBox, PageTitle } from "../../../_ui";
 import { createExpenseAction } from "../../actions";
 import { EvidenceFiles } from "../../evidence-files";
+import { SettleInvoice } from "./settle-invoice";
 import { AssetRows } from "../../asset-rows";
 import { EventFields } from "../../event-fields";
 import { EVENT_KINDS, staffEventKey } from "@/modules/money/rules";
@@ -295,29 +296,33 @@ export default async function NewExpensePage({
             from={txPre ? fromSrc : undefined}
             options={opts(EXP_PAY_METHODS)}
           />
-          <NumberField
-            help="exp.supplyWon"
-            name="supplyWon"
-            required
-            unit="원"
-            min={1}
-            defaultValue={supply}
-            from={fromSrc}
-          />
-          <NumberField
-            help="exp.vatWon"
-            name="vatWon"
-            unit="원"
-            min={0}
-            defaultValue={vat}
-            suggested={supply ? vatOf(supply) : undefined}
-            from={fromSrc}
-          />
-          {src && (
+          {src?.kind === "settle" ? (
+            <SettleInvoice ourSupply={src.supplyWon} ourVat={src.totalWon - src.supplyWon} from={fromSrc} supplierId={src.supplierId ?? ""} />
+          ) : (
+            <>
+              <NumberField
+                help="exp.supplyWon"
+                name="supplyWon"
+                required
+                unit="원"
+                min={1}
+                defaultValue={supply}
+                from={fromSrc}
+              />
+              <NumberField
+                help="exp.vatWon"
+                name="vatWon"
+                unit="원"
+                min={0}
+                defaultValue={vat}
+                suggested={supply ? vatOf(supply) : undefined}
+                from={fromSrc}
+              />
+            </>
+          )}
+          {src && src.kind !== "settle" && (
             <p className="text-xs text-[var(--muted)] md:col-span-2">
-              {src.kind === "settle"
-                ? `공급가 + 부가세는 고른 외상 합계 ${won(src.totalWon)}${josa(won(src.totalWon), "과")} 같아야 합니다(세금계산서 금액과 대조).`
-                : `이 전표의 남은 금액 ${won(remain)}(근거 ${won(src.totalWon)}, 이미 결의 ${won(src.usedWon)})을 넘을 수 없습니다.`}
+              {`이 전표의 남은 금액 ${won(remain)}(근거 ${won(src.totalWon)}, 이미 결의 ${won(src.usedWon)})을 넘을 수 없습니다.`}
             </p>
           )}
           <div className="md:col-span-2">

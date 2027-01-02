@@ -118,6 +118,8 @@ export async function createExpenseAction(form: FormData) {
       files: await uploads(form),
       fromId: s("fromId") || undefined,
       payableIds: form.getAll("p").map(String).filter(Boolean),
+      discountWon: num(s("discountWon")),
+      discountNote: s("discountNote"),
       assets: assetPlans(form),
       repairTarget: s("repairTarget") || undefined,
       repairCapital: s("repairCapital") === "1",

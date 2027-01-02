@@ -206,10 +206,12 @@ export async function listPayables(db: Db, supplierId?: string): Promise<Payable
     .leftJoin(approvalDoc, eq(approvalDoc.id, expense.approvalDocId))
     .where(supplierId ? eq(payable.supplierId, supplierId) : undefined)
     .orderBy(asc(payable.dueOn), asc(payable.accruedOn));
-  return rows.map(({ p, e, docStatus }) => {
+  return rows.flatMap(({ p, e, docStatus }) => {
     const st = e ? expStatus(docStatus ?? "", e.paidAt, e.cancelledAt) : "open";
+    // 지급 결의로 적은 매입할인은 그 결의가 거둬지면 없는 것(결의를 취소하면 지우지만, 결재 문서만 폐기된 경우도 막는다)
+    if (p.sourceKind === "discount" && !p.apBillId && st === "cancelled") return [];
     // 결의가 취소됐으면 다시 갚을 채무
-    return { ...p, status: st === "cancelled" ? "open" : st, settleNo: st === "cancelled" ? null : (e?.docNo ?? null), paidOn: st === "paid" ? (e?.paidOn ?? null) : null };
+    return [{ ...p, status: st === "cancelled" ? ("open" as const) : st, settleNo: st === "cancelled" ? null : (e?.docNo ?? null), paidOn: st === "paid" ? (e?.paidOn ?? null) : null }];
   });
 }
 
