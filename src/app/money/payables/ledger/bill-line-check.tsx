@@ -8,7 +8,7 @@ import { fixPriceFromBill } from "../../../purchases/price-fix-actions";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const TONE: Record<MatchState, string> = { same: "text-[var(--ok)]", price: "text-[var(--warn)]", app_only: "text-[var(--danger)]", bill_only: "text-[var(--danger)]" };
-type Res = { rows: MatchRow[]; billSupply: number; billVat: number | null; appSupply: number; skipped: number };
+type Res = { rows: MatchRow[]; billSupply: number; billVat: number | null; billTotal: number | null; appSupply: number; skipped: number; cancelled: number };
 
 export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: string; picked: string[]; /** 청구서 합계(부가세 포함)를 청구 금액 칸에 */ onTotal: (won: number) => void }) {
   const router = useRouter();
@@ -31,7 +31,7 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
       if (!r.ok || !r.rows) setErr(r.error ?? "파일을 읽지 못했습니다");
       else {
         setRes(r as Res);
-        onTotal(r.billSupply! + (r.billVat ?? Math.round(r.billSupply! * 0.1)));
+        onTotal(r.billTotal ?? r.billSupply! + (r.billVat ?? Math.round(r.billSupply! * 0.1)));
       }
     } catch {
       setErr("파일을 읽지 못했습니다");
@@ -50,7 +50,7 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
     <div data-help="apbill.file" className="space-y-1 text-sm">
       <label className={`inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--line)] px-3 py-1.5 ${busy ? "opacity-60" : ""}`}>
         {busy ? "읽는 중…" : "청구서 파일로 줄마다 맞춰 보기"}
-        <input type="file" data-assist="upload" className="hidden" accept=".xls,.xlsx,.csv" disabled={busy} onChange={(e) => { void read(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} />
+        <input type="file" data-assist="upload" className="hidden" accept=".xls,.xlsx,.csv,.pdf,application/pdf" disabled={busy} onChange={(e) => { void read(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} />
       </label>
       {err && <p className="text-xs text-[var(--warn)]">{err}</p>}
       {res && (
@@ -82,6 +82,7 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
                         {r.app?.name ?? r.bill?.name}
                         {r.app && r.bill && r.app.name !== r.bill.name && <span className="text-[var(--muted)]"> · 청구서 {r.bill.name}</span>}
                         {r.app && <span className="text-[var(--muted)]"> · {r.app.docNo}</span>}
+                        {(r.app?.plate ?? r.bill?.plate) && <span className="text-[var(--muted)]"> · {r.app?.plate ?? r.bill?.plate}</span>}
                       </td>
                       <td className="px-2 text-right">{r.app?.qty ?? r.bill?.qty}</td>
                       <td className="px-2 text-right">{r.app ? won(r.app.unitWon) : "-"}</td>
@@ -102,6 +103,7 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
             </table>
           </div>
           {res.skipped > 0 && <p className="px-2.5 py-1 text-xs text-[var(--muted)]">반품·수량 없음 등 읽지 않은 줄 {res.skipped}개</p>}
+          {res.cancelled > 0 && <p className="px-2.5 py-1 text-xs text-[var(--muted)]">팔고 바로 반품해 서로 지운 청구서 줄 {res.cancelled}개(판매·반품 짝)</p>}
           {Object.values(done).some((v) => v.startsWith("✓")) && <p className="px-2.5 py-1 text-xs text-[var(--muted)]">바로잡은 금액으로 위 매입 건이 다시 그려졌습니다. 고른 건을 확인하고 파일을 다시 올려 맞춰 보세요.</p>}
         </div>
       )}
