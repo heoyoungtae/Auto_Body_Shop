@@ -15,6 +15,7 @@ import { writeAudit } from "@/modules/platform/audit";
 import { UserError } from "@/modules/platform/errors";
 import { josa } from "@/modules/platform/josa";
 import { mergeItems } from "./item-merge";
+import { relinkPartNo } from "./part-link";
 
 type Actor = { id: string; roles: readonly Role[] };
 
@@ -97,7 +98,7 @@ export function parseFills(values: unknown[]): BillFill[] {
 /** 부품번호·업체 품명 넣기 → 넣은 수와 까닭 있는 건너뜀 */
 export async function applyBillFills(db: Db, actor: Actor, supplierId: string, fills: BillFill[], ref: string, now = new Date()) {
   if (!can(actor, "expense.draft")) throw new UserError("부품번호·업체 품명은 청구서를 대조하는 사람(공장장·회계 담당·대표)이 넣습니다");
-  if (!fills.length) return { parts: 0, names: 0, skipped: [] as string[] };
+  if (!fills.length) return { parts: 0, names: 0, linked: 0, skipped: [] as string[] };
   const items = await db.select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo }).from(stockItem).where(inArray(stockItem.id, fills.map((f) => f.itemId)));
   const byId = new Map(items.map((i) => [i.id, i]));
   // 같은 번호가 이미 다른 품목에 있으면 넣지 않는다(한 부품번호 = 품목 하나. 같은 부품이면 합치기)
@@ -105,6 +106,7 @@ export async function applyBillFills(db: Db, actor: Actor, supplierId: string, f
   for (const x of await db.select({ id: stockItem.id, name: stockItem.name, partNo: stockItem.partNo }).from(stockItem).where(isNotNull(stockItem.partNo))) owner.set(normPartNo(x.partNo), x.name);
   let parts = 0;
   let names = 0;
+  let linked = 0;
   const skipped: string[] = [];
   await db.transaction(async (tx) => {
     for (const f of fills) {
@@ -117,6 +119,8 @@ export async function applyBillFills(db: Db, actor: Actor, supplierId: string, f
         else {
           owner.set(normPartNo(f.partNo), it.name);
           await tx.update(stockItem).set({ partNo: f.partNo, updatedAt: now }).where(eq(stockItem.id, it.id));
+          const rl = await relinkPartNo(tx, it.id, f.partNo);
+          linked += rl.linked;
           await writeAudit(tx as unknown as Db, { actorId: actor.id, action: "stock.part_no_bill", entityType: "stock_item", entityId: it.id, before: { name: it.name, partNo: it.partNo }, after: { partNo: f.partNo, ref } });
           parts++;
         }
@@ -131,7 +135,7 @@ export async function applyBillFills(db: Db, actor: Actor, supplierId: string, f
       }
     }
   });
-  return { parts, names, skipped };
+  return { parts, names, linked, skipped };
 }
 
 /** 같은 부품번호 품목 합치기: 고른 품명으로 하나만 남기고 그 번호를 넣는다 */
@@ -150,7 +154,20 @@ export async function mergeByPartNo(db: Db, actor: Actor, input: { itemIds: stri
     .update(stockItem)
     .set({ name, ...(partNo ? { partNo } : {}), updatedAt: now })
     .where(eq(stockItem.id, keep.id));
+  const rl = await relinkPartNo(db, keep.id, partNo);
   if (name !== keep.name) await writeAudit(db, { actorId: actor.id, action: "stock.item", entityType: "stock_item", entityId: keep.id, before: { name: keep.name }, after: { name, why: `부품번호 ${partNo} 품목 합치기` } });
   const last = r.merged[r.merged.length - 1];
-  return { msg: `${r.merged.join(", ")}${josa(last, "을")} '${name}'${josa(name, "으로")} 합쳤습니다(부품번호 ${partNo})` };
+  return { msg: `${r.merged.join(", ")}${josa(last, "을")} '${name}'${josa(name, "으로")} 합쳤습니다(부품번호 ${partNo}${rl.linked ? `, 품목 없던 발주 줄 ${rl.linked}개도 이음` : ""})` };
+}
+
+/** 업체 품명 확인·고치기(대표 2027-01-02 "업체 부품명을 확인하고 입력할 수 있게"): 품목 화면 업체별 단가 줄에서 */
+export async function setSupName(db: Db, actor: Actor, priceId: string, supName: string, now = new Date()) {
+  if (!can(actor, "stock.manage") && !can(actor, "expense.draft")) throw new UserError("업체 품명은 공장장·회계 담당·대표가 고칩니다");
+  const [sp] = await db.select().from(supplierPrice).where(eq(supplierPrice.id, priceId));
+  if (!sp) throw new UserError("없는 업체 단가입니다. 화면을 새로 열어 주세요");
+  const v = supName.trim().slice(0, 200) || null;
+  if ((sp.supName ?? null) === v) return { itemId: sp.itemId, changed: false };
+  await db.update(supplierPrice).set({ supName: v, updatedBy: actor.id, updatedAt: now }).where(eq(supplierPrice.id, sp.id));
+  await writeAudit(db, { actorId: actor.id, action: "stock.sup_name", entityType: "stock_item", entityId: sp.itemId, before: { supName: sp.supName }, after: { supName: v } });
+  return { itemId: sp.itemId, changed: true };
 }

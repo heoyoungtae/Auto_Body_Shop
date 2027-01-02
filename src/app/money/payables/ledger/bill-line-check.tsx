@@ -7,6 +7,7 @@ import { MATCH_LABEL, type MatchRow, type MatchState } from "@/modules/money/bil
 import type { BillFill, DupGroup, FillPlan } from "@/modules/purchase/bill-fill";
 import { HelpButton } from "../../../_help-drawer";
 import { fixPriceFromBill } from "../../../purchases/price-fix-actions";
+import { splitItemFromBill } from "../../../stock/actions";
 import { mergePartItemsAction } from "../actions";
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -33,6 +34,7 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
   const [picks, setPicks] = useState<Record<string, Pick>>({});
   const [keepName, setKeepName] = useState<Record<string, string>>({});
   const [merged, setMerged] = useState<Record<string, string>>({});
+  const [splitName, setSplitName] = useState<Record<string, string>>({});
   const read = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
@@ -42,6 +44,7 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
     setPicks({});
     setKeepName({});
     setMerged({});
+    setSplitName({});
     try {
       const fd = new FormData();
       fd.set("file", file);
@@ -85,6 +88,14 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
     setMerged((m) => ({ ...m, [g.partNo]: out.ok ? `✓ ${out.msg}. 파일을 다시 올려 맞춰 보세요` : out.msg }));
     if (out.ok) router.refresh();
   };
+  // 한 품목에 번호가 여럿: 이 줄이 다른 부품이면 새 품목으로 나눈다(원래 품목에는 남은 번호 하나를 넣음)
+  const split = async (p: FillPlan) => {
+    const others = [...new Set((res?.plans ?? []).filter((o) => o.itemId === p.itemId && o.partNo && o.partNo !== p.partNo).map((o) => o.partNo!))];
+    const name = splitName[p.key] ?? p.supName ?? `${p.itemName} (${p.partNo})`;
+    const out = await splitItemFromBill(p.itemId, [p.key], name, p.partNo ?? "", others.length === 1 ? others[0] : null);
+    setMerged((m) => ({ ...m, [p.key]: out.ok ? `✓ ${out.msg}. 파일을 다시 올려 맞춰 보세요` : out.msg }));
+    if (out.ok) router.refresh();
+  };
   const fillCell = (p: FillPlan | undefined) => {
     if (!p) return null;
     const k = picks[p.key] ?? {};
@@ -93,13 +104,30 @@ export function BillLineCheck({ supplierId, picked, onTotal }: { supplierId: str
     if (p.part === "same") return <>✓ {p.partNo}{name}</>;
     if (p.part === "fill" || (p.part === "hold" && p.note?.startsWith("이 품목")))
       return (
-        <label className="inline-flex flex-wrap items-center gap-1">
-          <input type="checkbox" data-assist="grid" checked={p.part === "fill" ? (k.take ?? p.sure) : !!k.take} onChange={(e) => pick(p, { take: e.currentTarget.checked })} />
-          넣기 {p.partNo}
+        <span className="inline-flex flex-wrap items-center gap-1">
+          <label className="inline-flex items-center gap-1">
+            <input type="checkbox" data-assist="grid" checked={p.part === "fill" ? (k.take ?? p.sure) : !!k.take} onChange={(e) => pick(p, { take: e.currentTarget.checked })} />
+            넣기 {p.partNo}
+          </label>
           {guess}
           {p.note && <span className="text-[var(--warn)]">{p.note}</span>}
           {name}
-        </label>
+          {p.part === "hold" &&
+            (merged[p.key] ? (
+              <span className="block text-[var(--muted)]">{merged[p.key]}</span>
+            ) : (
+              <details className="w-full">
+                <summary className="cursor-pointer text-[var(--accent)]">다른 부품이면 나누기</summary>
+                <span className="mt-1 flex flex-wrap items-center gap-1">
+                  새 품목 이름
+                  <input data-assist="grid" className="w-56 rounded border border-[var(--line)] bg-transparent px-1" value={splitName[p.key] ?? p.supName ?? `${p.itemName} (${p.partNo})`} onChange={(e) => setSplitName((m) => ({ ...m, [p.key]: e.currentTarget.value }))} />
+                  <button type="button" data-confirm={`이 발주 줄을 '${p.itemName}'에서 떼어 새 품목(부품번호 ${p.partNo})으로 나눕니다. 그 발주서 재고 기록·견적 줄도 옮깁니다. 나눌까요?`} className="rounded border border-[var(--line)] px-1.5 text-[var(--accent)]" onClick={() => void split(p)}>
+                    나누기
+                  </button>
+                </span>
+              </details>
+            ))}
+        </span>
       );
     if (p.part === "differ")
       return (

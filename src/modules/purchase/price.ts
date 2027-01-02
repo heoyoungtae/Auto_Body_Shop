@@ -8,7 +8,7 @@ import { changePct } from "./quote-rules";
 /** 트랜잭션 안에서도 쓴다 */
 type Tx = Pick<Db, "select" | "insert" | "update">;
 
-export const PRICE_SOURCES = { quote: "견적서", receive: "입고 검수", manual: "직접 입력", backfill: "지난 기록 정리", bill: "청구서로 바로잡음" } as const;
+export const PRICE_SOURCES = { quote: "견적서", receive: "입고 검수", manual: "직접 입력", backfill: "지난 기록 정리", bill: "청구서로 바로잡음", split: "품목 나누기로 복사" } as const;
 export type PriceSource = keyof typeof PRICE_SOURCES;
 
 export type PriceInput = {

@@ -27,6 +27,7 @@ export async function checkApBillAction(form: FormData) {
         const f = await applyBillFills(await getDb(), user, supplierId, fills, str(form, "billNo") || "청구서 대조");
         const said = [f.parts ? `부품번호 ${f.parts}개` : "", f.names ? `업체 품명 ${f.names}개` : ""].filter(Boolean).join("·");
         if (said) msg += `. 품목에 ${said}를 넣었습니다`;
+        if (f.linked) msg += `(품목 없던 발주 줄 ${f.linked}개도 그 번호로 이음)`;
         if (f.skipped.length) msg += `. 부품번호를 넣지 않은 품목: ${f.skipped.join(", ")}`;
       } catch (e) {
         msg += `. 부품번호·업체 품명은 넣지 못했습니다: ${userMessage(e)}`;

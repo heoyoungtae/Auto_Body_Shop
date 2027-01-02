@@ -287,3 +287,49 @@ export async function linkAction(form: FormData) {
   }
   redirect(noticeUrl("/stock/link", msg));
 }
+
+/** 업체 품명 고치기(품목 화면 업체별 단가) */
+export async function saveSupNameAction(form: FormData) {
+  const user = await requireUser();
+  const s = str(form);
+  const back = `/stock/${s("itemId")}`;
+  let msg = "";
+  try {
+    const { setSupName } = await import("@/modules/purchase/bill-fill");
+    const r = await setSupName(await getDb(), user, s("priceId"), s("supName"));
+    msg = r.changed ? (s("supName") ? `업체 품명을 '${s("supName")}'${josa(s("supName"), "으로")} 적었습니다` : "업체 품명을 비웠습니다") : "바뀐 것이 없습니다";
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(back, msg));
+}
+
+/** 품목 나누기(품목 화면): 고른 발주 줄을 새 품목으로 */
+export async function splitItemAction(form: FormData) {
+  const user = await requireUser();
+  const s = str(form);
+  const back = `/stock/${s("itemId")}`;
+  let to = "";
+  let msg = "";
+  try {
+    const { splitItem } = await import("@/modules/purchase/item-split");
+    const r = await splitItem(await getDb(), user, { itemId: s("itemId"), lineIds: form.getAll("lineIds").map(String), name: s("name"), partNo: s("partNo") });
+    to = `/stock/${r.id}`;
+    msg = r.msg;
+  } catch (e) {
+    redirect(errorUrl(back, userMessage(e)));
+  }
+  redirect(noticeUrl(to, msg));
+}
+
+/** 품목 나누기(받은 청구서 대조 화면, 페이지를 떠나지 않고 결과만) */
+export async function splitItemFromBill(itemId: string, lineIds: string[], name: string, partNo: string, keepPartNo: string | null): Promise<{ ok: boolean; msg: string }> {
+  const user = await requireUser();
+  try {
+    const { splitItem } = await import("@/modules/purchase/item-split");
+    const r = await splitItem(await getDb(), user, { itemId, lineIds, name, partNo, keepPartNo });
+    return { ok: true, msg: r.msg };
+  } catch (e) {
+    return { ok: false, msg: userMessage(e) };
+  }
+}

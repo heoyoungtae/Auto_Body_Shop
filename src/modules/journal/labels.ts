@@ -477,6 +477,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "stock.item_merge": "겹친 재고 품목 합침",
   "stock.part_no_bill": "청구서로 품목 부품번호 넣음",
   "stock.sup_name_bill": "청구서로 업체 품명 넣음",
+  "stock.sup_name": "업체 품명 고침",
+  "stock.item_split": "재고 품목 나눔",
   "stock.item_resume": "재고 품목 다시 씀",
   "stock.doc_add": "품목 성적서·인증서 올림",
   "stock.doc_retire": "품목 문서 뺌",

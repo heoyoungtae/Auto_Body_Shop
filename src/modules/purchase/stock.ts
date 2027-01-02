@@ -22,6 +22,7 @@ import { findPart, isFitScope, isPartSource } from "./car-part";
 import { belowSafety, COUNT_KINDS, countDiff, docExpiry, fifoTake, isItemDocKind, isPackUnit, isStockKind, isStopReason, isVatMode, isTrackMode, recommendTrack, TRACK_MODES, type TrackMode, ITEM_DOC_KINDS, KIND_EXP_CATEGORY, splitVat, STOP_REASONS, suggestOrderQty, suggestBuyQty, type CountKind, type StockKind, type VatMode } from "./rules";
 import { josa } from "@/modules/platform/josa";
 import { fixWords, loadAliases } from "@/modules/repair/sub-names";
+import { relinkPartNo } from "./part-link";
 
 export class StockError extends UserError {}
 type Actor = { id: string; roles: Role[]; branchId?: string };
@@ -149,6 +150,8 @@ export async function saveItem(db: Db, actor: Actor, id: string | null, input: I
     if (before.expiryTracked && !v.expiryTracked) await db.update(stockLot).set({ qty: 0 }).where(and(eq(stockLot.itemId, id), gt(stockLot.qty, 0)));
     if (v.trackMode === "none" && before.trackMode !== "none" && before.qty > 0) throw new StockError(`남은 수량 ${before.qty}${before.unit}${josa(before.unit, "이")} 있습니다. 다 쓰거나 실사로 0을 맞춘 뒤 '관리 안 함'으로 바꾸세요`);
     await db.update(stockItem).set(v).where(eq(stockItem.id, id));
+    // 부품번호가 정해지거나 바뀌면 이미 낸 발주도 그 번호로 잇는다(대표 2027-01-02)
+    if (v.partNo && v.partNo !== before.partNo) await relinkPartNo(db, id, v.partNo);
     // 단가나 업체가 바뀌면 업체 단가표·단가 이력에 남긴다
     if (v.unitWon !== before.unitWon || (v.supplierId && v.supplierId !== before.supplierId))
       await recordPrice(db, { itemId: id, supplierId: v.supplierId, unitWon: v.unitWon, vatMode, before: before.unitWon, packQty: buyQty, by: actor.id, at: now, ...(input.price ?? { source: "manual" }) });
