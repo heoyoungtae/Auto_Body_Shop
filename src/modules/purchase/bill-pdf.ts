@@ -60,8 +60,10 @@ export function readBillPdf(rows: PdfRow[]): PdfBill | null {
     let extra: string | null = null;
     let part: string | null = null;
     if (partIt) {
-      const m = partIt.s.trim().match(/^(?:[A-Z]\s+)?([0-9A-Z]+)(?:\s+(.+))?$/);
-      if (m) [part, extra] = [m[1], m[2] ?? null];
+      // 부품번호 뒤 '-A'·'-D'(도색 표시)는 번호가 아니라 종류 표시라 뗀다(예: 'H 87751B1001-D' + 부품명 '도색)몰딩…')
+      const m = partIt.s.trim().match(/^(?:[A-Z]\s+)?([0-9A-Z]+)(?:-[A-Z])?(?:\s+(.+))?$/);
+      // 종류 글자 한 자('S')만 꺾여 내려온 줄은 부품번호가 아니다
+      if (m && !/^[A-Z]$/.test(m[1])) [part, extra] = [m[1], m[2] ?? null];
     }
     const [q, u, a] = nums;
     if (nums.length >= 3 && q !== 0 && Math.abs(q * u - a) <= 1) {
