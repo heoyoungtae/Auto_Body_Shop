@@ -24,6 +24,8 @@ export function ApBillCard({ b, supplierId, draft, today }: { b: ApBillBoard; su
             </summary>
             {draft ? (
               <ApBillForm
+                // 단가를 바로잡으면 외상 줄이 새로 생기므로 고른 건을 다시 잡는다
+                key={g.items.map((x) => x.id).join()}
                 supplierId={supplierId}
                 today={today}
                 items={g.items.map((x) => ({ id: x.id, on: x.accruedOn, no: x.sourceNo, kind: AP_KIND[x.kind] ?? x.kind, invoiceNo: x.invoiceNo, amount: x.amountWon }))}
@@ -42,7 +44,8 @@ export function ApBillCard({ b, supplierId, draft, today }: { b: ApBillBoard; su
                 청구서 {x.billNo ?? "(번호 없음)"} · {x.billedOn} · {x.items.length}건
               </span>
               <b className="tabular-nums">{won(x.amountWon)}</b>
-              {x.amountWon !== x.ourWon && <Badge tone="warn">우리 {won(x.ourWon)} · {x.diffNote}</Badge>}
+              {x.discountWon > 0 && <Badge tone="accent">매입할인 {won(x.discountWon)}</Badge>}
+              {x.amountWon + x.discountWon !== x.ourWon ? <Badge tone="warn">우리 {won(x.ourWon)} · {x.diffNote}</Badge> : x.discountWon > 0 && x.diffNote ? <span className="text-xs text-[var(--muted)]">{x.diffNote}</span> : null}
               {x.files.map((f) => (
                 <a key={f.path} href={`/api/files/${f.path}`} target="_blank" rel="noreferrer" className="text-xs text-[var(--accent)]">
                   {f.name}

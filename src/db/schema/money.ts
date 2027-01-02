@@ -230,6 +230,8 @@ export const apBill = pgTable(
     ourWon: integer("our_won").notNull(),
     /** 금액이 다를 때 까닭 */
     diffNote: text("diff_note"),
+    /** 매입할인(부가세 포함, 양수): 업체가 깎아 준 금액. 대조 때 음수 채무(sourceKind discount)로 함께 묶여 외상이 청구 금액과 같아진다(대표 2027-01-02) */
+    discountWon: integer("discount_won").notNull().default(0),
     files: jsonb("files").$type<{ path: string; name: string; at: string; by: string }[]>().notNull().default([]),
     checkedBy: uuid("checked_by")
       .notNull()

@@ -18,6 +18,7 @@ import { loadPolicy } from "@/modules/platform/policy";
 import { defaultDueOn, getOrder, pastLines } from "@/modules/purchase/order";
 import { returnsOfOrder } from "@/modules/purchase/return";
 import { createReturnAction } from "../return-actions";
+import { fixPriceAction } from "../price-fix-actions";
 import { buyUnitOf, lateForRepair, packLabel, poTotals, suggestBuyQty, PO_KINDS, PO_STATUS, PO_TONE, receiptNeed, RETURN_STATUS, RETURN_TONE, returnable, SENT_VIA, type ReturnStatus, SUPPLIER_STATUS, type PoKind, type PoStatus, type SupplierStatus } from "@/modules/purchase/rules";
 import { orderableStock } from "@/modules/purchase/stock";
 import { PART_SOURCES, repairPicks } from "@/modules/purchase/car-part";
@@ -74,6 +75,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
   const supOpts = sups.map((s) => ({ id: s.id, name: s.name, status: s.status, tail: supTail(s, SUPPLIER_STATUS) }));
   const bank = sup && can(user, "supplier.bank") && (status === "partial" || status === "received") ? await supplierBank(db, user, sup.id) : undefined;
   const lineName = new Map(lines.map((l) => [l.id, l.name]));
+  // 입고 끝난 줄의 단가 바로잡기: 지급 결의를 쓰는 사람(공장장·회계·대표)만
+  const fixable = (status === "partial" || status === "received") && can(user, "expense.draft");
   // 동시 수정 확인 표(작성 중일 때 머리·품목 줄)
   const [freshHead, freshLines] = draft ? await Promise.all([freshFor(db, "po.header", id), freshForMany(db, "po.line", lines.map((l) => l.id))]) : [undefined, {} as Record<string, string>];
   const receiptList = (await loadMoneyBasis(db)).receipt;
@@ -383,7 +386,22 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       {hasPartNo && <td className="whitespace-nowrap pr-4 text-xs">{[l.partNo, l.spec].filter(Boolean).join(" · ") || "-"}</td>}
                       {o.kind === "repair" && <td className="pr-4 text-xs">{l.partCode ?? "-"}</td>}
                       <td className="pr-4 text-right tabular-nums">{l.qty}</td>
-                      <td className="pr-4 text-right tabular-nums">{l.unitWon.toLocaleString("ko-KR")}</td>
+                      <td className="pr-4 text-right tabular-nums">
+                        {l.unitWon.toLocaleString("ko-KR")}
+                        {fixable && l.receivedQty - l.rejectedQty > 0 && (
+                          // 입고 끝난 줄 단가 바로잡기(대표 2027-01-02): 업체 청구서·세금계산서 단가가 맞을 때
+                          <details className="text-left text-xs">
+                            <summary className="cursor-pointer text-right text-[var(--accent)]" title="단가 바로잡기">✎</summary>
+                            <form action={fixPriceAction} className="mt-1 w-60 space-y-1">
+                              <input type="hidden" name="orderId" value={o.id} />
+                              <input type="hidden" name="lineId" value={l.id} />
+                              <NumberField help="po.fixUnit" name="unitWon" required min={0} unit="원" defaultValue={l.unitWon} />
+                              <TextField help="po.fixReason" name="reason" required />
+                              <SubmitButton variant="secondary">바로잡기</SubmitButton>
+                            </form>
+                          </details>
+                        )}
+                      </td>
                       {(() => {
                         // 줄 부가세는 발주서 합계와 같은 계산(poTotals). 아래 총계는 발주서 값 그대로
                         const t = poTotals([l]);

@@ -285,10 +285,50 @@ export function payableKind(category: string, outsourceTrade: boolean): "trade" 
   return "other";
 }
 /** 채무 근거 전표: po 발주서 · outsource 외주 의뢰서 · return 반품 전표(음수, 대표 2026-12-17) */
-export const payableHref = (x: { sourceKind: string; sourceId: string }) => (x.sourceKind === "po" ? `/purchases/${x.sourceId}` : x.sourceKind === "return" ? `/purchases/returns/${x.sourceId}` : `/outsource/${x.sourceId}`);
-export const payableSrc = (x: { sourceKind: string }) => (x.sourceKind === "po" ? "발주서" : x.sourceKind === "return" ? "반품 전표" : "외주");
-/** 채무가 생긴 까닭(입고·외주·반품) */
-export const payableWhat = (x: { sourceKind: string; kind: string }) => (x.kind === "prepay" ? "선급금(발주 승인)" : x.sourceKind === "po" ? "입고" : x.sourceKind === "return" ? "반품" : "외주");
+/** 매입할인 채무의 sourceNo: 청구서 대조로 넣으면 '청구서 …', 지급 결의로 넣으면 결의서 번호 */
+export const payableHref = (x: { sourceKind: string; sourceId: string; sourceNo?: string; supplierId?: string | null }) =>
+  x.sourceKind === "po"
+    ? `/purchases/${x.sourceId}`
+    : x.sourceKind === "return"
+      ? `/purchases/returns/${x.sourceId}`
+      : x.sourceKind === "discount"
+        ? x.sourceNo?.startsWith("청구서")
+          ? `/money/payables/ledger${x.supplierId ? `?s=${x.supplierId}` : ""}`
+          : `/money/expenses/${x.sourceId}`
+        : `/outsource/${x.sourceId}`;
+export const payableSrc = (x: { sourceKind: string }) => (x.sourceKind === "po" ? "발주서" : x.sourceKind === "return" ? "반품 전표" : x.sourceKind === "discount" ? "매입할인" : "외주");
+/** 채무가 생긴 까닭(입고·외주·반품·매입할인) */
+export const payableWhat = (x: { sourceKind: string; kind: string }) =>
+  x.kind === "prepay" ? "선급금(발주 승인)" : x.sourceKind === "po" ? "입고" : x.sourceKind === "return" ? "반품" : x.sourceKind === "discount" ? "업체 할인" : "외주";
+
+/**
+ * 지급 결의 때 세금계산서 대조·매입할인(대표 2027-01-02 "결제시 세금계산서와 대조하는 기능, 매입할인도 처리").
+ * our: 고른 외상 합계(공급가·부가세), bill: 세금계산서(또는 실제 낼) 공급가·부가세, discount: 매입할인으로 적을 금액(부가세 포함).
+ * 낼 돈 + 매입할인 = 외상 합계여야 한다(10원 안 차이는 끝전). 세금계산서가 더 크면 할인으로 맞출 수 없다(업체 확인).
+ * 할인의 공급가·부가세는 세금계산서와 외상의 차이로 나누고, 그 차이가 할인과 안 맞으면 10/110 으로 나눈다.
+ */
+export function settleDiscount(our: { supply: number; vat: number }, bill: { supply: number; vat: number }, discount: number) {
+  const ourTotal = our.supply + our.vat;
+  const pay = bill.supply + bill.vat;
+  const gap = ourTotal - pay;
+  if (discount < 0) return { error: "매입할인은 0원보다 작을 수 없습니다", gap, supply: 0, vat: 0 };
+  if (gap < -10) return { error: `세금계산서(낼 돈) ${pay.toLocaleString("ko-KR")}원이 고른 외상 합계 ${ourTotal.toLocaleString("ko-KR")}원보다 ${(-gap).toLocaleString("ko-KR")}원 많습니다. 업체에 확인하고, 빠진 매입이 있으면 먼저 입고하세요`, gap, supply: 0, vat: 0 };
+  if (Math.abs(gap - discount) > 10)
+    return {
+      error: discount
+        ? `낼 돈 ${pay.toLocaleString("ko-KR")}원 + 매입할인 ${discount.toLocaleString("ko-KR")}원이 고른 외상 합계 ${ourTotal.toLocaleString("ko-KR")}원과 다릅니다`
+        : `세금계산서(낼 돈) ${pay.toLocaleString("ko-KR")}원이 고른 외상 합계 ${ourTotal.toLocaleString("ko-KR")}원보다 ${gap.toLocaleString("ko-KR")}원 적습니다. 업체가 깎아 준 것이면 매입할인에 적고, 아니면 업체에 확인하거나 낼 것만 골라 다시 쓰세요`,
+      gap,
+      supply: 0,
+      vat: 0,
+    };
+  if (!discount) return { error: null, gap, supply: 0, vat: 0 };
+  const ds = our.supply - bill.supply;
+  const dv = our.vat - bill.vat;
+  const byGap = ds >= 0 && dv >= 0 && ds + dv === discount;
+  const supply = byGap ? ds : Math.round(discount / 1.1);
+  return { error: null, gap, supply, vat: discount - supply };
+}
 export const PAYABLE_KINDS = { trade: "외상매입금", other: "미지급금", card: "미지급금(카드)", prepay: "선급금(낼 돈)" } as const;
 
 /** 카드로 쓴 날 → 카드 대금 빠지는 날(다음 달 payDay일, 은행 쉬는 날이면 다음 영업일이지만 여기서는 그 날로 본다) */

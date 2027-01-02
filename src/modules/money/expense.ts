@@ -53,6 +53,7 @@ import {
   isExpCategory,
   isExpPayMethod,
   PO_KIND_CATEGORY,
+  settleDiscount,
   splitByShare,
   SOURCE_KINDS,
   vatOf,
@@ -306,6 +307,9 @@ export type ExpenseInput = {
   fromId?: string;
   /** 지급 결의(settle): 묶을 채무. 비우면 그 업체의 아직 결의 안 한 것 전부 */
   payableIds?: string[];
+  /** 지급 결의(settle): 세금계산서가 외상 합계보다 적을 때 업체가 깎아 준 금액(매입할인, 부가세 포함)과 까닭(대표 2027-01-02) */
+  discountWon?: number | null;
+  discountNote?: string;
   /** 산 비품·설비를 대장에 함께 올린다(입고 대기). 대표 지시 2026-11-12 "회계상 거래가 발생하면 즉시 입력" */
   assets?: AssetPlan[];
   /** 설비 수리·유지: 수리한 비품·설비("fixture:<id>"·"equipment:<id>")와 자본적 지출 여부 → 수리 이력이 저절로 남는다 */
@@ -372,6 +376,7 @@ export async function createExpense(
   const purpose = input.purpose.trim();
 
   let src: Source | null = null;
+  let settleDisc: { won: number; supply: number; vat: number; note: string } | null = null;
   const sourceKind =
     input.sourceKind in SOURCE_KINDS ? input.sourceKind : "none";
   if ((sourceKind === "po" || sourceKind === "outsource") && !input.fromId)
@@ -382,10 +387,12 @@ export async function createExpense(
     src = await sourceOf(db, "settle", input.sourceId, input.payableIds ?? []);
     if (!src)
       throw new ExpenseError("지급 결의할 외상매입금·미지급금이 없습니다");
-    if (Math.abs(amount - src.totalWon) > 10)
-      throw new ExpenseError(
-        `고른 외상매입금·미지급금 합계는 ${won(src.totalWon)}입니다. 공급가·부가세가 세금계산서와 다르면 업체에 확인하고, 일부만 내려면 낼 것만 골라 다시 쓰세요`,
-      );
+    // 세금계산서 대조: 공급가+부가세(= 낼 돈) + 매입할인 = 고른 외상 합계
+    const disc = Math.max(0, Math.round(input.discountWon ?? 0));
+    const d = settleDiscount({ supply: src.supplyWon, vat: src.totalWon - src.supplyWon }, { supply, vat }, disc);
+    if (d.error) throw new ExpenseError(d.error);
+    if (disc && !input.discountNote?.trim()) throw new ExpenseError("매입할인의 까닭(예: 12월 거래 할인)을 적어 주세요");
+    settleDisc = disc ? { won: disc, supply: d.supply, vat: d.vat, note: input.discountNote!.trim().slice(0, 200) } : null;
   } else if (sourceKind !== "none") {
     src = await sourceOf(db, sourceKind, input.sourceId);
     if (!src)
@@ -531,6 +538,32 @@ export async function createExpense(
       .update(payable)
       .set({ settleExpenseId: row.id })
       .where(inArray(payable.id, src.payables.map((x) => x.id)));
+    // 매입할인: 이 결의에 묶인 음수 채무 한 줄(결의를 취소하면 지운다). 외상 합계 − 할인 = 이 결의 금액
+    if (settleDisc) {
+      const picked = src.payables;
+      const dsplit = splitByShare(picked.flatMap((x) => (x.split.length ? x.split : [{ category: x.category, won: x.amountWon }])), -settleDisc.won);
+      const trade = picked.filter((x) => x.kind === "trade").reduce((a, x) => a + x.amountWon, 0) * 2 >= src.totalWon;
+      await db.insert(payable).values({
+        kind: trade ? "trade" : "other",
+        supplierId,
+        payeeName,
+        sourceKind: "discount",
+        sourceId: row.id,
+        sourceNo: doc.docNo,
+        category: dsplit[0]?.category ?? (picked.find((x) => x.amountWon > 0) ?? picked[0]).category,
+        split: dsplit,
+        supplyWon: -settleDisc.supply,
+        vatWon: -settleDisc.vat,
+        amountWon: -settleDisc.won,
+        accruedOn: input.evidenceOn || seoulDate(now),
+        dueOn: src.on ?? seoulDate(now),
+        payTerm: picked[0].payTerm,
+        invoiceNo: input.evidenceKind === "tax_invoice" ? input.evidenceNo.trim() || null : null,
+        settleExpenseId: row.id,
+        createdAt: now,
+      });
+      await writeAudit(db, { actorId: actor.id, action: "expense.discount", entityType: "expense", entityId: doc.docNo, after: { supplier: payeeName, discount: settleDisc.won, supply: settleDisc.supply, vat: settleDisc.vat, note: settleDisc.note } });
+    }
     // 계산서 번호가 없는 발주서·채무에 결의서의 계산서 번호를 붙인다(월 합계 세금계산서 한 장)
     if (input.evidenceKind === "tax_invoice" && input.evidenceNo.trim() && input.evidenceOn) {
       const poIds = src.payables.filter((x) => x.sourceKind === "po" && !x.invoiceNo).map((x) => x.sourceId);
@@ -771,6 +804,8 @@ export async function cancelExpense(
     .where(eq(expense.id, id));
   // 결의를 거두면 아직 들어오지 않은 비품·설비 대장 줄도 지운다
   await dropForExpense(db, id);
+  // 이 결의로 적은 매입할인 줄도 지운다(다시 결의할 때 새로 적음)
+  await db.delete(payable).where(and(eq(payable.sourceKind, "discount"), eq(payable.sourceId, id)));
   await writeAudit(db, {
     actorId: actor.id,
     action: "expense.cancel",

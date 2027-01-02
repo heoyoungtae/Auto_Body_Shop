@@ -331,7 +331,7 @@ describe("지출 결의", () => {
         }),
         now,
       ),
-    ).rejects.toThrow(/합계는 220,000원/);
+    ).rejects.toThrow(/외상 합계 220,000원보다 110,000원 많습니다/);
     await expect(
       createExpense(db, manager(), base({ sourceKind: "po", sourceId: po.id }), now),
     ).rejects.toThrow(/외상매입금·미지급금/);
