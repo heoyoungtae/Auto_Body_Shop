@@ -28,7 +28,7 @@ import { supplierBank, supplierOptions } from "@/modules/purchase/supplier";
 import { PART_CODES } from "@/modules/repair/estimate-rules";
 import { seoulDate } from "@/modules/platform/time";
 import { AssistForm } from "../../_assist";
-import { CheckGroup, DateField, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
+import { CheckGroup, DateField, InlineAmount, InlineText, NumberField, RadioRow, SelectField, TextAreaField, TextField } from "../../_input";
 import { requireUser } from "../../_lib/session";
 import { SubmitButton } from "../../_submit";
 import { DirtySubmit } from "../../_dirty-submit";
@@ -342,6 +342,21 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                             <Badge tone="warn">품목 없음</Badge>
                           </span>
                         )}
+                        {fixable && l.receivedQty - l.rejectedQty > 0 && (
+                          // 입고 끝난 줄 단가 바로잡기(대표 2027-01-02). 정리정돈(대표 2027-01-02 "화면 정리 정돈하라"): 좁은 단가 열 안에
+                          // 칸을 펼치면 열이 늘고 칸·글이 잘렸다 → 고치기 ✎ 처럼 품명 옆 ✎, 칸은 품명 아래 '바른 단가 | 까닭 | 바로잡기' 한 줄
+                          <details className="inline">
+                            <summary className="ml-1 inline cursor-pointer list-none text-[var(--accent)]" title="단가 바로잡기" aria-label="단가 바로잡기">✎</summary>
+                            <form action={fixPriceAction} className="mt-2 flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+                              <input type="hidden" name="orderId" value={o.id} />
+                              <input type="hidden" name="lineId" value={l.id} />
+                              <InlineAmount help="po.fixUnit" label="바른 단가" name="unitWon" required narrow defaultValue={l.unitWon} />
+                              <InlineText help="po.fixReason" label="까닭" name="reason" required grow placeholder="예: 청구서 단가" />
+                              <SubmitButton variant="secondary">바로잡기</SubmitButton>
+                              <HelpButton topic={{ kind: "field", id: "po.fixUnit" }} name="단가 바로잡기" />
+                            </form>
+                          </details>
+                        )}
                         {draft && (
                           <details className="inline [&[open]]:block">
                             <summary className="ml-1 inline cursor-pointer list-none text-[var(--accent)]" title="이 줄 고치기" aria-label="이 줄 고치기">✎</summary>
@@ -386,21 +401,8 @@ export default async function PurchasePage({ params, searchParams }: { params: P
                       {hasPartNo && <td className="whitespace-nowrap pr-4 text-xs">{[l.partNo, l.spec].filter(Boolean).join(" · ") || "-"}</td>}
                       {o.kind === "repair" && <td className="pr-4 text-xs">{l.partCode ?? "-"}</td>}
                       <td className="pr-4 text-right tabular-nums">{l.qty}</td>
-                      <td className="pr-4 text-right tabular-nums">
+                      <td className="whitespace-nowrap pr-4 text-right tabular-nums">
                         {l.unitWon.toLocaleString("ko-KR")}
-                        {fixable && l.receivedQty - l.rejectedQty > 0 && (
-                          // 입고 끝난 줄 단가 바로잡기(대표 2027-01-02): 업체 청구서·세금계산서 단가가 맞을 때
-                          <details className="text-left text-xs">
-                            <summary className="cursor-pointer text-right text-[var(--accent)]" title="단가 바로잡기">✎</summary>
-                            <form action={fixPriceAction} className="mt-1 w-60 space-y-1">
-                              <input type="hidden" name="orderId" value={o.id} />
-                              <input type="hidden" name="lineId" value={l.id} />
-                              <NumberField help="po.fixUnit" name="unitWon" required min={0} unit="원" defaultValue={l.unitWon} />
-                              <TextField help="po.fixReason" name="reason" required />
-                              <SubmitButton variant="secondary">바로잡기</SubmitButton>
-                            </form>
-                          </details>
-                        )}
                       </td>
                       {(() => {
                         // 줄 부가세는 발주서 합계와 같은 계산(poTotals). 아래 총계는 발주서 값 그대로
